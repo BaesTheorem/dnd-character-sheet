@@ -2467,7 +2467,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.174.0", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.174.1", date:"2026-12-01", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3691,11 +3691,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v656 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v657 (2026-12-01)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.174.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.174.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3703,6 +3703,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v657", semver:"2.174.1", items:[
+      "Privacy fix for Share (blank sheet) and Export (one character): the file no longer carries text from the character that was open, such as its backstory, notes, features, companions, spells, session log, item names or portrait, in its hidden page markup. Before, the sheet hid that text when the file opened, but anyone who read the file's source could see it.",
+    ]},
     {v:"v656", semver:"2.174.0", items:[
       "The Session Log keeps typed entries in each session: notes, combat encounters, characters, quests and loot. Two lists above the sessions track quests (open, done, failed) and the people you meet, and each entry links to them by name.",
       "The log fills itself: taking a short or long rest, a level-up and an XP change each add an entry to today's session, and a session starts itself the first time something happens on a new day.",
@@ -7553,7 +7556,28 @@
     const w = root.querySelector("#cm-warn"); if(w){ w.textContent = ""; w.hidden = true; }
     const il = root.querySelector("#imp-list"); if(il) il.innerHTML = "";   // characters listed from a file you last browsed to import
     const ic = root.querySelector("#imp-count"); if(ic) ic.textContent = "";
-    ["#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl"].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // this character's Session Log (rebuilt from data on open)
+    scrubCharacterDom(root);
+  }
+  // The OPEN character's residue in a clone (2.174.1). Most fields keep their value as a DOM property, which a clone
+  // never serializes, but several surfaces write character text INTO the markup: every textarea's print mirror
+  // (.ta-print: backstory, notes, features…), the feature cards, rows built from HTML strings with value attributes and
+  // textarea text (spells, companions, the Session Log), the armor / attunement options built from equipped items, and
+  // the portrait images (header, Classic, Mini). On open the sheet rebuilds every one of them from the file's own data,
+  // so a partial export clears them all. A pristine page has no value-carrying attribute, textarea text or data: image
+  // inside .sheet (checked 2026-12-01), so the generic rules below cannot strip a built-in default.
+  function scrubCharacterDom(root){
+    root.querySelectorAll(".ta-print").forEach(m => { m.textContent = ""; });
+    ["#feat-cards", "#companion-list", "#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl",   // rendered from character data,
+     "#action-econ", "#ac-items-auto", "#search-results"].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // all rebuilt on open
+    const ah = root.querySelector("#armor-hint"); if(ah){ ah.textContent = ""; ah.style.display = "none"; }
+    root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });   // the Mini cut-outs paint the portrait as a background
+    root.querySelectorAll(".sheet input[value]").forEach(i => { if(!/^(checkbox|radio|button|submit)$/i.test(i.type || "")) i.removeAttribute("value"); });
+    root.querySelectorAll(".sheet input[checked]").forEach(i => i.removeAttribute("checked"));
+    root.querySelectorAll(".sheet textarea").forEach(t => { t.textContent = ""; });
+    root.querySelectorAll(".sheet option[selected]").forEach(o => o.removeAttribute("selected"));
+    const keep = {armorsel:new Set(["", "Unarmored", "Custom"]), "attune-0":new Set([""]), "attune-1":new Set([""]), "attune-2":new Set([""])};
+    Object.keys(keep).forEach(id => { const sel = root.querySelector("#" + id); if(sel) [...sel.options].forEach(o => { if(!keep[id].has(o.value)) o.remove(); }); });
+    root.querySelectorAll('img[src^="data:"]').forEach(im => im.removeAttribute("src"));
   }
   function shareBlankSheet(){            // download a blank, ready-to-use copy: no character, default settings, every loaded book baked in
     bakeSourceData();
