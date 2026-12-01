@@ -814,6 +814,25 @@
   .intro-foot{font-size:12.5px; color:var(--muted)}
   .intro-card a{color:var(--accent)}
   .intro-feats{margin:0 0 12px; padding-left:20px}
+  /* iOS welcome (2.175.0): the file pitch gives way to the Home Screen app; one block per case, picked by the dev-* classes */
+  .intro-ios{display:none; margin:0 0 14px; padding:12px 14px; border:1px solid var(--line2); border-left:3px solid var(--accent)}
+  html.dev-ios .intro-ios{display:block}
+  html.dev-ios .intro-file{display:none}
+  .intro-ios > div{display:none}
+  html.dev-ios:not(.dev-app):not(.dev-inapp):not(.dev-file) .intro-ios-tab{display:block}
+  html.dev-ios.dev-inapp:not(.dev-app):not(.dev-file) .intro-ios-inapp{display:block}
+  html.dev-ios.dev-file .intro-ios-file{display:block}
+  html.dev-ios.dev-app .intro-ios-app{display:block}
+  .intro-ios h3{margin:0 0 6px; font-size:15px; color:var(--accent)}
+  .intro-card .intro-ios p{margin:0 0 8px}
+  .intro-card .intro-ios .intro-ios-steps{margin:10px 0; padding-left:22px}
+  .intro-card .intro-ios-steps > li{margin:0 0 10px}
+  .intro-card .intro-ios-steps h2{margin:0 0 2px; font-size:13px; letter-spacing:0; color:inherit}
+  .intro-card .intro-ios-steps p{margin:0}
+  .intro-ios-steps .lp-key{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin:0 2px; vertical-align:-8px; border:1px solid var(--line2)}
+  .intro-ios-steps .lp-i{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+  .intro-ios-copy{border:none; background:transparent; color:var(--accent); text-decoration:underline; cursor:pointer; padding:0; font:inherit}
+  #saveas-modal{z-index:12100}   /* the Save name box sits above every overlay that can open it (the download page, the welcome guide) */
   .intro-feats li{margin:3px 0}
   .intro-ver{margin:16px 0 0; font-size:11px; letter-spacing:.04em; color:var(--muted)}
   .intro-changelog{border:1px solid var(--line2); padding:10px 14px; margin:16px 0; font-size:13px; line-height:1.45}
@@ -2336,23 +2355,37 @@
     try{ (function(){
       var de = document.documentElement, ua = navigator.userAgent || "";
       var mm = function(q){ try{ return !!window.matchMedia && matchMedia(q).matches; }catch(e){ return false; } };
-      var keep = de.className.split(/\s+/).filter(function(c){ return c && c !== "landing" && c.indexOf("lp-") !== 0; });
+      var keep = de.className.split(/\s+/).filter(function(c){ return c && c !== "landing" && c.indexOf("lp-") !== 0 && c.indexOf("dev-") !== 0; });
       var hosted = /^https?:$/.test(location.protocol);
       var installed = navigator.standalone === true || mm("(display-mode: standalone)");   // the manifest asks for standalone. A browser window in full screen can match "fullscreen", so that one is not a sign of an install
       var stay = /[?&]web\b/.test(location.search), back = false;
       try{ stay = stay || localStorage.getItem("dnd-sheet-web") === "1"; back = !!(localStorage.getItem("introSeenVersion") || localStorage.getItem("introSeen")); }catch(e){}
+      // The device, worked out on EVERY load (2.175.0): the download page and the sheet's welcome guide both read it, as
+      // window.SHEET_DEVICE and as dev-* classes (dev-ios, dev-ipad, dev-app = an installed Home Screen app, dev-inapp, dev-file).
+      var ipad = /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // iPadOS Safari says "Macintosh"
+      var dev = {ios:false, ipad:false, safari:false, inapp:false, v:0, share:"", webapp:false, android:/Android/.test(ua), installed:installed, hosted:hosted};
+      if(ipad || /iPhone|iPod/.test(ua)){
+        var safari = /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|GSA\//.test(ua);
+        var m = safari ? /Version\/(\d+)/.exec(ua) : /OS (\d+)[_\d]* like Mac OS X/.exec(ua), v = m ? +m[1] : 0;   // Safari 26+ freezes the OS number, so its own version is the one to trust
+        dev.ios = true; dev.ipad = ipad; dev.safari = safari; dev.v = v;
+        dev.share = !ipad && safari && v >= 27 ? "27" : !ipad && safari && v >= 26 ? "26" : "share";   // where Share sits
+        dev.webapp = v >= 26;                                   // the Add to Home Screen sheet has an Open as Web App switch
+        dev.inapp = !/Safari\//.test(ua);                       // a web view inside another app: it cannot add to the Home Screen
+        keep.push("dev-ios");
+        if(ipad) keep.push("dev-ipad");
+        if(installed) keep.push("dev-app");
+        if(dev.inapp) keep.push("dev-inapp");
+        if(!hosted) keep.push("dev-file");
+      }
+      window.SHEET_DEVICE = dev;
       if(hosted && !installed && !stay){
         keep.push("landing");
         if(back) keep.push("lp-back");   // the sheet has been open here before: hold the plain download until we know whether characters are stored
-        var ipad = /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        if(ipad || /iPhone|iPod/.test(ua)){
-          var safari = /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|GSA\//.test(ua);
-          var m = safari ? /Version\/(\d+)/.exec(ua) : /OS (\d+)[_\d]* like Mac OS X/.exec(ua), v = m ? +m[1] : 0;   // Safari 26+ freezes the OS number, so its own version is the one to trust
-          keep.push("lp-ios", ipad ? "lp-ipad" : "lp-iphone");
-          keep.push(!ipad && safari && v >= 27 ? "lp-ios-27" : !ipad && safari && v >= 26 ? "lp-ios-26" : "lp-ios-share");   // where Share sits
-          if(v >= 26) keep.push("lp-ios-webapp");                 // the Add to Home Screen sheet has an Open as Web App switch
-          if(!/Safari\//.test(ua)) keep.push("lp-inapp");         // a web view inside another app: it cannot add to the Home Screen
-        } else if(/Android/.test(ua)) keep.push("lp-android");
+        if(dev.ios){
+          keep.push("lp-ios", ipad ? "lp-ipad" : "lp-iphone", "lp-ios-" + dev.share);
+          if(dev.webapp) keep.push("lp-ios-webapp");
+          if(dev.inapp) keep.push("lp-inapp");
+        } else if(dev.android) keep.push("lp-android");
       }
       de.className = keep.join(" ");
     })(); }catch(e){}
@@ -2467,7 +2500,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.174.2", date:"2026-12-01", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.175.0", date:"2026-12-01", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -2576,9 +2609,31 @@
     <div class="intro-card" role="dialog" aria-modal="true" aria-labelledby="intro-title">
       <h2 id="intro-title">⬢ Universal Character Sheet</h2>
       <p class="intro-sub">D&amp;D 5e · offline · one file</p>
-      <p>This is your whole automated character sheet in a single HTML file. An HTML file is basically a file that functions like a web page, and will work in any* browser! No other programs required, no login to manage, no hosted app to rely on. Press <strong>“Save”</strong> to download it! (It will autosave to your browser’s cache, but don’t rely on that)</p>
+      <div class="intro-ios" id="intro-ios">
+        <div class="intro-ios-tab">
+          <h3>Add the sheet to your Home Screen</h3>
+          <p>On <span class="lp-dev">iPhone</span>, use the sheet as a Home Screen app. It opens full screen, works offline and keeps your characters. In a Safari tab, iOS can delete what the sheet saved after 7 days without a visit.</p>
+          <div class="intro-ios-has" hidden>
+            <p>You have <span class="intro-ios-count">characters</span> in this tab. The Home Screen app starts empty, so save them to a file first. Then open the app and go to Menu, Manage Characters, Import.</p>
+            <p><button class="btn primary intro-ios-save" type="button">Save my characters to a file</button></p>
+            <p class="intro-ios-done" role="status"></p>
+          </div>
+          <ol class="intro-ios-steps"></ol>
+          <p class="intro-foot">No Add to Home Screen anywhere in the list? Then you're in an in-app browser. Open this page in Safari first.</p>
+        </div>
+        <div class="intro-ios-inapp">
+          <p><strong>You're in an in-app browser.</strong> It can't add the sheet to your Home Screen. Open this page in Safari, then add it to your Home Screen from there. <button class="intro-ios-copy" type="button">Copy the link</button></p>
+        </div>
+        <div class="intro-ios-file">
+          <p>On <span class="lp-dev">iPhone</span>, the sheet runs as a Home Screen app, not as a file. Open <a href="https://baestheorem.github.io/dnd-character-sheet/" target="_blank" rel="noopener">the sheet's web address</a> in Safari and add it to your Home Screen. To bring the characters in this file, press Save here first, then in the app go to Menu, Manage Characters, Import.</p>
+        </div>
+        <div class="intro-ios-app">
+          <p>You're in the Home Screen app. It works offline and autosaves on your <span class="lp-dev">iPhone</span>. <strong>Don't rely on that alone. Press Save now and then.</strong> It puts a copy of the file, with every character inside, in your Files app. To bring characters from another device, go to Menu, Manage Characters, Import.</p>
+        </div>
+      </div>
+      <p class="intro-file">This is your whole automated character sheet in a single HTML file. An HTML file is basically a file that functions like a web page, and will work in any* browser! No other programs required, no login to manage, no hosted app to rely on. Press <strong>“Save”</strong> to download it! (It will autosave to your browser’s cache, but don’t rely on that)</p>
       <p>Print it blank for the table, or let it build your character and auto-calculate everything as you play. You can keep all your characters in here and switch between them from <strong>Manage Characters</strong> in the menu. That is also where you can import characters from other files!</p>
-      <p class="intro-foot">*iOS users will need to rely on the online version <a href="https://baestheorem.github.io/dnd-character-sheet/" target="_blank" rel="noopener">here</a>, because Safari is scared of HTML files, but you can still import your characters from an existing file. I keep my sheets in iCloud Drive so I can seamlessly switch between my desktop and my phone, re-importing my characters when I switch to my phone.</p>
+      <p class="intro-foot intro-file">*iOS users will need to rely on the online version <a href="https://baestheorem.github.io/dnd-character-sheet/" target="_blank" rel="noopener">here</a>, because Safari is scared of HTML files, but you can still import your characters from an existing file. I keep my sheets in iCloud Drive so I can seamlessly switch between my desktop and my phone, re-importing my characters when I switch to my phone.</p>
       <p>Other features include:</p>
       <ul class="intro-feats">
         <li>Upload a portrait and it makes a printable paper mini for the table (any companions with portraits get added to this as well!)</li>
@@ -3691,11 +3746,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v658 (2026-12-01)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v659 (2026-12-01)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.174.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.175.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3703,6 +3758,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v659", semver:"2.175.0", items:[
+      "On an iPhone or iPad the welcome guide no longer explains the HTML file. In a Safari tab it shows how to add the sheet to your Home Screen, with the steps for your iOS version, and offers to save the characters already in the tab first. In an in-app browser it says to open the page in Safari. In the Home Screen app it says how to back up with Save.",
+      "The iOS tip under the toolbar has a Show me how button that opens those steps. It no longer says to tap Share, which on iOS 26 and later sits behind Safari's page menu.",
+    ]},
     {v:"v658", semver:"2.174.2", items:[
       "Item weights: every item whose 5eTools data gives a weight now gets it in the inventory. 29 items took their weight from another item (the Vestiges of Divergence, Devlin's Staff of Striking, the Horn of Silent Alarm and more) and showed none. A magic-variant name such as +1 Longsword, Mithral Breastplate or Chain Mail Barding now weighs what its base item weighs, and a plural such as Darts works too. Rows you already have that show no weight get it once.",
       "Renaming an inventory row to another item now changes its weight to the new item's, unless you typed the weight yourself.",
@@ -7545,7 +7604,7 @@
   // clone we serialize.
   function stripTransientChrome(root){
     root.querySelectorAll("[data-transient]").forEach(el => el.remove());
-    if(root.classList){ [...root.classList].forEach(c => { if(c === "landing" || c.indexOf("lp-") === 0) root.classList.remove(c); });   // landing-page state belongs to the visit, not to the file
+    if(root.classList){ [...root.classList].forEach(c => { if(c === "landing" || c.indexOf("lp-") === 0 || c.indexOf("dev-") === 0) root.classList.remove(c); });   // landing-page and device state belong to the visit, not to the file
       if(!root.classList.length) root.removeAttribute("class"); }
   }
   // Strip THIS browser's library residue from a clone that isn't meant to carry the whole library.
@@ -16092,7 +16151,8 @@
   function setupInstallHelper(hintOnly){   // hosted → register the offline service worker + manifest; then nudge the user to keep an offline copy (Add to Home Screen on iOS, Save a copy elsewhere). hintOnly = just the nudge (landingLeft)
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     const ua = navigator.userAgent || "";
-    const isIOS = (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) && !window.MSStream;
+    const dev = window.SHEET_DEVICE || {};
+    const isIOS = !!dev.ios || ((/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) && !window.MSStream);
     const hosted = /^https?:$/.test(location.protocol);
     if(!hintOnly && hosted && "serviceWorker" in navigator){   // PWA wiring matters only when served; a locally-opened file stays fully self-contained (no external refs)
       if(!document.querySelector('link[rel="manifest"]')){   // the landing page adds the same two links at first paint
@@ -16122,13 +16182,14 @@
     if(isStandalone) return;   // already added to the Home Screen — nothing to nag
     if(onLanding()) return;    // the landing page is the nudge; landingLeft() comes back for this tip if the visitor stays on the web
     try{ if(localStorage.getItem("installHintDismissed") === "1") return; }catch(e){}
-    let msg, action = null;
-    if(isIOS) msg = "To use this offline, add it to your Home Screen: tap Share, then “Add to Home Screen.”";
+    let msg, action = null, label = "Save copy";
+    if(isIOS && dev.inapp) msg = "This in-app browser can't add the sheet to your Home Screen. Open this page in Safari.";
+    else if(isIOS){ msg = "Add the sheet to your Home Screen. It works offline, and iOS keeps your characters there."; action = openIosSteps; label = "Show me how"; }
     else if(hosted){ msg = "Tip: press Save to download your own copy of this sheet, so you can open it offline anytime."; action = ()=> $("btn-savecopy").click(); }
     else return;   // opened as a local file already — they have their copy
     const bar = document.createElement("div"); bar.className = "install-hint noprint"; bar.dataset.transient = "1";
     const span = document.createElement("span"); span.className = "install-hint-msg"; span.textContent = msg; bar.appendChild(span);
-    if(action){ const b = document.createElement("button"); b.className = "btn primary"; b.type = "button"; b.textContent = "Save copy"; b.addEventListener("click", action); bar.appendChild(b); }
+    if(action){ const b = document.createElement("button"); b.className = "btn primary"; b.type = "button"; b.textContent = label; b.addEventListener("click", action); bar.appendChild(b); }
     const x = document.createElement("button"); x.className = "install-hint-x"; x.type = "button"; x.setAttribute("aria-label","Dismiss"); x.textContent = "✕";
     x.addEventListener("click", ()=>{ bar.remove(); try{ localStorage.setItem("installHintDismissed","1"); }catch(e){} });
     bar.appendChild(x);
@@ -17334,8 +17395,46 @@
       ? ("You're now on " + appLabel() + ". This guide reappears after each update so you catch anything new (like the note above).")
       : (appLabel() + " · this guide reappears after each update.");
     renderChangelog(seenVer);
+    prepIosIntro();
     ov.hidden = false;
     document.addEventListener("keydown", ov._onKey);
+  }
+  // The welcome guide's iOS panel (2.175.0). The Home Screen steps are CLONED from the download page's iOS block, so
+  // there is one copy of that wording (it follows Apple's guide per iOS version); only this device's variant lines stay.
+  function prepIosIntro(){
+    const dev = window.SHEET_DEVICE || {}, box = $("intro-ios"); if(!dev.ios || !box) return;
+    const word = dev.ipad ? "iPad" : "iPhone";
+    const ol = box.querySelector(".intro-ios-steps"), src = document.querySelector("#landing .lp-apple .lp-steps");
+    if(ol && src){
+      ol.innerHTML = "";
+      [...src.children].forEach(li => {
+        const c = li.cloneNode(true);
+        c.querySelectorAll(".lp-if").forEach(el => {
+          const keep = el.classList.contains("lp-on-" + dev.share) || el.classList.contains(dev.webapp ? "lp-on-webapp" : "lp-on-nowebapp");
+          if(keep) el.classList.remove("lp-if"); else el.remove();
+        });
+        ol.appendChild(c);
+      });
+    }
+    box.querySelectorAll(".lp-dev").forEach(el => { el.textContent = word; });
+    const n = characterSlots().filter(x => x.name || x.sub).length, has = box.querySelector(".intro-ios-has");
+    if(has) has.hidden = !n;
+    box.querySelectorAll(".intro-ios-count").forEach(el => { el.textContent = n + " character" + (n === 1 ? "" : "s"); });
+    if(box._live) return; box._live = true;
+    box.addEventListener("click", async e => {
+      const cp = e.target.closest(".intro-ios-copy");
+      if(cp){ const url = location.origin + location.pathname;
+        try{ await navigator.clipboard.writeText(url); cp.textContent = "Link copied"; }catch(err){ cp.textContent = url; } return; }
+      const sv = e.target.closest(".intro-ios-save"); if(!sv) return;
+      let r = null; try{ r = await saveSheetAs(); }catch(err){}
+      const out = box.querySelector(".intro-ios-done");
+      if(r && out) out.textContent = (r.picked ? "Saved “" : "Downloaded “") + r.name + "”. Next, add the sheet to your Home Screen and import that file in the app.";
+    });
+  }
+  function openIosSteps(){   // the iOS hint bar's "Show me how": the welcome guide, at its Home Screen panel
+    let seen = null; try{ seen = localStorage.getItem("introSeenVersion"); }catch(e){}
+    showIntro(seen);
+    const p = $("intro-ios"); if(p) p.scrollIntoView({block:"start"});
   }
   function verNum(s){ const m = /v(\d+)/.exec(String(s||"")); return m ? +m[1] : null; }   // "v243 (2026-06-17)" → 243
   function semverForBuild(num){   // map a build number to the human SemVer: the newest changelog entry at or before that build

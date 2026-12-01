@@ -126,6 +126,65 @@ async def t_early_paint(pw):
     check("slow link: after it loads, exactly one welcome guide and one Save tip", end["intro"] and end["hints"] == 1 and "landing" not in end["cls"], end)
     await b.close()
 
+GUIDE = """() => { const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0, T = e => e.textContent.replace(/\\s+/g, ' ').trim();
+    const ov = document.getElementById('intro-overlay'), box = document.getElementById('intro-ios'), steps = [...box.querySelectorAll('.intro-ios-steps > li')];
+    const bar = document.querySelector('.install-hint');
+    return { open: !ov.hidden, panel: vis(box), blocks: ['tab','inapp','file','app'].filter(k => vis(box.querySelector('.intro-ios-' + k))),
+      file: [...document.querySelectorAll('#intro-overlay .intro-file')].map(vis), nsteps: steps.length, left: box.querySelectorAll('.lp-if').length,
+      s1: steps[0] ? [...steps[0].querySelectorAll('p')].filter(vis).map(T) : [], s3: steps[2] ? [...steps[2].querySelectorAll('p')].filter(vis).map(T) : [],
+      dev: [...box.querySelectorAll('.lp-dev')].filter(vis).map(T), has: vis(box.querySelector('.intro-ios-has')), hasText: T(box.querySelector('.intro-ios-has')),
+      bar: bar ? T(bar.querySelector('.install-hint-msg')) : null, barBtn: bar && bar.querySelector('.btn') ? T(bar.querySelector('.btn')) : null,
+      cls: document.documentElement.className.split(/\\s+/).filter(c => c.indexOf('dev-') === 0).sort(), over: document.documentElement.scrollWidth > innerWidth }; }"""
+
+async def t_ios_guide(pw):
+    """On iOS the welcome guide shows the Home Screen app, not the HTML-file pitch (2.175.0)."""
+    phone = dict(engine="webkit", vw=390, vh=844, mobile=True)
+    cases = [("iphone27", None, phone, ["tab"], "in Safari, then Share", "Make sure Open as Web App is on", "iPhone", ["dev-ios"]),
+             ("ipad27", IPAD_INIT, dict(engine="webkit", vw=820, vh=1180, mobile=True), ["tab"], "Tap Share in your browser's toolbar.", "Make sure Open as Web App is on", "iPad", ["dev-ios", "dev-ipad"]),
+             ("iphone18", None, phone, ["tab"], "Tap Share in your browser's toolbar.", "Tap Add. The sheet is now", "iPhone", ["dev-ios"]),
+             ("inapp", None, phone, ["inapp"], None, None, None, ["dev-inapp", "dev-ios"])]
+    for name, init, opts, blocks, step1, step3, word, cls in cases:
+        b, ctx, page = await open_page(pw, BASE + "?web", ua=UA[name], init=init, **opts)
+        r = await page.evaluate(GUIDE)
+        ok = r["open"] and r["panel"] and r["blocks"] == blocks and not any(r["file"]) and r["cls"] == cls and not r["over"] and not page.errs
+        if blocks == ["tab"]:
+            ok = ok and r["nsteps"] == 4 and r["left"] == 0 and len(r["s1"]) == 1 and step1 in r["s1"][0].replace(" .", ".") and len(r["s3"]) == 1 and r["s3"][0].startswith(step3) \
+                 and set(r["dev"]) == {word} and not r["has"] and r["bar"].startswith("Add the sheet to your Home Screen") and r["barBtn"] == "Show me how"
+        else:
+            ok = ok and r["bar"].startswith("This in-app browser can't add the sheet") and r["barBtn"] is None
+        check(f"iOS guide {name}: Home Screen panel for this case, no file pitch, steps for this iOS version, device word, hint bar", ok, (r, page.errs))
+        if name in ("iphone27", "inapp"): await page.screenshot(path=f"{OUT}/t-iosguide-{name}.png", full_page=False)
+        await b.close()
+    # the installed Home Screen app: no Home Screen steps, no file pitch, no hint bar
+    b, ctx, page = await open_page(pw, BASE, ua=UA["iphone27"], init="Object.defineProperty(navigator, 'standalone', {get: () => true});", **phone)
+    r = await page.evaluate(GUIDE)
+    check("iOS guide, installed app: the app block only, no file pitch, no hint bar", r["open"] and r["blocks"] == ["app"] and not any(r["file"]) and r["bar"] is None and r["cls"] == ["dev-app", "dev-ios"], r)
+    await b.close()
+    # control: a desktop browser keeps the file pitch and never shows the panel
+    b, ctx, page = await open_page(pw, BASE + "?web", ua=UA["mac"], init=MAC_INIT)
+    r = await page.evaluate(GUIDE)
+    check("control: desktop keeps the file pitch, no iOS panel, no dev- classes", r["open"] and not r["panel"] and all(r["file"]) and r["cls"] == [] and r["bar"].startswith("Tip: press Save"), r)
+    await b.close()
+    # characters already in the tab: save them first; the Save name box opens ABOVE the guide; Show me how reopens the steps
+    b, ctx, page = await open_page(pw, BASE + "?web", ua=UA["iphone27"], **phone)
+    await seed_character(page, "Tab Hero")
+    await page.goto(BASE + "?web", wait_until="load"); await ready(page)
+    await page.evaluate("try{ localStorage.removeItem('introSeenVersion'); localStorage.removeItem('introSeen'); }catch(e){}; showIntro(null)")
+    r = await page.evaluate(GUIDE)
+    check("iOS guide with a character in the tab: asks to save it to a file first, with the count", r["has"] and r["hasText"].startswith("You have 1 character in this tab."), r)
+    await page.evaluate("document.querySelector('#intro-ios .intro-ios-save').click()"); await page.wait_for_timeout(500)
+    top = await page.evaluate("() => { const m = document.getElementById('saveas-modal'); if(!m) return null; const box = m.querySelector('.modal-panel, .modal-card, div') || m, r = box.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)); return { modal: true, onTop: !!(at && m.contains(at)) }; }")
+    check("iOS guide: Save my characters opens the Save name box above the guide", bool(top) and top["onTop"], top)
+    await page.keyboard.press("Escape"); await page.wait_for_timeout(200)
+    await page.evaluate("dismissIntro()")
+    await page.evaluate("document.querySelector('.install-hint .btn').click()"); await page.wait_for_timeout(400)
+    r2 = await page.evaluate("() => ({ open: !document.getElementById('intro-overlay').hidden, top: Math.round(document.getElementById('intro-ios').getBoundingClientRect().top) })")
+    check("iOS hint bar: Show me how opens the guide at the Home Screen steps", r2["open"] and 0 <= r2["top"] < 200, r2)
+    clean = await page.evaluate("() => { const c = document.documentElement.cloneNode(true); stripTransientChrome(c); return [...c.classList].filter(x => x.indexOf('dev-') === 0); }")
+    check("iOS: a saved copy does not carry the visit's dev- classes", clean == [], clean)
+    check("iOS guide: no page errors", not page.errs, page.errs)
+    await b.close()
+
 async def t_bypass(pw):
     b, ctx, page = await open_page(pw, BASE, ua=UA["mac"], init=MAC_INIT)
     await page.click("#landing .lp-desk .lp-skip"); await page.wait_for_timeout(500)
@@ -380,7 +439,7 @@ async def t_fullscreen(pw):
 
 TESTS = {"desktop": t_desktop_fresh, "early": t_early_paint, "bypass": t_bypass, "returning": t_returning,
          "namebox_webkit": lambda pw: t_returning_namebox(pw, "webkit"), "namebox_firefox": lambda pw: t_returning_namebox(pw, "firefox"),
-         "file": t_file, "ios": t_ios, "android": t_android, "layout": t_layout, "print": t_print, "sw": t_sw, "firefox": t_firefox, "classic": t_classic, "fullscreen": t_fullscreen}
+         "file": t_file, "ios": t_ios, "ios-guide": t_ios_guide, "android": t_android, "layout": t_layout, "print": t_print, "sw": t_sw, "firefox": t_firefox, "classic": t_classic, "fullscreen": t_fullscreen}
 
 def port_open():
     with socket.socket() as k:
