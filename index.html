@@ -2406,7 +2406,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.172.2", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.173.0", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3624,11 +3624,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v653 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v654 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.172.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.173.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3636,6 +3636,11 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v654", semver:"2.173.0", items:[
+      "Darts can be equipped again. Starting gear such as “10 darts”, “four javelins” or “two handaxes” now lands as the real weapon with a quantity (Dart ×10), and an inventory row with a plural or a count in its name (Darts, 10 darts) counts as that weapon. Old “10 darts” rows change to Dart ×10 when the character opens.",
+      "Thrown weapons: a weapon you can use in melee and throw (Dagger, Handaxe, Javelin, Spear) has a Melee attack button and a Throw button. Throw makes a ranged attack and uses one from your inventory. Thrown Weapon Fighting's +2 damage now applies only when you throw.",
+      "Classic theme: you can edit your inventory in the Equipment box. One item per line, two spaces of indent to put an item in the container above it, and ×N for a quantity. Text after a line “Notes:” is your equipment notes. Changes apply when you click away from the box.",
+    ]},
     {v:"v653", semver:"2.172.2", items:[
       "Classic theme: the Equipment box now lists your inventory, with the contents of a container indented under it and a count for more than one. Your equipment notes follow the list. Click the box to edit the notes; the list comes back when you click away. The text gets smaller to fit a long inventory.",
     ]},
@@ -11010,6 +11015,7 @@
     compute();
     if(srcChanged) refreshAfterData();   // this character's enabled sources differ from the previous projection — re-render everything that reads DATA (wizard/item/spell/monster lists were populated before applyAll)
     if(textDue && charTextRev >= TEXT_REV) save();   // keep the corrected rules text and its revision, so the repair runs once per character
+    if(migrateCountedWeaponRows()){ compute(); save(); }   // "10 darts" (starting-gear text of builds before 2.172.3) → Dart ×10
     if(migrateRaceSpeed()){ compute(); save(); }   // re-derive race speeds a stale/unresolved race left wrong (recompute so the Speed box picks it up), then persist
     if(migrateStaleToolProse()) save();   // repair pre-2.122.1 garbled class tool-prof text, then persist the cleanup
     if(promoteDefNotes()) save();   // promote any player-typed defense lines already in the notes box into badges (migrates existing characters)
@@ -12415,6 +12421,19 @@
   // Re-derive the race-given speeds for a character whose race didn't fully resolve when it was built
   // (e.g. a WGtE Warforged subrace picked before those races were baked in, which left the walking speed
   // at the 30 ft default instead of the subrace's own). Returns true if anything was corrected.
+  function migrateCountedWeaponRows(){   // an inventory row named "<count> <weapon plural>" becomes the catalog weapon with that quantity
+    let changed = false;
+    for(let i=0;i<NINV;i++){ const el = $("invname-"+i); if(!el) continue;
+      const name = (el.value||"").trim(), c = gearCount(name); if(!c || c.n < 2 || _baseWeapon(name.toLowerCase())) continue;
+      let base = null; for(const k of _singulars(c.rest)){ base = _baseWeapon(k); if(base) break; }
+      if(!base) continue;
+      const q = c.n * Math.max(1, rowQty(i));
+      el.value = base.name; $("invqty-"+i).value = q;
+      const w = itemWeight(base.name); if(w != null) setRowUnit(i, w);
+      refreshRowWeight(i); changed = true;
+    }
+    return changed;
+  }
   function migrateRaceSpeed(){
     if(!DATA || !Array.isArray(DATA.races)) return false;
     const nm = (($("race")||{}).value || "").trim();
@@ -13688,6 +13707,56 @@
     save(); compute();          // prune Attacks, refresh AC pickers, un-nest orphaned containers
     if(typeof awEnabled !== "undefined" && awEnabled && typeof applyLayout === "function") applyLayout();   // a deleted item may have been an Ancestral Weapon → hot-reload the layout so the AW tab disappears immediately (this fires for the ✕ button too, which calls deleteInvRow directly)
   }
+  // Classic theme's EQUIPMENT box as an editor (2.172.3). One line = one inventory row: two spaces of indent per level =
+  // inside the container on the nearest line above with less indent, a trailing "×N" (or "x N") = quantity. Lines after
+  // a line reading "Notes:" are the Inventory notes (#equipment). Each line re-uses an existing row with the same name
+  // (first unused), so its weight unit and Equipped state survive; a new name gets its catalog weight (bundles split);
+  // a row with no line is deleted. Without a "Notes:" line every line is an item and the notes are emptied.
+  function equipmentTextLines(){   // the text the editor shows (classicEquipText in the Classic module mirrors this)
+    const rows = getInvData().filter(r => (r.name||"").trim());
+    const names = new Set(rows.map(r => r.name.trim().toLowerCase())), kids = {}, top = [];
+    rows.forEach(r => { const c = (r.cont||"").toLowerCase(); if(c && names.has(c)) (kids[c] = kids[c] || []).push(r); else top.push(r); });
+    const out = [], seen = new Set();
+    const line = r => { const q = String(r.qty||"").trim(); return r.name.trim() + (q !== "" && num(q,1) !== 1 ? " \u00d7" + num(q,1) : ""); };
+    (function walk(list, depth){ list.forEach(r => { if(seen.has(r)) return; seen.add(r);
+      out.push("  ".repeat(depth) + line(r)); const k = kids[r.name.trim().toLowerCase()]; if(k && depth < 4) walk(k, depth+1); }); })(top, 0);
+    const notes = ($("equipment") || {}).value || "";
+    return out.join("\n") + (notes.trim() ? (out.length ? "\n\n" : "") + "Notes:\n" + notes : "");
+  }
+  function applyEquipmentText(text){
+    const lines = String(text||"").replace(/\r/g, "").split("\n");
+    const cut = lines.findIndex(l => /^\s*notes:\s*$/i.test(l));
+    const invLines = cut < 0 ? lines : lines.slice(0, cut);
+    const notes = cut < 0 ? "" : lines.slice(cut + 1).join("\n").replace(/^\n+/, "").replace(/\s+$/, "");
+    const old = getInvData().filter(r => (r.name||"").trim()), used = new Set(), out = [], stack = [];
+    invLines.forEach(raw => {
+      if(!raw.trim()) return;
+      const depth = Math.floor(raw.match(/^[ \t]*/)[0].replace(/\t/g, "  ").length / 2);
+      let name = raw.trim().replace(/^[-\u2022*]\s+/, ""), qty = "";
+      const m = name.match(/^(.*\S)\s*(?:\u00d7|x)\s*(\d+)$/i); if(m){ name = m[1].trim(); qty = m[2]; }
+      if(!name) return;
+      while(stack.length && stack[stack.length-1].depth >= depth) stack.pop();
+      const cont = stack.length ? stack[stack.length-1].name : "";
+      const k = old.findIndex((r, j) => !used.has(j) && r.name.trim().toLowerCase() === name.toLowerCase());
+      let row;
+      if(k >= 0){ used.add(k); row = Object.assign({}, old[k], {qty, cont}); }
+      else {
+        const b = bundleSplit(name);                                       // "Arrows (20)" → Arrows ×20 at the per-piece weight
+        if(b) row = {name:b.base, qty:String((qty ? +qty : 1) * b.count), unit:(b.unit != null ? b.unit : ""), cont, equip:false};
+        else { const w = itemWeight(name); row = {name, qty, unit:(w != null ? w : ""), cont, equip:false}; }
+      }
+      stack.push({depth, name: row.name}); out.push(row);
+    });
+    const cs = containerSet();                                             // a line with indented lines under it holds them
+    out.forEach(r => { const lc = (r.cont||"").toLowerCase(); if(lc && !cs.has(lc)){ userContainers.add(lc); cs.add(lc); } });
+    if(!out.length) out.push({name:"", qty:"", unit:"", cont:"", equip:false});
+    if(NINV < out.length) growInvTo(out.length);
+    while(NINV > out.length){ const tr = $("invname-"+(NINV-1)).closest("tr"); if(tr) tr.remove(); NINV--; }
+    setInvData(out);
+    const eq = $("equipment"); if(eq && eq.value !== notes){ eq.value = notes; autoGrow(eq); }
+    save(); compute();
+    if(typeof applyLayout === "function") applyLayout();
+  }
   function invEnterNewRow(i){   // Enter inside an inventory row → insert a fresh blank row directly below it (inheriting the same container, so entering items inside a container keeps them there)
     i = +i;
     let cont = rowCont(i);                                             // nested item → same parent container
@@ -13779,7 +13848,24 @@
     if(mw){ const b = _baseWeapon((mw.base||"").toLowerCase()); if(b) return {...b, name, magicBonus: mw.bonus||0, rider: mw.rider||""}; }
     // generic "+N <weapon>" (e.g. "+2 Longsword"): apply the bonus to the base weapon
     const m = n.match(/^\+(\d+)\s+(.+)$/); if(m){ const b = _baseWeapon(m[2]); if(b) return {...b, name, magicBonus: parseInt(m[1],10)}; }
+    // a count and/or a plural ("Darts", "10 darts", "four javelins"): the starting-gear text of builds before 2.172.3
+    // landed rows named like this, and people type them. Resolve to the base weapon; the row keeps its own name.
+    const cq = gearCount(n);
+    const bare = cq ? cq.rest : n;
+    for(const c of _singulars(bare)){ const b = _baseWeapon(c); if(b){ const ib = infusionWeaponBonus(c); return ib ? {...b, magicBonus:(b.magicBonus||0)+ib} : b; } }
     return null;
+  }
+  const _NUM_WORDS = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,fifty:50};
+  function gearCount(s){   // "10 darts" / "four javelins" → {n, rest}; null when there is no leading count
+    const m = String(s||"").trim().match(/^(\d+|[a-z]+)\s+(.+)$/i); if(!m) return null;
+    const k = m[1].toLowerCase(), n = /^\d+$/.test(k) ? parseInt(k,10) : _NUM_WORDS[k];
+    return n ? {n, rest:m[2].trim()} : null;
+  }
+  function _singulars(s){   // the name as given, then without a plural "s" / "es" (lowercased)
+    const n = String(s||"").trim().toLowerCase(), out = [n];
+    if(/s$/.test(n)) out.push(n.slice(0,-1));
+    if(/es$/.test(n)) out.push(n.slice(0,-2));
+    return out;
   }
   // Attacks per Attack action from Extra Attack (does NOT stack across classes — take the best single source).
   // Fighter 2/3/4 at 5/11/20; Barbarian/Paladin/Ranger 2 at 5; Bladesinger/Valor/Swords 2 at 6.
@@ -13855,14 +13941,25 @@
     let atkB = m + pb + mb, flat = m + mb;                                        // Fighting Style math (see FIGHTING_STYLES)
     if(!w.melee && hasFightingStyle("Archery")) atkB += 2;                        // Archery: +2 to ranged attack rolls
     if(w.melee && !twoH && hasFightingStyle("Dueling")) flat += 2;               // Dueling: +2 damage with a one-handed melee weapon
-    if(thrown && hasFightingStyle("Thrown Weapon Fighting")) flat += 2;          // Thrown Weapon Fighting: +2 thrown damage
-    let dmg = (w.dmg||"") + (flat ? md(flat) : "") + (w.dmgType ? " " + w.dmgType : "");
-    if(w.versatile) dmg += ` (${w.versatile}${(m+mb) ? md(m+mb) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
-    if(w.range)     dmg += `, range ${w.range}`;
-    if(w.rider)     dmg += " " + w.rider;                                          // magic weapon damage rider (e.g. +2d6 radiant)
+    const twf = thrown && hasFightingStyle("Thrown Weapon Fighting");            // Thrown Weapon Fighting: +2 damage when you THROW it
+    if(twf && !w.melee) flat += 2;                                                // a ranged thrown weapon (Dart) is always thrown
     const riders = attackRiders(w);                                                // class/feat riders (Sneak Attack, Improved Divine Smite, Rage, crit notes…)
-    if(riders.length) dmg += "; " + riders.join("; ");
-    return {bonus: sgn(atkB), dmg: dmg.trim()};
+    const build = (fl, withVers) => {
+      let d = (w.dmg||"") + (fl ? md(fl) : "") + (w.dmgType ? " " + w.dmgType : "");
+      if(withVers && w.versatile) d += ` (${w.versatile}${(m+mb) ? md(m+mb) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
+      if(w.range)     d += `, range ${w.range}`;
+      if(w.rider)     d += " " + w.rider;                                          // magic weapon damage rider (e.g. +2d6 radiant)
+      if(riders.length) d += "; " + riders.join("; ");
+      return d.trim();
+    };
+    const out = {bonus: sgn(atkB), dmg: build(flat, true)};
+    // A melee weapon with the thrown property (Dagger, Handaxe, Javelin, Spear): the row shows the melee use; a throw
+    // is a ranged attack with the same ability, minus Dueling, plus Thrown Weapon Fighting. The throw button rolls this.
+    if(w.melee && thrown){
+      let tf = m + mb; if(twf) tf += 2;
+      out.thrownDmg = build(tf, false);
+    }
+    return out;
   }
   function awUnarmedEffects(){   // an ATTUNED "applies to Unarmed Strikes" Ancestral Weapon rides its +X, riders, and (optionally) its base weapon's die onto your fists
     const out = {bonus:0, riders:[], dieStr:"", dieType:"", from:[]};
@@ -13915,7 +14012,7 @@
       if(idx < 0) for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); if(el && !el.value){ idx = i; break; } }
       if(idx < 0) idx = ensureAtkSlot();          // continuous list: grow rather than reject the weapon
       const w = weaponByName(name); if(!w) return;
-      $("atkname-"+idx).value = w.name; $("atkname-"+idx).dataset.weapon = w.name;
+      $("atkname-"+idx).value = w.name; $("atkname-"+idx).dataset.weapon = String(name||"").trim() || w.name;   // link by the INVENTORY name (refreshAtkRows matches equipped rows by it; "10 darts" shows as "Dart")
     } else if(idx >= 0){
       $("atkname-"+idx).value = ""; delete $("atkname-"+idx).dataset.weapon;
       $("atkbonus-"+idx).value = ""; $("atkdmg-"+idx).value = "";
@@ -13943,7 +14040,14 @@
       AMMO_KEYWORDS.forEach(([kw,label]) => { if(lc.includes(kw)){ (out[kw] = out[kw] || {label, count:0}).count += rowQty(i); } }); }
     return out;
   }
-  function thrownCount(nm){ const lc = String(nm).toLowerCase(); let c = 0; for(let i=0;i<NINV;i++){ if(($("invname-"+i).value||"").trim().toLowerCase() === lc) c += rowQty(i); } return c; }
+  // Inventory rows that hold this thrown weapon: the same name, or a name that resolves to the same weapon ("Darts").
+  function _sameThrown(rowName, nm){
+    const lc = String(rowName||"").trim().toLowerCase(), want = String(nm||"").trim().toLowerCase(); if(!lc) return false;
+    if(lc === want) return true;
+    const a = weaponByName(lc), b = weaponByName(want);
+    return !!(a && b && String(a.name).toLowerCase() === String(b.name).toLowerCase() && !a.magicBonus === !b.magicBonus);
+  }
+  function thrownCount(nm){ let c = 0; for(let i=0;i<NINV;i++){ if(_sameThrown($("invname-"+i).value, nm)) c += rowQty(i); } return c; }
   // Simple line icons (16px, currentColor) tailored to a weapon's class, shown on its fire/throw button.
   const WEAPON_ICONS = {
     bow:      `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2a8 8 0 0 1 0 12"/><path d="M4 2 14 12"/><path d="M2 8h12"/><path d="M11 5l3 3-3 3"/></svg>`,
@@ -13983,14 +14087,14 @@
       td.classList.add("has-fire");
       btn.dataset.kind = kind;
       btn.disabled = cnt <= 0;
-      btn.title = `${thrown ? "Throw" : "Fire"} ${name}: ${cnt} ${ammoLabel}`;
+      btn.title = thrown ? `Throw ${name}: a ranged attack that uses one (${cnt} ${ammoLabel})` : `Fire ${name}: ${cnt} ${ammoLabel}`;
       btn.innerHTML = `${WEAPON_ICONS[weaponFireIcon(name, kind)] || WEAPON_ICONS.throw}<span class="atk-fire-badge">${cnt}</span>`;
     }
   }
   function fireAmmo(kind){   // expend one piece of the matching ammo (or one of a thrown weapon)
     const thrown = kind.indexOf("thrown:") === 0, nm = thrown ? kind.slice(7).toLowerCase() : "";
     for(let i=0;i<NINV;i++){ const lc = ($("invname-"+i).value||"").trim().toLowerCase(); if(!lc || rowQty(i) <= 0) continue;
-      if(thrown ? (lc === nm) : lc.includes(kind)){ $("invqty-"+i).value = Math.max(0, rowQty(i) - 1); refreshRowWeight(i); save(); compute(); return; } }
+      if(thrown ? _sameThrown(lc, nm) : lc.includes(kind)){ $("invqty-"+i).value = Math.max(0, rowQty(i) - 1); refreshRowWeight(i); save(); compute(); return; } }
   }
   // ===== Cast: spend a spell slot from a spell row, prompting for the upcast level when higher slots are open =====
   function castBtnHTML(l, name){
@@ -14136,7 +14240,11 @@
       nm.readOnly = linked;
       $(bId).readOnly = linked && !hasOv(bId);
       $(dId).readOnly = linked && !hasOv(dId);
-      if(w){ const r = weaponAtkRow(w); if(!hasOv(bId)) $(bId).value = r.bonus; if(!hasOv(dId)) $(dId).value = r.dmg; }
+      if(w){ const r = weaponAtkRow(w); if(!hasOv(bId)) $(bId).value = r.bonus; if(!hasOv(dId)) $(dId).value = r.dmg;
+        const thrown = (w.props||[]).some(p => /thrown/i.test(p));
+        nm.dataset.atkmode = thrown ? (w.melee ? "both" : "throw") : "";      // read by the roll buttons' titles + labels
+        if(r.thrownDmg && !hasOv(dId)) $(dId).dataset.thrown = r.thrownDmg; else delete $(dId).dataset.thrown;
+      } else { delete nm.dataset.atkmode; delete $(dId).dataset.thrown; }
     }
   }
   function refreshEquipToggles(){             // show the Equipped box ONLY where equipping does something
@@ -14218,9 +14326,30 @@
     rest.split(/\s+and\s+|,/).map(s => s.replace(/^\s*(an?)\s+/i,"").trim()).filter(s => s && !/^or$/i.test(s)).forEach(s => {
       const pack = matchPack(s);                                        // packs → expand contents into rows
       if(pack) pack.forEach(c => entries.push({name:c.name, qty:c.qty}));
-      else entries.push({name:s, qty:1});
+      else normGearEntry(s).forEach(e => entries.push(e));
     });
     return entries;
+  }
+  // Class gear text names items loosely ("10 darts", "four javelins", "20 bolts", "a quiver of 20 arrows",
+  // "chain mail (if proficient)", "a wooden shield"). Map each to its catalog name + a quantity, so a weapon gets its
+  // Equip box and ammo lands as counted pieces. Anything without a catalog match keeps its text (holy symbol, focus…).
+  const GEAR_ALIAS = {bolt:"crossbow bolt", bolts:"crossbow bolts", "wooden shield":"shield"};
+  function normGearEntry(text){
+    let s = String(text||"").replace(/\s*\(if proficient\)\s*$/i, "").trim();
+    const out = [];
+    const qv = s.match(/^quiver of (.+)$/i); if(qv){ out.push(...normGearEntry("quiver")); s = qv[1].trim(); }
+    const canon = {}; ((DATA && DATA.itemNames) || []).forEach(n => { canon[n.toLowerCase()] = n; });
+    ((DATA && DATA.weapons) || []).forEach(w => { if(w.name) canon[w.name.toLowerCase()] = w.name; });
+    ((DATA && DATA.armor) || []).forEach(a => { if(a.name) canon[a.name.toLowerCase()] = a.name; });
+    const look = k => canon[k] || (GEAR_ALIAS[k] && canon[GEAR_ALIAS[k]]) || null;
+    const c = gearCount(s), n = c ? c.n : 1, body = c ? c.rest : s;
+    if(c && n > 1){                                                     // a counted bundle the catalog sells as one ("Arrows (20)")
+      for(const k of [body.toLowerCase(), GEAR_ALIAS[body.toLowerCase()]].filter(Boolean)){
+        const bundle = canon[k + " (" + n + ")"]; if(bundle){ out.push({name:bundle, qty:1}); return out; } }
+    }
+    for(const k of _singulars(body)){ const hit = look(k); if(hit){ out.push({name:hit, qty:n}); return out; } }
+    out.push({name:s, qty:1});                                          // no catalog match: keep the text as written
+    return out;
   }
   function renderWizEquip(){
     const c = wizClass(), hint = $("wiz-equip-hint"), choices = $("wiz-equip-choices"), eq = (c && c.equip) || {};
@@ -17704,6 +17833,7 @@
     // holds ONLY the notes, and the normal push writes them back to #equipment; blur re-shows the full list.
     function isEquipBox(el){ return el.dataset.app==='equipment'; }
     function classicEquipText(){
+      try{ if(typeof equipmentTextLines==='function') return equipmentTextLines(); }catch(e){}
       var rows=[]; try{ if(typeof getInvData==='function') rows=getInvData(); }catch(e){}
       rows=rows.filter(function(r){ return r && (r.name||'').trim(); });
       var line=function(r){ var q=parseInt(r.qty,10); return r.name.trim()+(q>1?' \u00d7'+q:''); };
@@ -17860,12 +17990,20 @@
         } else if(kind==='toggle'){
           el.addEventListener('click', function(){ var t=tgt(el); if(t) t.click(); setTimeout(syncClassic,0); });
         } else {
+          if(isEquipBox(el)){   // the box is an inventory editor: each line is a row; applied when the box loses focus
+            // Edits apply on blur. Stop input AND change at the box: a textarea fires `change` just before `blur`, after
+            // focus has already left it, and the app's global handler would recompute and let syncClassic overwrite the
+            // edit before the blur handler reads it. _editing also holds syncClassic off until the edit is applied.
+            el.addEventListener('input', function(e){ e.stopPropagation(); });
+            el.addEventListener('change', function(e){ e.stopPropagation(); });
+            el.addEventListener('focus', function(){ el._editing=true; el.value=classicEquipText(); el.style.fontSize='10px'; });
+            el.addEventListener('blur', function(){ var v=el.value; el._editing=false;
+              try{ if(typeof applyEquipmentText==='function') applyEquipmentText(v); }catch(e){} setTimeout(syncClassic,0); });
+            el.title='One item per line. Indent two spaces to put an item in the container above it; add ×2 for a quantity. Text after a line “Notes:” is your notes.';
+            return;
+          }
           var push=function(){ var t=tgt(el); if(!t) return; t.value=isSpName(el)?stripR(el.value):el.value; t.dispatchEvent(new Event('input',{bubbles:true})); t.dispatchEvent(new Event('change',{bubbles:true})); };
           el.addEventListener('input', push); el.addEventListener('change', push);
-          if(isEquipBox(el)){   // edit only the notes; the inventory part comes back on blur
-            el.addEventListener('focus', function(){ var t=tgt(el); if(t){ el.value=t.value; el.style.fontSize='10px'; } });
-            el.addEventListener('blur', function(){ setTimeout(syncClassic,0); });
-          }
           if(isSpName(el)){   // edit the clean name (no "(R)"); re-decorate on blur
             el.addEventListener('focus', function(){ el.value=stripR(el.value); });
             el.addEventListener('blur', function(){ setTimeout(syncClassic,0); });
@@ -17896,7 +18034,7 @@
           return; }
         if(kind==='calc'){ el.textContent=t.textContent; fitFont(el); }
         else if(kind==='check'){ el.checked=!!t.checked; if(el.dataset.sel) el.disabled=!!t._virt; }
-        else { if(document.activeElement!==el){
+        else { if(document.activeElement!==el && !el._editing){
             var disp=(t.tagName==='SELECT'&&t.selectedOptions[0])?t.selectedOptions[0].text:t.value;
             if(isSpName(el) && disp && isRitual(disp)) disp += RSUF;   // ritual spells read "Name (R)" (display only)
             el.value=disp;
@@ -18503,7 +18641,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     function rollAttackRow(i, viaFire, ammoLeft){
       var nm = el("atkname-" + i), name = nm ? (nm.value || "").trim() : ""; if(!name) return;
       var bonusRaw = ((el("atkbonus-" + i) || {}).value || "").trim();
-      var parts = parseDamageParts((el("atkdmg-" + i) || {}).value || "");
+      var dEl = el("atkdmg-" + i) || {}, mode = (nm.dataset && nm.dataset.atkmode) || "";
+      var dmgText = (viaFire && dEl.dataset && dEl.dataset.thrown) ? dEl.dataset.thrown : (dEl.value || "");   // a throw uses the thrown-use damage
+      if(mode === "both") name += viaFire ? " (thrown)" : " (melee)";
+      var parts = parseDamageParts(dmgText);
       var note = (viaFire && ammoLeft != null) ? (ammoLeft + " remaining") : null;
       var m = /^([+-]?\d+)$/.exec(bonusRaw);
       if(m) d20Roll({ label:name, rollType:"Attack", mod:+m[1], advKeys:["attack"], damage: parts.length ? { label: name + " damage", parts: parts } : null, note: note });
@@ -18554,6 +18695,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
           td.classList.add("atk-roll-host"); td.appendChild(btn);
         } else if(!filled && btn){ btn.remove(); td.classList.remove("atk-roll-host"); }
         else if(btn && btn.dataset.a !== String(i)) btn.dataset.a = String(i);
+        if(btn){ var md = (nm && nm.dataset.atkmode) || "";
+          btn.title = md === "both" ? "Melee attack" : md === "throw" ? "Roll the attack without using one up (the throw button uses one)" : "Roll this attack"; }
       }
     }
     function wrapCompute(){
