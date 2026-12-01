@@ -2406,7 +2406,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.173.0", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.173.1", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3624,11 +3624,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v654 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v655 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.173.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.173.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3636,6 +3636,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v655", semver:"2.173.1", items:[
+      "Version history shows only the open character. Before, the first character of every copy of the file shared one history, so the list could hold other characters, and Restore could put another character's data into this one. Older saved versions stay with a character when the name matches. A duplicate or a Simulacrum starts its own history.",
+    ]},
     {v:"v654", semver:"2.173.0", items:[
       "Darts can be equipped again. Starting gear such as “10 darts”, “four javelins” or “two handaxes” now lands as the real weapon with a quantity (Dart ×10), and an inventory row with a plural or a count in its name (Darts, 10 darts) counts as that weapon. Old “10 darts” rows change to Dart ×10 when the character opens.",
       "Thrown weapons: a weapon you can use in melee and throw (Dagger, Handaxe, Javelin, Spear) has a Melee attack button and a Throw button. Throw makes a ranged attack and uses one from your inventory. Thrown Weapon Fighting's +2 damage now applies only when you throw.",
@@ -10833,6 +10836,8 @@
     data.disabledSources = Array.isArray(charSrcOff) ? charSrcOff.slice() : Array.from(disabledBooks());   // per-character source enablement (Settings → Character Settings → Enabled sources)
     data.awEnabled = awEnabled;   // Ancestral Weapons rules module — per-character too
     data.dice = (window.DiceRoller && window.DiceRoller.charPrefs) ? window.DiceRoller.charPrefs() : charDicePrefs;   // dice look/behaviour is per-character (Settings → Character Settings → Dice rolling)
+    if(!charVerId) charVerId = newSlotId();
+    data.verId = charVerId;   // this character's version-history identity (records carry it; a copy gets a new one)
     data.rollLog = (window.DiceRoller && window.DiceRoller.charLog) ? window.DiceRoller.charLog() : charRollLog;      // …and so is the roll log
     data.awOverrides = awOverrides;   // per-character Ancestral Weapon SP/upgrade tuning (source item untouched)
     data.infusions = infusions;
@@ -10989,6 +10994,7 @@
     renderCompanions();
     sessionLog = (data && Array.isArray(data.sessionLog)) ? data.sessionLog.filter(Boolean).map(x => Object.assign(blankSession(), x)) : [];
     renderSessionLog();
+    charVerId = (data && typeof data.verId === "string") ? data.verId : "";
     awOverrides = (data && data.awOverrides && typeof data.awOverrides === "object") ? data.awOverrides : {};
     infusions = (data && Array.isArray(data.infusions)) ? data.infusions.map(x => Object.assign(blankInfusion(), x)) : [];
     renderInfusions();
@@ -17226,20 +17232,35 @@
   const VER_PREFIX = "dnd-ver::";
   function verSlot(){ return SLOT || ""; }
   function verKeyPrefix(){ return VER_PREFIX + verSlot() + "::"; }
+  /* WHOSE history (2.173.1): every record carries `char` = the character's own `verId` (persisted in its data, so it
+     survives a bake that renames slots, and a duplicate/simulacrum gets a fresh one). The list, prune and restore see
+     only records of the open character. The storage key still holds the slot, and the default character of EVERY
+     copy of the file has slot "" on one shared file:// origin, so the slot alone mixed characters (and Restore could
+     write another character's data into this one). Records from before 2.173.1 have no `char`: they count as this
+     character's only under this slot's key AND with this character's saved name, and are stamped on first sight. */
+  let charVerId = "";
+  function verId(){ if(!charVerId) charVerId = newSlotId(); return charVerId; }
+  function verCurName(){ const e = $("charname"); return ((e && e.value) || "").trim().toLowerCase(); }
   function idbVersAll(){
     return idb().then(db => new Promise(res => {
       if(!db) return res([]);
-      const out = [], pre = verKeyPrefix();
+      const out = [], legacy = [], pre = verKeyPrefix(), me = verId(), nm = verCurName();
       const tx = db.transaction("chars", "readonly");
       const cur = tx.objectStore("chars").openCursor();
       cur.onsuccess = e => {
         const c = e.target.result;
         if(c){
-          if(typeof c.key === "string" && c.key.indexOf(pre) === 0){
-            try{ const v = JSON.parse(c.value); if(v) out.push(v); }catch(err){}
+          if(typeof c.key === "string" && c.key.indexOf(VER_PREFIX) === 0){
+            try{ const v = JSON.parse(c.value);
+              if(v && v.char === me){ v._key = c.key; out.push(v); }
+              else if(v && !v.char && c.key.indexOf(pre) === 0 && nm && String(v.name||"").trim().toLowerCase() === nm){ v._key = c.key; out.push(v); legacy.push(v); }
+            }catch(err){}
           }
           c.continue();
-        } else res(out.sort((a, b) => b.t - a.t));                     // newest first
+        } else {
+          legacy.forEach(v => { v.char = me; idbVersPut(v); });         // adopt: stamp it so it follows this character from now on
+          res(out.sort((a, b) => b.t - a.t));                          // newest first
+        }
       };
       cur.onerror = () => res(out);
     })).catch(() => []);
@@ -17248,16 +17269,17 @@
     return idb().then(db => new Promise((res, rej) => {
       if(!db) return res();
       const tx = db.transaction("chars", "readwrite");
-      tx.objectStore("chars").put(JSON.stringify(rec), VER_PREFIX + rec.slot + "::" + rec.id);
+      const key = rec._key || (VER_PREFIX + rec.slot + "::" + rec.id), clean = Object.assign({}, rec); delete clean._key;
+      tx.objectStore("chars").put(JSON.stringify(clean), key);
       tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
     })).catch(() => {});
   }
-  function idbVersDel(ids){
-    if(!ids || !ids.length) return Promise.resolve();
+  function idbVersDel(recs){   // records from idbVersAll (they carry their storage key)
+    if(!recs || !recs.length) return Promise.resolve();
     return idb().then(db => new Promise(res => {
       if(!db) return res();
       const tx = db.transaction("chars", "readwrite"), st = tx.objectStore("chars"), pre = verKeyPrefix();
-      ids.forEach(id => st.delete(pre + id));
+      recs.forEach(r => st.delete(r._key || (pre + r.id)));
       tx.oncomplete = () => res(); tx.onerror = () => res();
     })).catch(() => {});
   }
@@ -17284,14 +17306,14 @@
   function pruneVersions(){
     return idbVersAll().then(list => {
       const autos = list.filter(v => v.kind === "auto");
-      return idbVersDel(autos.slice(VER_AUTO_KEEP).map(v => v.id));
+      return idbVersDel(autos.slice(VER_AUTO_KEEP));
     });
   }
   function writeVersion(json, meta){
     if(!json) return Promise.resolve();
     let d = {}; try{ d = JSON.parse(json) || {}; }catch(e){}
     const rec = Object.assign({
-      id: newSlotId(), slot: verSlot(), t: Date.now(), data: json,
+      id: newSlotId(), slot: verSlot(), char: verId(), t: Date.now(), data: json,
       name: String(d.charname || "").trim(), cls: String(d.classlevel || "").trim()
     }, meta || {});
     return idbVersPut(rec).then(() => pruneVersions());
@@ -17362,7 +17384,9 @@
           const current = csGet(KEY) || null;
           writeVersion(current, { kind:"restore", level: charLevel() }).then(() => {
             _suppressSave = true;                       // no pending autosave may overwrite what we just put back
-            csSet(KEY, v.data);
+            let back = v.data;                          // keep THIS character's history id (older snapshots predate it)
+            try{ const o = JSON.parse(v.data); if(o && typeof o === "object"){ o.verId = verId(); back = JSON.stringify(o); } }catch(e){}
+            csSet(KEY, back);
             setTimeout(() => location.reload(), 60);    // let the IndexedDB write settle before the reload
           });
         }, "Restore", "Cancel");
@@ -17517,6 +17541,7 @@
     if(!d){ flashStatus("Couldn't read that character to duplicate."); return; }
     d.charname = ((d.charname||"Character").trim() || "Character") + " (copy)";
     d.dupId = newSlotId();   // fresh identity nonce → import dedup treats the copy as distinct even if you later rename it back to match the original
+    delete d.verId;          // …and its own version history (the copy's first save mints a new id)
     d.savedAt = d.createdAt = Date.now();   // the copy is created now
     const nk = BASE_KEY + "::" + newSlotId();
     try{ csSet(nk, JSON.stringify(d)); }
@@ -17566,6 +17591,7 @@
     d.charname = ((d.charname||"Character").trim() || "Character") + " (Simulacrum)";
     d.simulacrum = true;
     d.dupId = newSlotId();   // fresh identity nonce → stays distinct from the source (and from other simulacra) for import dedup, even after edits
+    delete d.verId;          // own version history
     d.savedAt = d.createdAt = Date.now();
     // half hit points — force manual HP so the halved maximum sticks no matter how the source computed its HP
     const maxhp = parseInt(d.hpmax, 10);
