@@ -1211,11 +1211,72 @@
   .comp-line input{flex:1; padding:3px 5px}
   .comp-block textarea{min-height:60px; line-height:1.5}
   .sl-head{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:6px}
+  .sl-tog{flex:none; width:24px; height:24px; padding:0; border:1px solid var(--line2); background:transparent; color:var(--muted); cursor:pointer; font-size:11px; line-height:1}
   .sl-nlab{display:flex; align-items:center; gap:6px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
   .sl-n{width:56px; text-align:center; font-weight:700; padding:3px}
   .sl-date{width:150px; padding:3px 5px}
   .sl-title{flex:1 1 180px; min-width:0; font-size:15px; font-weight:700; padding:3px 6px}
-  .sl-entry textarea{min-height:90px; line-height:1.5}
+  .sl-sum{display:flex; flex-wrap:wrap; gap:2px 14px; font-size:11px; color:var(--muted); margin:0 0 8px}
+  .sl-entry.collapsed .sl-body{display:none}
+  .sl-entry.collapsed .sl-sum{margin-bottom:0}
+  .sl-body > textarea{min-height:56px; line-height:1.5}
+  .lg-list{display:flex; flex-direction:column; gap:6px; margin:8px 0}
+  .lg-list:empty{display:none}
+  .lg-entry{border:1px solid var(--line); padding:6px 8px; break-inside:avoid}
+  .lg-entry[data-open="1"]{border-left:3px solid var(--accent)}
+  .lg-ehead{display:flex; align-items:center; gap:8px; font-size:11px; margin-bottom:4px}
+  .lg-badge{font-size:9px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; border:1px solid var(--line2); padding:1px 5px; color:var(--accent); white-space:nowrap}
+  .lg-time{color:var(--muted); white-space:nowrap}
+  .lg-etitle{flex:1; min-width:0; font-weight:700; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .lg-rm{flex:none; margin-left:auto; border:none; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; padding:2px 4px}
+  .lg-rm:hover{color:#b42318}
+  .lg-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:6px 10px; margin-bottom:6px}
+  .lg-f{display:flex; flex-direction:column; gap:2px; font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  .lg-f input, .lg-f select{font-size:12px; padding:3px 5px; text-transform:none; letter-spacing:0; font-weight:400; min-width:0}
+  .lg-f.wide{grid-column:1 / -1}
+  .lg-entry textarea, .lg-row textarea{min-height:40px; line-height:1.45; font-size:12px}
+  .lg-line{font-size:12px; line-height:1.5}
+  .lg-note-in{width:100%; font-size:12px; padding:3px 5px; margin-top:4px; box-sizing:border-box}
+  .lg-btns, .lg-add{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px}
+  .lg-btns .btn, .lg-add .btn{font-size:11px; padding:3px 9px}
+  .lg-add-lbl{font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:2px}
+  .lg-rolls{font-size:11px; margin:2px 0 6px}
+  .lg-rolls summary{cursor:pointer; color:var(--muted)}
+  .lg-rolls ol{margin:4px 0 0; padding-left:20px}
+  .lg-nat20{color:var(--accent); font-weight:700}
+  .lg-filters{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+  .lg-chip{font-size:11px; padding:3px 10px; border:1px solid var(--line2); background:transparent; color:inherit; cursor:pointer}
+  .lg-chip.on{background:var(--accent); border-color:var(--accent); color:#fff}
+  body.dark .lg-chip.on{color:#111}
+  #session-list[data-filter] .lg-entry{display:none}
+  #session-list[data-filter="note"] .lg-entry[data-group="note"], #session-list[data-filter="combat"] .lg-entry[data-group="combat"],
+  #session-list[data-filter="person"] .lg-entry[data-group="person"], #session-list[data-filter="quest"] .lg-entry[data-group="quest"],
+  #session-list[data-filter="loot"] .lg-entry[data-group="loot"], #session-list[data-filter="rest"] .lg-entry[data-group="rest"],
+  #session-list[data-filter="progress"] .lg-entry[data-group="progress"]{display:block}
+  .lg-trk-cols{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px}
+  .lg-trk{min-width:0}
+  .lg-trk h3{display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin:0 0 6px}
+  .lg-trk h3 .btn{margin-left:auto; font-size:11px; padding:3px 9px; letter-spacing:0; text-transform:none}
+  .lg-count{font-size:10px; font-weight:400; color:var(--muted); letter-spacing:0; text-transform:none}
+  .lg-row{border-top:1px solid var(--line); padding:5px 0}
+  .lg-rhead{display:flex; align-items:center; gap:6px}
+  .lg-rname{flex:1 1 auto; width:auto !important; min-width:0; font-weight:700; font-size:13px; padding:2px 5px}
+  .lg-rhead select{flex:0 0 auto; width:auto !important; max-width:45%; font-size:11px; padding:2px 4px}
+  .lg-rtog{flex:none; border:none; background:transparent; cursor:pointer; color:var(--muted); font-size:11px; padding:2px 4px}
+  .lg-rdet{display:none; margin:6px 0 2px 24px}
+  .lg-row.open .lg-rdet{display:block}
+  .lg-row[data-status="done"] .lg-rname, .lg-row[data-status="failed"] .lg-rname{text-decoration:line-through; color:var(--muted)}
+  .lg-ment{font-size:11px; color:var(--muted); margin-top:3px}
+  .lg-empty{font-size:12px; color:var(--muted); margin:2px 0}
+  .lg-showdone{font-size:11px; border:none; background:transparent; color:var(--accent); cursor:pointer; padding:5px 0}
+  .rest-bar-sep{margin-left:10px}
+  @media (max-width:700px){ .lg-trk-cols{grid-template-columns:minmax(0,1fr)} }
+  html.mobile .lg-trk-cols{grid-template-columns:minmax(0,1fr)}
+  @media print{
+    .sl-entry.collapsed .sl-body{display:block !important}
+    #session-list[data-filter] .lg-entry{display:block !important}
+    .lg-row .lg-rdet{display:block !important}
+  }
   .comp-tmpl-note{font-size:11px; color:var(--accent); margin:0 0 8px}
   .comp-ff{font-size:11px; margin:0 0 8px; border:1px solid var(--line); border-radius:6px; padding:4px 8px}
   .comp-ff summary{cursor:pointer; font-weight:700; color:var(--muted)}
@@ -2406,7 +2467,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.173.1", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.174.0", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -2641,6 +2702,9 @@
       <span class="rest-bar-lbl">Rest</span>
       <button class="btn" id="btn-shortrest" type="button" title="Short rest: reset short-rest features and (optionally) spend Hit Dice to heal"><svg class="rest-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><line x1="8" y1="1" x2="8" y2="2.8"/><line x1="8" y1="13.2" x2="8" y2="15"/><line x1="1" y1="8" x2="2.8" y2="8"/><line x1="13.2" y1="8" x2="15" y2="8"/><line x1="3.05" y1="3.05" x2="4.3" y2="4.3"/><line x1="11.7" y1="11.7" x2="12.95" y2="12.95"/><line x1="3.05" y1="12.95" x2="4.3" y2="11.7"/><line x1="11.7" y1="4.3" x2="12.95" y2="3.05"/></g></svg>Short Rest</button>
       <button class="btn" id="btn-longrest" type="button" title="Long rest: reset features, restore HP to full, and regain spent Hit Dice"><svg class="rest-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" fill="currentColor"/></svg>Long Rest</button>
+      <span class="rest-bar-lbl rest-bar-sep">Combat</span>
+      <button class="btn" id="btn-combat" type="button" title="Start a combat: rolls, damage and healing are recorded in today's session"><svg class="rest-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 2.5l8.2 8.2M13.5 2.5l-8.2 8.2"/><path d="M8.8 12.6l3.8-3.8M3.4 8.8l3.8 3.8" stroke-width="1.6"/><circle cx="12.6" cy="12.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.4" cy="12.6" r="1.1" fill="currentColor" stroke="none"/></svg><span id="btn-combat-txt">Start</span></button>
+      <button class="btn" id="btn-combat-round" type="button" title="Next round of this combat" style="display:none">Round 1 ›</button>
     </div>
     <nav class="pagetabs noprint" id="pagetabs">
       <button class="ptab active" data-page="core" type="button">Core</button>
@@ -3261,9 +3325,12 @@
     <section class="page excluded" id="page-log" data-page="log">
       <div class="card">
         <h2>Session Log <button class="btn noprint" id="add-session" type="button" style="float:right; font-size:11px; padding:4px 10px">+ New session</button></h2>
-        <p class="help noprint">One entry for each game session, newest first. A new entry takes the next session number and today's date.</p>
+        <p class="help noprint">Sessions newest first. Rests, level-ups, XP and everything during a combat (start one with <strong>Combat</strong> beside the rest buttons) record themselves in today's session. Add notes, characters, quests and loot with the buttons under each session.</p>
+        <div class="lg-filters noprint" id="lg-filters"></div>
       </div>
+      <div class="card" id="lg-trackers"></div>
       <div id="session-list"><div class="card"><p class="wiz-hint" style="margin:0">No sessions yet. Click <strong>+ New session</strong> to start one.</p></div></div>
+      <datalist id="lg-quests-dl"></datalist><datalist id="lg-people-dl"></datalist>
     </section>
 
 
@@ -3624,11 +3691,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v655 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v656 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.173.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.174.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3636,6 +3703,12 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v656", semver:"2.174.0", items:[
+      "The Session Log keeps typed entries in each session: notes, combat encounters, characters, quests and loot. Two lists above the sessions track quests (open, done, failed) and the people you meet, and each entry links to them by name.",
+      "The log fills itself: taking a short or long rest, a level-up and an XP change each add an entry to today's session, and a session starts itself the first time something happens on a new day.",
+      "New Combat control beside the rest buttons: Start, Next round, End. During a combat every roll, the damage you take and the healing you get are recorded in it. Add the enemies, the result and the XP after, and one click adds that XP to the character.",
+      "Each session shows a summary: XP, level, coins and items gained or lost since it started, combats, damage taken, rests and finished quests. Filter buttons show one kind of entry. Loot entries can add their items and coins to the sheet in one click.",
+    ]},
     {v:"v655", semver:"2.173.1", items:[
       "Version history shows only the open character. Before, the first character of every copy of the file shared one history, so the list could hold other characters, and Restore could put another character's data into this one. Older saved versions stay with a character when the name matches. A duplicate or a Simulacrum starts its own history.",
     ]},
@@ -7480,6 +7553,7 @@
     const w = root.querySelector("#cm-warn"); if(w){ w.textContent = ""; w.hidden = true; }
     const il = root.querySelector("#imp-list"); if(il) il.innerHTML = "";   // characters listed from a file you last browsed to import
     const ic = root.querySelector("#imp-count"); if(ic) ic.textContent = "";
+    ["#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl"].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // this character's Session Log (rebuilt from data on open)
   }
   function shareBlankSheet(){            // download a blank, ready-to-use copy: no character, default settings, every loaded book baked in
     bakeSourceData();
@@ -7511,7 +7585,7 @@
   function applyLayout(){
     const hasPortrait = !!(portraitData && portraitData.data) || (companions||[]).some(c => c.portrait);
     const hasCompanion = (companions||[]).length > 0;
-    const hasLog = (sessionLog||[]).length > 0;
+    const hasLog = lgHasAny();   // sessions or a quest / character tracker entry
     const hasAw = awEnabled && (typeof awInvItems === "function") && awInvItems().length > 0;   // the AW tab/sheet shows only when an Ancestral Weapon is actually IN THE INVENTORY (awSaveBuild auto-adds new ones; a built-but-not-carried AW lives in the Homebrew Studio, not on the sheet). Mechanics still gate on attunement; each card shows its own attuned-vs-mundane state.
     // Classic theme = the three canonical WotC pages (core / bg / spells) + Mini ONLY. Every other tab is hidden
     // there (the automation still runs off the underlying fields — this only removes the extra editing tabs).
@@ -10064,9 +10138,11 @@
   }
   function addXp(){   // add the "gained" amount to the XP total so players don't have to do the arithmetic
     const add = Math.round(num($("xp-add").value, 0)); if(!add){ $("xp-add").value = ""; return; }
-    $("xp").value = String(Math.max(0, Math.round(num($("xp").value, 0)) + add));
+    const xpFrom = Math.max(0, Math.round(num($("xp").value, 0)));
+    $("xp").value = String(Math.max(0, xpFrom + add));
     $("xp-add").value = "";
     save(); renderXpTracker();
+    try{ lgXpAward(xpFrom, Math.round(num($("xp").value, 0))); }catch(e){}   // Session Log
     flashStatus((add >= 0 ? "Added " : "Removed ") + Math.abs(add).toLocaleString() + " XP — total " + Math.round(num($("xp").value,0)).toLocaleString() + ".");
   }
   // Level up: open the class builder with N levels to assign, so you can advance a class or multiclass.
@@ -10149,8 +10225,9 @@
     const maxRaw = ($("hpmax")||{}).value, max = maxRaw === "" ? null : num(maxRaw, 0);
     let cur = num(($("hpcur")||{}).value, 0);
     if(heal){
-      cur += d; if(max != null) cur = Math.min(cur, max);
+      const before = cur; cur += d; if(max != null) cur = Math.min(cur, max);
       if($("hpcur")) $("hpcur").value = String(cur);
+      try{ lgCombatHp(0, cur - before); }catch(e){}   // healing during an open combat
       flashStatus("Healed " + d + " — Current HP " + cur + (max != null ? " / " + max : ""));
     } else {
       let tmp = num(($("hptmp")||{}).value, 0), dmg = d, absorbed = 0;
@@ -10158,6 +10235,7 @@
         if($("hptmp")) $("hptmp").value = tmp > 0 ? String(tmp) : ""; }
       cur = Math.max(0, cur - dmg);
       if($("hpcur")) $("hpcur").value = String(cur);
+      try{ lgCombatHp(d, 0); }catch(e){}   // damage taken (temp HP included) during an open combat
       flashStatus("Took " + d + " damage — Current HP " + cur + (max != null ? " / " + max : "") + (absorbed ? " (Temp absorbed " + absorbed + ")" : ""));
     }
     if(f) f.value = "";
@@ -10832,7 +10910,8 @@
     data.invEquip = []; for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i); data.invEquip.push(!!(cb && cb.checked)); }   // per-row equipped state
     data.atkLinks = []; for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); data.atkLinks.push((el && el.dataset.weapon) || ""); }   // active-weapon Attacks rows
     data.companions = companions;
-    data.sessionLog = sessionLog;   // Session Log page: [{n, date, title, text}], newest first
+    data.sessionLog = sessionLog;   // Session Log page: sessions newest first, each with typed entries (see LOG_TYPES)
+    data.questLog = questLog; data.peopleLog = peopleLog;   // …and its cross-session Quests / Characters trackers
     data.disabledSources = Array.isArray(charSrcOff) ? charSrcOff.slice() : Array.from(disabledBooks());   // per-character source enablement (Settings → Character Settings → Enabled sources)
     data.awEnabled = awEnabled;   // Ancestral Weapons rules module — per-character too
     data.dice = (window.DiceRoller && window.DiceRoller.charPrefs) ? window.DiceRoller.charPrefs() : charDicePrefs;   // dice look/behaviour is per-character (Settings → Character Settings → Dice rolling)
@@ -10992,8 +11071,11 @@
       ["0","1","2"].forEach(k => { const s = $("attune-"+k); if(s && (("attune-"+k) in data)) s.value = data["attune-"+k]||""; }); }
     companions = (data && Array.isArray(data.companions)) ? data.companions.map(c => Object.assign(blankCompanion(), c)) : [];
     renderCompanions();
-    sessionLog = (data && Array.isArray(data.sessionLog)) ? data.sessionLog.filter(Boolean).map(x => Object.assign(blankSession(), x)) : [];
-    renderSessionLog();
+    sessionLog = (data && Array.isArray(data.sessionLog)) ? data.sessionLog.filter(Boolean).map(lgNormSession) : [];
+    questLog = (data && Array.isArray(data.questLog)) ? data.questLog.filter(x => x && typeof x === "object").map(x => lgNormTracker(x, "quest")) : [];
+    peopleLog = (data && Array.isArray(data.peopleLog)) ? data.peopleLog.filter(x => x && typeof x === "object").map(x => lgNormTracker(x, "person")) : [];
+    _lgBase = null;
+    lgRenderNow();
     charVerId = (data && typeof data.verId === "string") ? data.verId : "";
     awOverrides = (data && data.awOverrides && typeof data.awOverrides === "object") ? data.awOverrides : {};
     infusions = (data && Array.isArray(data.infusions)) ? data.infusions.map(x => Object.assign(blankInfusion(), x)) : [];
@@ -11021,7 +11103,8 @@
     compute();
     if(srcChanged) refreshAfterData();   // this character's enabled sources differ from the previous projection — re-render everything that reads DATA (wizard/item/spell/monster lists were populated before applyAll)
     if(textDue && charTextRev >= TEXT_REV) save();   // keep the corrected rules text and its revision, so the repair runs once per character
-    if(migrateCountedWeaponRows()){ compute(); save(); }   // "10 darts" (starting-gear text of builds before 2.172.3) → Dart ×10
+    if(migrateCountedWeaponRows()){ compute(); save(); }
+    lgSetBase(); renderCombatBar();   // Session Log: XP/level changes count from the character as loaded   // "10 darts" (starting-gear text of builds before 2.172.3) → Dart ×10
     if(migrateRaceSpeed()){ compute(); save(); }   // re-derive race speeds a stale/unresolved race left wrong (recompute so the Speed box picks it up), then persist
     if(migrateStaleToolProse()) save();   // repair pre-2.122.1 garbled class tool-prof text, then persist the cleanup
     if(promoteDefNotes()) save();   // promote any player-typed defense lines already in the notes box into badges (migrates existing characters)
@@ -11342,6 +11425,7 @@
     csSet(KEY, json);                // → IndexedDB (gigabyte quota) via the in-memory cache; no more out-of-space autosave failures
     flashStatus("Saved");
     try{ maybeSnapshot(json); }catch(e){}   // version history rides every save; never let it break saving
+    try{ logWatch(); }catch(e){}            // Session Log: XP / level changes, checked once typing settles
   }
 
   // ---- Inspiration toggle ----
@@ -12866,6 +12950,8 @@
     add("xp", "Experience", "xp level", t("xp"));
     add("notes", "Notes", "note", "");
     add("session-list", "Session Log", "sessions session log journal recap recaps diary", "");
+    add("lg-quests", "Quests", "quest quests objectives tasks journal", "");
+    add("lg-people", "Characters met", "npc npcs people characters met contacts allies", "");
     return out;
   }
   function _fieldScore(f, toks){   // every query word must name the box: exact word 3, word start 2 (2+ letters)
@@ -13262,34 +13348,341 @@
     list.querySelectorAll("textarea").forEach(autoGrow);
     if(typeof renderMini === "function") renderMini();   // companion portraits → Mini page
   }
-  // ---- Session Log (page "log") ----
-  // Per-character list of session entries, newest first. Plain data in the character record (data.sessionLog);
-  // rendered fresh from the array, so a saved copy's serialized cards are replaced on load.
-  let sessionLog = [];
-  function blankSession(){ return {n:"", date:"", title:"", text:""}; }
+  // ---- Session Log (page "log", 2.174.0) ----
+  // sessionLog = sessions, newest first: {id, n, date, title, text, entries:[…], snap, t}. `entries` are typed events
+  // (LOG_TYPES) shown in time order. questLog / peopleLog are the cross-session trackers that quest and character
+  // entries link to (entry.ref = tracker id, resolved by name). Automatic entries (rests, level-ups, XP, and the rolls,
+  // damage and healing of an open combat) go to the CURRENT session: today's, else the newest one with activity in the
+  // last 12 hours, else a new one, so at most one session starts itself per day. snap = XP / level / coins / inventory
+  // when the session began; the summary compares it with the next session's snap, or with the live sheet for the newest.
+  // Everything is plain data in the character record and re-rendered from it, so a saved copy's serialized DOM is inert.
+  let sessionLog = [], questLog = [], peopleLog = [];
+  const LOG_TYPES = {note:{label:"Note", group:"note"}, combat:{label:"Combat", group:"combat"}, person:{label:"Character", group:"person"},
+    quest:{label:"Quest", group:"quest"}, loot:{label:"Loot", group:"loot"}, rest:{label:"Rest", group:"rest"},
+    level:{label:"Level up", group:"progress"}, xp:{label:"XP", group:"progress"}};
+  const LOG_FILTERS = [["","All"],["note","Notes"],["combat","Combat"],["person","Characters"],["quest","Quests"],["loot","Loot"],["rest","Rests"],["progress","XP & levels"]];
+  const QUEST_STATUS = [["open","Open"],["done","Done"],["failed","Failed"]];
+  const QENTRY_STATUS = [["new","New"],["progress","Progress"],["done","Done"],["failed","Failed"]];
+  const ATTITUDES = [["unknown","Unknown"],["friendly","Friendly"],["neutral","Neutral"],["hostile","Hostile"]];
+  const COMBAT_RESULTS = [["","Result…"],["won","Won"],["fled","Fled"],["lost","Lost"],["other","Other"]];
+  let _lgFilter = "", _lgShowDone = false, _lgDirty = false, _lgBase = null, _lgWatchT = 0;
+  const _slCollapsed = new Set(), _slExpanded = new Set(), _lgOpen = new Set(), _lgRollsOpen = new Set();
+
+  function blankSession(){ return {id:"", n:"", date:"", title:"", text:"", entries:[], snap:null, t:0}; }
   function todayLocalISO(){ const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
   function nextSessionNumber(){ let m = 0; sessionLog.forEach(e => { const v = parseInt(e && e.n, 10); if(!isNaN(v) && v > m) m = v; }); return m + 1; }
-  function sessionBlock(e, i){
-    return `<div class="card sl-entry" data-si="${i}">
+  function lgNum(v){ const n = parseFloat(v); return isNaN(n) ? null : n; }
+  function lgSgn(n){ return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString(); }
+  function lgPl(n, one, many){ return n + " " + (n === 1 ? one : (many || one + "s")); }
+  function lgCoins(){ const g = id => parseFloat((($(id)||{}).value)||"") || 0; return Math.round((g("pp")*10 + g("gp") + g("ep")*0.5 + g("sp")*0.1 + g("cp")*0.01) * 100) / 100; }
+  function lgInvMap(){ const m = {}; for(let i=0;i<NINV;i++){ const nm = ((($("invname-"+i)||{}).value)||"").trim(); if(!nm) continue; const k = nm.toLowerCase(); m[k] = (m[k]||0) + rowQty(i); } return m; }
+  function lgXp(){ const v = String((($("xp")||{}).value)||"").trim(); if(v === "") return null; const n = num(v, NaN); return isNaN(n) ? null : n; }
+  function lgSnap(over){   // a blank XP total counts as 0 once the character has a level (a new character's XP box is empty)
+    const lv = charLevel(), xp = lgXp();
+    return Object.assign({t:Date.now(), xp:(xp == null && lv != null ? 0 : xp), level:lv, coins:lgCoins(), inv:lgInvMap()}, over||{});
+  }
+  function lgSplitItems(text){   // "Potion of Healing ×2, Rope, Hempen (50 feet)": split at commas, but keep catalog names that hold one
+    const norm = t => String(t).replace(/\s+/g, " ").trim().toLowerCase();
+    const names = new Set(((DATA && DATA.itemNames) || []).map(norm));
+    const bare = t => norm(t.replace(/\s*(?:\u00d7|x)\s*\d+\s*$/i, ""));
+    const out = [];
+    String(text||"").split(/[;\n]+/).forEach(line => {
+      const tok = line.split(",");   // raw pieces: "1,000" and "Gray, Rust" rejoin exactly as typed
+      for(let i = 0; i < tok.length; i++){
+        let best = tok[i], used = 0;
+        for(let k = 1; k <= 2 && i + k < tok.length; k++){ const joined = tok.slice(i, i + k + 1).join(","); if(names.has(bare(joined))){ best = joined; used = k; } }
+        if(best.trim()) out.push(best.replace(/\s+/g, " ").trim()); i += used;
+      }
+    });
+    return out;
+  }
+  function lgNormSession(x){
+    const s = Object.assign(blankSession(), (x && typeof x === "object") ? x : {});
+    if(!s.id) s.id = newSlotId();
+    s.entries = Array.isArray(s.entries) ? s.entries.filter(e => e && typeof e === "object").map(e => { if(!e.id) e.id = newSlotId(); if(!LOG_TYPES[e.type]) e.type = "note"; return e; }) : [];
+    return s;
+  }
+  function lgNormTracker(x, kind){
+    const base = kind === "quest" ? {id:"", name:"", status:"open", giver:"", reward:"", notes:""} : {id:"", name:"", role:"", attitude:"unknown", where:"", notes:""};
+    const t = Object.assign(base, x); if(!t.id) t.id = newSlotId(); return t;
+  }
+  function lgNewSession(over){ const s = lgNormSession({n:String(nextSessionNumber()), date:todayLocalISO(), t:Date.now()}); s.snap = lgSnap(over); return s; }
+  function lgActivity(s){ let t = s.t || 0; (s.entries||[]).forEach(e => { if((e.t||0) > t) t = e.t; if((e.tEnd||0) > t) t = e.tEnd; }); return t; }
+  function lgCurrentSession(){
+    const today = todayLocalISO(), s = sessionLog.find(x => x.date === today); if(s) return s;
+    const top = sessionLog[0]; return (top && Date.now() - lgActivity(top) < 12*3600e3) ? top : null;
+  }
+  function lgEnsureSession(over){ let s = lgCurrentSession(); if(s) return s; s = lgNewSession(over); s.auto = true; sessionLog.unshift(s); return s; }
+  function lgNewEntry(type, fields){ return Object.assign({id:newSlotId(), type, t:Date.now()}, fields||{}); }
+  function lgLog(type, fields, over){ const s = lgEnsureSession(over), e = lgNewEntry(type, fields); s.entries.push(e); return {s, e}; }
+  function lgFind(eid){ for(const s of sessionLog){ const e = (s.entries||[]).find(x => x.id === eid); if(e) return {s, e}; } return null; }
+  function lgOpenCombat(){ for(const s of sessionLog){ const e = (s.entries||[]).find(x => x.type === "combat" && x.open); if(e) return {s, e}; } return null; }
+  function lgTracker(id){ return questLog.find(x => x.id === id) || peopleLog.find(x => x.id === id) || null; }
+  function lgHasAny(){ return sessionLog.length > 0 || questLog.length > 0 || peopleLog.length > 0; }
+  function lgEditing(){ const a = document.activeElement, pg = $("page-log"); return !!(a && pg && pg.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+
+  // Persist + refresh. structural = re-render the page (deferred while you type in it); entry = refresh that one card.
+  function lgCommit(structural, entry){
+    save();
+    renderCombatBar();
+    if(structural) lgRender(); else if(entry) lgRefreshEntry(entry);
+    const pg = $("page-log"); if(pg && typeof applyLayout === "function" && pg.classList.contains("excluded") === lgHasAny()) applyLayout();   // first entry un-mutes the tab
+  }
+  function lgRender(){ if(lgEditing()){ _lgDirty = true; return; } lgRenderNow(); }
+  function lgRenderNow(){ _lgDirty = false; renderLogFilters(); renderLogTrackers(); renderSessionList(); renderLogDatalists(); }
+  function renderSessionLog(){ lgRenderNow(); }   // the name applyAll used before 2.174.0
+  function lgRefreshEntry(e){
+    const el = document.querySelector('#session-list .lg-entry[data-eid="' + e.id + '"]'); if(!el) return;
+    if(el.contains(document.activeElement)) return;   // never yank a field out from under the cursor
+    el.outerHTML = lgEntryHtml(e);
+    const nu = document.querySelector('#session-list .lg-entry[data-eid="' + e.id + '"]'); if(nu) nu.querySelectorAll("textarea").forEach(autoGrow);
+    lgRefreshSummary(e);
+  }
+  function lgRefreshSummary(e){
+    const hit = e && e.id ? lgFind(e.id) : null; if(!hit) return;
+    const i = sessionLog.indexOf(hit.s), el = document.querySelector('#session-list .sl-entry[data-sid="' + hit.s.id + '"] .sl-sum');
+    if(el) el.innerHTML = lgSummaryHtml(hit.s, i);
+  }
+
+  function renderLogFilters(){
+    const host = $("lg-filters"); if(!host) return;
+    host.innerHTML = LOG_FILTERS.map(([g,l]) => `<button class="lg-chip${_lgFilter===g?" on":""}" type="button" data-act="filter" data-g="${g}">${esc(l)}</button>`).join("");
+  }
+  function renderLogDatalists(){
+    const q = $("lg-quests-dl"), p = $("lg-people-dl");
+    if(q) q.innerHTML = questLog.filter(x => x.name).map(x => `<option value="${esc(x.name)}">`).join("");
+    if(p) p.innerHTML = peopleLog.filter(x => x.name).map(x => `<option value="${esc(x.name)}">`).join("");
+  }
+  function lgSummaryHtml(s, i){
+    const parts = [], a = s.snap, b = i === 0 ? lgSnap() : (sessionLog[i-1] && sessionLog[i-1].snap);
+    if(a && b){
+      if(a.xp != null && b.xp != null && b.xp !== a.xp) parts.push(lgSgn(b.xp - a.xp) + " XP");
+      if(a.level != null && b.level != null && b.level !== a.level) parts.push("Level " + a.level + " → " + b.level);
+      const dc = Math.round(((b.coins||0) - (a.coins||0)) * 100) / 100; if(dc) parts.push(lgSgn(dc) + " gp");
+      let gain = 0, lose = 0; const ai = a.inv || {}, bi = b.inv || {};
+      new Set([...Object.keys(ai), ...Object.keys(bi)]).forEach(k => { const d = (bi[k]||0) - (ai[k]||0); if(d > 0) gain += d; else lose -= d; });
+      if(gain) parts.push("+" + lgPl(gain, "item")); if(lose) parts.push("−" + lgPl(lose, "item"));
+    }
+    const ents = s.entries || [], of = t => ents.filter(e => e.type === t);
+    const cb = of("combat"); if(cb.length){ const dmg = cb.reduce((n,e) => n + (parseInt(e.dmg,10)||0), 0); parts.push(lgPl(cb.length, "combat") + (dmg ? ", " + dmg + " damage taken" : "")); }
+    const lr = ents.filter(e => e.type === "rest" && e.kind === "long").length, sr = ents.filter(e => e.type === "rest" && e.kind !== "long").length;
+    if(lr) parts.push(lgPl(lr, "long rest")); if(sr) parts.push(lgPl(sr, "short rest"));
+    const qd = of("quest").filter(e => e.status === "done").length; if(qd) parts.push(lgPl(qd, "quest") + " done");
+    const np = of("person").length; if(np) parts.push(lgPl(np, "character"));
+    return parts.length ? parts.map(p => `<span>${esc(p)}</span>`).join("") : `<span>Nothing recorded yet.</span>`;
+  }
+
+  const lgIn = (f, v, ph, extra) => `<input data-ef="${f}" value="${esc(v==null?"":v)}"${ph?` placeholder="${esc(ph)}"`:""}${extra||""}>`;
+  const lgFld = (label, inner, wide) => `<label class="lg-f${wide?" wide":""}">${esc(label)}${inner}</label>`;
+  const lgSel = (f, opts, v, attr) => `<select ${attr||"data-ef"}="${f}">` + opts.map(([k,l]) => `<option value="${k}"${String(v==null?"":v)===k?" selected":""}>${esc(l)}</option>`).join("") + `</select>`;
+  const lgTa = (f, v, ph) => `<textarea data-ef="${f}" placeholder="${esc(ph||"")}">${esc(v||"")}</textarea>`;
+  const lgNoteIn = e => `<input class="lg-note-in" data-ef="text" value="${esc(e.text||"")}" placeholder="Notes">`;
+  const LG_NUM = ' type="number" min="0" inputmode="numeric"';
+  function lgRestText(e){
+    const p = [];
+    if(e.kind !== "long"){ if(e.hd) p.push("Spent " + lgPl(e.hd, "Hit Die", "Hit Dice") + ", +" + Math.max(0, (e.hpTo||0) - (e.hpFrom||0)) + " HP"); }
+    else if(e.hdBack) p.push("Regained " + lgPl(e.hdBack, "Hit Die", "Hit Dice"));
+    if(e.hpFrom != null && e.hpTo != null && e.hpTo !== e.hpFrom) p.push("HP " + e.hpFrom + " → " + e.hpTo);
+    if(e.reset && e.reset.length) p.push("Recovered " + e.reset.join(", "));
+    if(e.slots) p.push(e.kind === "long" ? "All spell slots restored" : "Pact Magic slots restored");
+    if(e.arcane && e.arcane.length) p.push("Arcane Recovery: " + e.arcane.map(l => "level " + l).join(", "));
+    if(e.exh) p.push("Exhaustion " + e.exh.from + " → " + e.exh.to);
+    if(e.maxReset) p.push("Max HP changes cleared");
+    return p.length ? p.join(" · ") : "Nothing needed recovering.";
+  }
+  const LG_RENDER = {
+    note: e => ({title:"", html: lgTa("text", e.text, "Write anything…")}),
+    combat: e => {
+      const rolls = Array.isArray(e.rolls) ? e.rolls : [], n20 = rolls.filter(r => r.nat === 20).length, n1 = rolls.filter(r => r.nat === 1).length;
+      const title = e.open ? "In progress" + (e.rounds ? " · round " + esc(e.rounds) : "") : esc(e.enemies || "");
+      const btns = e.open
+        ? `<div class="lg-btns noprint"><button class="btn" type="button" data-act="combat-round">Next round</button><button class="btn primary" type="button" data-act="combat-end">End combat</button></div>`
+        : (e.xpAdded ? "" : `<div class="lg-btns noprint"><button class="btn" type="button" data-act="combat-xp">Add this XP to the character</button></div>`);
+      const rl = rolls.length ? `<details class="lg-rolls noprint"${_lgRollsOpen.has(e.id)?" open":""} data-rolls="${esc(e.id)}"><summary>${lgPl(rolls.length, "roll")}${n20?" · " + lgPl(n20, "natural 20"):""}${n1?" · " + lgPl(n1, "natural 1"):""}</summary><ol>`
+        + rolls.map(r => `<li${r.nat===20?' class="lg-nat20"':""}>${esc(r.label||r.k||"Roll")}: ${esc(r.total)}${r.nat?" (natural " + r.nat + ")":""}</li>`).join("") + `</ol></details>` : "";
+      return {title, html: `<div class="lg-grid">${lgFld("Enemies", lgIn("enemies", e.enemies, "Goblins ×4, a bugbear"), true)}${lgFld("Rounds", lgIn("rounds", e.rounds, "", LG_NUM))}${lgFld("Result", lgSel("result", COMBAT_RESULTS, e.result))}${lgFld("XP", lgIn("xp", e.xp, "", LG_NUM))}${lgFld("Damage taken", lgIn("dmg", e.dmg, "", LG_NUM))}${lgFld("Healing", lgIn("heal", e.heal, "", LG_NUM))}</div>`
+        + rl + lgTa("text", e.text, "Notes: tactics, what went wrong, what you found") + btns};
+    },
+    person: e => ({title: esc(e.name||""), html: `<div class="lg-grid">${lgFld("Name", lgIn("name", e.name, "Who", ' list="lg-people-dl"'))}${lgFld("Attitude", lgSel("attitude", ATTITUDES, e.attitude || "unknown"))}</div>` + lgTa("text", e.text, "What happened with them")}),
+    quest: e => ({title: esc(e.name||""), html: `<div class="lg-grid">${lgFld("Quest", lgIn("name", e.name, "Quest name", ' list="lg-quests-dl"'))}${lgFld("Status", lgSel("status", QENTRY_STATUS, e.status || "new"))}</div>` + lgTa("text", e.text, "What changed")}),
+    loot: e => ({title:"", html: `<div class="lg-grid">${lgFld("Items", lgIn("items", e.items, "Potion of Healing ×2, Hempen Rope (50 feet)"), true)}${lgFld("Coins", lgIn("coins", e.coins, "35 gp, 12 sp"))}</div>` + lgNoteIn(e)
+      + (e.added ? `<div class="lg-line wiz-hint">Added to the inventory and coins.</div>` : `<div class="lg-btns noprint"><button class="btn" type="button" data-act="loot-add">Add to inventory and coins</button></div>`)}),
+    rest: e => ({title: e.kind === "long" ? "Long rest" : "Short rest", html: `<div class="lg-line">${esc(lgRestText(e))}</div>` + lgNoteIn(e)}),
+    level: e => ({title: "Level " + esc(e.from) + " → " + esc(e.to), html: (e.cls ? `<div class="lg-line">${esc(e.cls)}</div>` : "") + lgNoteIn(e)}),
+    xp: e => ({title: lgSgn((lgNum(e.to)||0) - (lgNum(e.from)||0)) + " XP", html: `<div class="lg-line">${esc((lgNum(e.from)||0).toLocaleString())} → ${esc((lgNum(e.to)||0).toLocaleString())} XP</div>` + lgNoteIn(e)})
+  };
+  function lgEntryHtml(e){
+    const T = LOG_TYPES[e.type] || LOG_TYPES.note, body = (LG_RENDER[e.type] || LG_RENDER.note)(e);
+    const time = e.t ? new Date(e.t).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : "";
+    return `<div class="lg-entry" data-eid="${esc(e.id)}" data-type="${esc(e.type)}" data-group="${T.group}"${e.open ? ' data-open="1"' : ""}>`
+      + `<div class="lg-ehead"><span class="lg-badge">${esc(T.label)}</span><span class="lg-time">${esc(time)}</span><span class="lg-etitle">${body.title||""}</span>`
+      + `<button class="lg-rm noprint" type="button" data-act="del-entry" title="Delete this entry">✕</button></div>${body.html}</div>`;
+  }
+  function sessionBlock(s, i){
+    const collapsed = _slCollapsed.has(s.id) || (i >= 2 && !_slExpanded.has(s.id));
+    const ents = (s.entries||[]).slice().sort((a,b) => (a.t||0) - (b.t||0));
+    const add = [["note","Note"],["combat","Combat"],["person","Character"],["quest","Quest"],["loot","Loot"]]
+      .map(([t,l]) => `<button class="btn ghost" type="button" data-act="add" data-type="${t}">${l}</button>`).join("");
+    return `<div class="card sl-entry${collapsed?" collapsed":""}" data-sid="${esc(s.id)}">
       <div class="sl-head">
-        <label class="sl-nlab">Session <input class="sl-n" data-si="${i}" data-f="n" type="number" min="0" inputmode="numeric" value="${esc(e.n==null?"":e.n)}"></label>
-        <input class="sl-date" data-si="${i}" data-f="date" type="date" value="${esc(e.date||"")}" aria-label="Date played">
-        <input class="sl-title" data-si="${i}" data-f="title" value="${esc(e.title||"")}" placeholder="Title" aria-label="Session title">
-        <button class="comp-rm noprint sl-rm" data-si="${i}" type="button" title="Delete this session">✕</button>
+        <button class="sl-tog noprint" type="button" data-act="toggle-session" title="${collapsed?"Show":"Hide"} this session">${collapsed?"▸":"▾"}</button>
+        <label class="sl-nlab">Session <input class="sl-n" data-f="n" type="number" min="0" inputmode="numeric" value="${esc(s.n==null?"":s.n)}"></label>
+        <input class="sl-date" data-f="date" type="date" value="${esc(s.date||"")}" aria-label="Date played">
+        <input class="sl-title" data-f="title" value="${esc(s.title||"")}" placeholder="Title" aria-label="Session title">
+        <button class="comp-rm noprint sl-rm" data-act="del-session" type="button" title="Delete this session">✕</button>
       </div>
-      <textarea data-si="${i}" data-f="text" placeholder="What happened, people met, loot and XP, open threads…">${esc(e.text||"")}</textarea>
+      <div class="sl-sum">${lgSummaryHtml(s, i)}</div>
+      <div class="sl-body">
+        <textarea data-f="text" placeholder="Session notes: what happened, open threads…">${esc(s.text||"")}</textarea>
+        <div class="lg-list">${ents.map(lgEntryHtml).join("")}</div>
+        <div class="lg-add noprint"><span class="lg-add-lbl">Add</span>${add}</div>
+      </div>
     </div>`;
   }
-  function renderSessionLog(){
+  function renderSessionList(){
     const list = $("session-list"); if(!list) return;
+    if(_lgFilter) list.setAttribute("data-filter", _lgFilter); else list.removeAttribute("data-filter");
     list.innerHTML = sessionLog.length ? sessionLog.map(sessionBlock).join("")
-      : `<div class="card"><p class="wiz-hint" style="margin:0">No sessions yet. Click <strong>+ New session</strong> to start one.</p></div>`;
+      : `<div class="card"><p class="wiz-hint" style="margin:0">No sessions yet. Click <strong>+ New session</strong>, or start a combat or take a rest, and today's session starts itself.</p></div>`;
     list.querySelectorAll("textarea").forEach(autoGrow);
   }
+  function lgMentions(id){ const out = []; sessionLog.forEach(s => { if((s.entries||[]).some(e => e.ref === id)) out.push(s.n || "?"); }); return out.reverse(); }
+  function lgTrackerRow(t, kind){
+    const open = _lgOpen.has(t.id), m = lgMentions(t.id);
+    const tf = (label, f, v, ph) => `<label class="lg-f">${esc(label)}<input data-tf="${f}" value="${esc(v||"")}"${ph?` placeholder="${esc(ph)}"`:""}></label>`;
+    const sel = kind === "quest" ? lgSel("status", QUEST_STATUS, t.status || "open", "data-tf") : lgSel("attitude", ATTITUDES, t.attitude || "unknown", "data-tf");
+    const det = kind === "quest" ? tf("Given by", "giver", t.giver) + tf("Reward", "reward", t.reward) : tf("Role", "role", t.role, "Innkeeper, rival, patron") + tf("Where", "where", t.where);
+    return `<div class="lg-row${open?" open":""}" data-tid="${esc(t.id)}" data-kind="${kind}" data-status="${esc(kind === "quest" ? (t.status||"open") : "")}">
+      <div class="lg-rhead"><button class="lg-rtog noprint" type="button" data-act="toggle-row" title="Details">${open?"▾":"▸"}</button>
+        <input class="lg-rname" data-tf="name" value="${esc(t.name||"")}" placeholder="${kind === "quest" ? "Quest name" : "Name"}">${sel}
+        <button class="lg-rm noprint" type="button" data-act="del-tracker" title="Delete">✕</button></div>
+      <div class="lg-rdet"><div class="lg-grid">${det}</div><textarea data-tf="notes" placeholder="Notes">${esc(t.notes||"")}</textarea>
+        <div class="lg-ment">${m.length ? "In session " + esc(m.join(", ")) : "Not in a session entry yet."}</div></div>
+    </div>`;
+  }
+  function renderLogTrackers(){
+    const host = $("lg-trackers"); if(!host) return;
+    const open = questLog.filter(q => (q.status||"open") === "open"), fin = questLog.filter(q => (q.status||"open") !== "open");
+    const people = peopleLog.slice().sort((a,b) => String(a.name||"").localeCompare(String(b.name||"")));
+    host.innerHTML = `<div class="lg-trk-cols">
+      <div class="lg-trk" id="lg-quests"><h3>Quests <span class="lg-count">${open.length} open</span><button class="btn noprint" type="button" data-act="add-quest">+ Quest</button></h3>
+        ${open.length ? open.map(q => lgTrackerRow(q, "quest")).join("") : `<p class="lg-empty">No open quests.</p>`}
+        ${fin.length ? `<button class="lg-showdone noprint" type="button" data-act="toggle-done">${_lgShowDone ? "Hide" : "Show"} ${fin.length} finished</button>` + (_lgShowDone ? fin.map(q => lgTrackerRow(q, "quest")).join("") : "") : ""}
+      </div>
+      <div class="lg-trk" id="lg-people"><h3>Characters <span class="lg-count">${people.length}</span><button class="btn noprint" type="button" data-act="add-person">+ Character</button></h3>
+        ${people.length ? people.map(p => lgTrackerRow(p, "person")).join("") : `<p class="lg-empty">Nobody yet. Add the people you meet.</p>`}
+      </div></div>`;
+    host.querySelectorAll("textarea").forEach(autoGrow);   // every row, open or not: autoGrow makes the print mirror
+  }
+
+  // Trackers: an entry's name finds its tracker (case-insensitive) or makes one; its status / attitude updates it.
+  function lgResolve(kind, name, sid){
+    const nm = String(name||"").trim(); if(!nm) return null;
+    const list = kind === "quest" ? questLog : peopleLog;
+    let t = list.find(x => String(x.name||"").trim().toLowerCase() === nm.toLowerCase());
+    if(!t){ t = lgNormTracker({name:nm, from:sid||"", t:Date.now()}, kind); list.push(t); }
+    return t;
+  }
+  function lgApplyEntryToTracker(e, sid){
+    if(e.type !== "quest" && e.type !== "person") return;
+    const t = lgResolve(e.type, e.name, sid); e.ref = t ? t.id : ""; if(!t) return;
+    if(e.type === "quest"){ if(e.status === "done" || e.status === "failed") t.status = e.status; else if(e.status === "new" || e.status === "progress") t.status = "open"; }
+    else if(e.attitude && e.attitude !== "unknown") t.attitude = e.attitude;
+  }
+  function lgAddEntry(s, type){
+    let f;
+    if(type === "combat"){ const live = !lgOpenCombat() && s === lgCurrentSession(); f = {open:live, rounds: live ? "1" : "", rolls:[], dmg:"", heal:"", enemies:"", result:"", xp:"", text:""}; }
+    else if(type === "quest") f = {name:"", status:"new", text:""};
+    else if(type === "person") f = {name:"", attitude:"unknown", text:""};
+    else if(type === "loot") f = {items:"", coins:"", text:""};
+    else f = {text:""};
+    const e = lgNewEntry(type, f); s.entries.push(e); return e;
+  }
+  function lgAddTracker(kind){
+    const t = lgNormTracker({t:Date.now()}, kind); (kind === "quest" ? questLog : peopleLog).push(t); _lgOpen.add(t.id);
+    lgCommit(false); renderLogTrackers(); renderLogDatalists();
+    const nm = document.querySelector('#lg-trackers .lg-row[data-tid="' + t.id + '"] .lg-rname'); if(nm) nm.focus();
+  }
+
+  // Combat: the Combat control beside the rest buttons, or "Add → Combat" in today's session, opens one live combat.
+  function renderCombatBar(){
+    const b = $("btn-combat"), r = $("btn-combat-round"), t = $("btn-combat-txt"); if(!b) return;
+    const c = lgOpenCombat();
+    b.classList.toggle("primary", !!c);
+    if(t) t.textContent = c ? "End" : "Start";
+    b.title = c ? "End this combat (Session " + (c.s.n || "") + ")" : "Start a combat: rolls, damage and healing are recorded in today's session";
+    if(r){ r.style.display = c ? "" : "none"; if(c) r.textContent = "Round " + (parseInt(c.e.rounds,10) || 1) + " ›"; }
+  }
+  function lgStartCombat(){
+    if(lgOpenCombat()){ lgEndCombat(); return; }
+    const {s} = lgLog("combat", {open:true, rounds:"1", rolls:[], dmg:"", heal:"", enemies:"", result:"", xp:"", text:""});
+    lgCommit(true);
+    flashStatus("Combat started. Rolls, damage and healing go to Session " + (s.n || "") + ".");
+  }
+  function lgEndCombat(){
+    const c = lgOpenCombat(); if(!c) return;
+    c.e.open = false; c.e.tEnd = Date.now(); lgCommit(true);
+    flashStatus("Combat ended and logged in Session " + (c.s.n || "") + ". Add the enemies and the result on the Session Log tab.");
+  }
+  function lgNextRound(){ const c = lgOpenCombat(); if(!c) return; c.e.rounds = String((parseInt(c.e.rounds,10) || 1) + 1); lgCommit(false, c.e); }
+  function lgCombatHp(dmg, heal){   // from the HP card's Heal / Damage buttons
+    const c = lgOpenCombat(); if(!c) return;
+    if(dmg > 0) c.e.dmg = String((parseInt(c.e.dmg,10) || 0) + dmg);
+    if(heal > 0) c.e.heal = String((parseInt(c.e.heal,10) || 0) + heal);
+    lgRefreshEntry(c.e);   // the caller saves
+  }
+  function lgOnRoll(ev){   // the one outbound roll seam (dnd-sheet:roll), so every roll during a combat lands in it
+    const c = lgOpenCombat(); if(!c) return;
+    const r = ev && ev.detail && ev.detail.res; if(!r) return;
+    const a = Array.isArray(c.e.rolls) ? c.e.rolls : (c.e.rolls = []); if(a.length >= 80) return;
+    a.push({t:Date.now(), k:String(r.rt||""), label:String(r.label||""), total:r.total, nat:(r.nat === 20 || r.nat === 1) ? r.nat : null});
+    save(); lgRefreshEntry(c.e);
+  }
+  function lgCombatXp(eid){
+    const hit = lgFind(eid); if(!hit) return;
+    const n = Math.round(lgNum(hit.e.xp) || 0); if(n <= 0){ flashStatus("Enter this combat's XP first."); return; }
+    const from = Math.max(0, num((($("xp")||{}).value), 0)), to = from + n;
+    $("xp").value = String(to); hit.e.xpAdded = true; _lgBase = Object.assign(_lgBase || {}, {xp:to});   // the combat holds this award: no separate XP entry
+    if(typeof renderXpTracker === "function") renderXpTracker();
+    lgCommit(true); flashStatus("Added " + n.toLocaleString() + " XP. Total " + to.toLocaleString() + ".");
+  }
+  function lgLootAdd(eid){
+    const hit = lgFind(eid); if(!hit) return; const e = hit.e;
+    let added = 0;
+    lgSplitItems(e.items).forEach(raw => {
+      let name = raw, q = 1; const m = raw.match(/^(.*\S)\s*(?:×|x)\s*(\d+)$/i); if(m){ name = m[1].trim(); q = parseInt(m[2],10) || 1; }
+      normGearEntry(name).forEach(g => { addInvItem(g.name, (g.qty || 1) * q); added++; });
+    });
+    const coins = {}; String(e.coins||"").replace(/(\d+(?:\.\d+)?)\s*(pp|gp|ep|sp|cp)\b/gi, (_, n, c) => { const k = c.toLowerCase(); coins[k] = (coins[k] || 0) + parseFloat(n); return ""; });
+    Object.keys(coins).forEach(c => { const el = $(c); if(el) el.value = String(Math.round(((parseFloat(el.value) || 0) + coins[c]) * 100) / 100); });
+    if(!added && !Object.keys(coins).length){ flashStatus("Nothing to add. Write the items, separated by commas, or coins such as 30 gp."); return; }
+    e.added = true; compute(); lgCommit(true);
+    flashStatus("Added " + lgPl(added, "item") + (Object.keys(coins).length ? " and the coins" : "") + ".");
+  }
+  // Rests: the rest dialog calls these when you take the rest (not when you only open it).
+  function lgRestLog(kind, f){ const {e} = lgLog("rest", Object.assign({kind, text:""}, f)); lgCommit(true); return e.id; }
+  function lgRestUpdate(eid, f){ const hit = eid ? lgFind(eid) : null; if(!hit) return; Object.assign(hit.e, f); lgRefreshEntry(hit.e); }
+  // XP and level: a quiet check 2.5 s after the last save, so typing "1", "12", "120" in a box makes one entry, not three.
+  // Only rises in level and real XP changes count; the baseline is the loaded character, so a load or restore logs nothing.
+  function lgSetBase(){ _lgBase = {level:charLevel(), xp:lgXp()}; }
+  function logWatch(){ clearTimeout(_lgWatchT); _lgWatchT = setTimeout(lgWatchRun, 2500); }
+  function lgWatchRun(){
+    if(!_lgBase){ lgSetBase(); return; }
+    const lv = charLevel(), xp = lgXp(), b = _lgBase, over = {level:b.level, xp:(b.xp == null && b.level != null ? 0 : b.xp)}; let changed = false;
+    if(lv != null && b.level != null && lv > b.level){ lgLog("level", {from:b.level, to:lv, cls:((($("classlevel")||{}).value)||"").trim(), text:""}, over); changed = true; }
+    if(xp != null && b.xp != null && xp !== b.xp){ lgLog("xp", {from:b.xp, to:xp, text:""}, over); changed = true; }
+    _lgBase = {level: lv != null ? lv : b.level, xp: xp != null ? xp : b.xp};
+    if(changed) lgCommit(true);
+  }
+  function lgXpAward(from, to){   // the "+ gained" box: an explicit award, logged at once (a blank total counts as 0)
+    if(to === from) return;
+    lgLog("xp", {from, to, text:""}, {xp:from});
+    _lgBase = Object.assign(_lgBase || {}, {xp:to});
+    lgCommit(true);
+  }
   function addSession(){
-    sessionLog.unshift(Object.assign(blankSession(), {n: String(nextSessionNumber()), date: todayLocalISO()}));
-    renderSessionLog(); applyLayout(); save();
-    const t = document.querySelector('#session-list .sl-entry[data-si="0"] .sl-title'); if(t) t.focus();
+    const s = lgNewSession(); sessionLog.unshift(s); lgCommit(true);
+    const t = document.querySelector('#session-list .sl-entry[data-sid="' + s.id + '"] .sl-title'); if(t) t.focus();
   }
   const COMP_TEMPLATE_NOTES = {
     familiar:"Familiar: acts on its own initiative, obeys you, and can't attack. Telepathic link and shared senses within 100 ft. Forms: bat, cat, crab, frog, hawk, lizard, octopus, owl, poisonous snake, fish (quipper), rat, raven, sea horse, spider, or weasel.",
@@ -15993,7 +16386,8 @@
     }
 
     function takeShortRest(){
-      const feats = restGatherFeatures("short");
+      const feats = restGatherFeatures("short"), hp0 = restHp();
+      let pact = false;
       feats.reset.forEach(f => { const el = $("lfused-" + f.i); if(el) el.value = ""; });
       restState.log.push(feats.reset.length
         ? "Recovered " + feats.reset.length + " short-rest feature(s): " + feats.reset.map(f => f.name).join(", ") + "."
@@ -16002,9 +16396,10 @@
       // IS the pact slots); for a multiclass Warlock the grid mixes long-rest slots, so just remind.
       const wlock = restClassLevel(/warlock/i);
       if(wlock > 0){
-        if(restClasses().length === 1){ const n = restClearAllSlots(); if(n) restState.log.push("Warlock Pact Magic: restored all spell slots."); }
+        if(restClasses().length === 1){ const n = restClearAllSlots(); if(n){ pact = true; restState.log.push("Warlock Pact Magic: restored all spell slots."); } }
         else restState.log.push("Warlock Pact Magic slots also return on a short rest — reset those by hand (your slot grid mixes them with long-rest slots).");
       }
+      restState.logEid = lgRestLog("short", {reset:feats.reset.map(f => f.name), slots:pact, hd:0, hpFrom:hp0.hasCur ? hp0.cur : null, hpTo:hp0.hasCur ? hp0.cur : null});   // Session Log
       restCommit();
       restState.phase = "spend";
       renderRest();
@@ -16019,6 +16414,7 @@
       let newCur = hp.cur + gain;
       if(hp.max != null) newCur = Math.min(hp.max, newCur);
       if($("hpcur")) $("hpcur").value = String(newCur);
+      if(restState.logEid){ const hit = lgFind(restState.logEid); if(hit) lgRestUpdate(restState.logEid, {hd:(hit.e.hd || 0) + 1, hpFrom:(hit.e.hpFrom == null ? hp.cur : hit.e.hpFrom), hpTo:newCur}); }
       restCommit();
       const after = restHdInfo();
       restState.log.push("d" + hd.faces + " → " + roll
@@ -16048,6 +16444,8 @@
       const regain = hd.used > 0 ? Math.min(hd.used, Math.max(1, Math.floor(hd.total / 2))) : 0;
       if(regain > 0 && $("hd-used")) $("hd-used").value = String(hd.used - regain);
       if(hp.max != null){ if($("hpcur")) $("hpcur").value = String(hp.max); if($("hptmp")) $("hptmp").value = ""; }
+      restState.logEid = lgRestLog("long", {reset:feats.reset.map(f => f.name), slots:slotsCleared > 0, hdBack:regain, hpFrom:hp.hasCur ? hp.cur : null,
+        hpTo:(hp.max != null ? hp.max : (hp.hasCur ? hp.cur : null)), exh:(exhReducedTo != null ? {from:exhReducedTo + 1, to:exhReducedTo} : null), maxReset:maxResetTo != null});   // Session Log
       restCommit();
       const log = [];
       log.push(feats.reset.length
@@ -16078,6 +16476,7 @@
       else if(e.target.closest("[data-arc-dec]")){ const L = +e.target.closest("[data-arc-dec]").dataset.arcDec; restState.arcane = restState.arcane || {}; restState.arcane[L] = Math.max(0, (restState.arcane[L]||0) - 1); renderRest(); }
       else if(e.target.closest("[data-arc-apply]")){               // Wizard Arcane Recovery — apply the chosen slots
         const got = arcaneRecoverPicked();
+        if(got.length && restState.logEid){ lgRestUpdate(restState.logEid, {arcane:got}); save(); }   // Session Log
         restState.log.push(got.length
           ? "Arcane Recovery: recovered " + got.length + " slot(s) (level" + (got.length>1?"s":"") + " " + got.join(", ") + "). Once-per-day use spent."
           : "Arcane Recovery: nothing selected.");
@@ -16491,22 +16890,91 @@
       const port = e.target.closest(".comp-portrait"); if(port){ compPortraitUpload(+port.dataset.ci); }
     });
 
-    // Session Log
+    // Session Log (page "log"): one delegated set of listeners on the page. Its fields are character data but not
+    // data-save inputs, so input/change stop here (the global handler would recompute on every keystroke).
     $("add-session").addEventListener("click", addSession);
-    const slList = $("session-list");
-    slList.addEventListener("input", e => {
-      const t = e.target, si = +t.dataset.si, f = t.dataset.f;
-      if(isNaN(si) || !sessionLog[si] || !f) return;
-      e.stopPropagation();   // own data, not a data-save field: skip the global recompute
-      sessionLog[si][f] = t.value;
+    $("btn-combat").addEventListener("click", lgStartCombat);
+    $("btn-combat-round").addEventListener("click", lgNextRound);
+    document.addEventListener("dnd-sheet:roll", lgOnRoll);
+    const logPage = $("page-log");
+    const lgSess = el => { const s = el && el.closest("[data-sid]"); return s ? sessionLog.find(x => x.id === s.dataset.sid) : null; };
+    logPage.addEventListener("input", e => {
+      const t = e.target; if(!t || !t.closest) return;
+      e.stopPropagation();
       if(t.tagName === "TEXTAREA") autoGrow(t);
-      save();
+      const eEl = t.closest("[data-eid]"), tEl = t.closest("[data-tid]");
+      if(t.dataset.ef && eEl){ const hit = lgFind(eEl.dataset.eid); if(hit){ hit.e[t.dataset.ef] = t.value; save(); } return; }
+      if(t.dataset.tf && tEl){ const tr = lgTracker(tEl.dataset.tid); if(tr){ tr[t.dataset.tf] = t.value; save(); } return; }
+      if(t.dataset.f){ const s = lgSess(t); if(s){ s[t.dataset.f] = t.value; save(); } }
     });
-    slList.addEventListener("click", e => {
-      const rm = e.target.closest(".sl-rm"); if(!rm) return;
-      const si = +rm.dataset.si, ent = sessionLog[si]; if(!ent) return;
-      if((ent.text || ent.title) && !confirm(`Delete session ${ent.n || ""}${ent.title ? " “"+ent.title+"”" : ""}? This can't be undone.`)) return;
-      sessionLog.splice(si, 1); renderSessionLog(); applyLayout(); save();
+    const lgLinkEntry = (eEl, hit) => {   // quest / character entry → its tracker, then refresh what shows the link
+      lgApplyEntryToTracker(hit.e, hit.s.id);
+      const ti = eEl.querySelector(".lg-etitle"); if(ti) ti.textContent = hit.e.name || "";
+      renderLogTrackers(); renderLogDatalists(); lgRefreshSummary(hit.e); save();
+    };
+    logPage.addEventListener("change", e => {
+      const t = e.target; if(!t || !t.closest) return;
+      e.stopPropagation();
+      const eEl = t.closest("[data-eid]"), tEl = t.closest("[data-tid]");
+      if(t.dataset.ef && eEl){
+        const hit = lgFind(eEl.dataset.eid); if(!hit) return;
+        hit.e[t.dataset.ef] = t.value;
+        if((hit.e.type === "quest" || hit.e.type === "person") && /^(name|status|attitude)$/.test(t.dataset.ef)) lgLinkEntry(eEl, hit);
+        else { save(); lgRefreshSummary(hit.e); if(t.dataset.ef === "enemies"){ const ti = eEl.querySelector(".lg-etitle"); if(ti && !hit.e.open) ti.textContent = hit.e.enemies || ""; } }
+        return;
+      }
+      if(t.dataset.tf && tEl){
+        const tr = lgTracker(tEl.dataset.tid); if(!tr) return;
+        tr[t.dataset.tf] = t.value; save();
+        if(t.tagName === "SELECT" || t.dataset.tf === "name"){ renderLogTrackers(); renderLogDatalists(); }
+      }
+    });
+    // A datalist pick does not always fire `change` (Safari), so a name also links when its box loses focus.
+    logPage.addEventListener("focusout", e => {
+      const t = e.target;
+      if(t && t.dataset && t.dataset.ef === "name"){ const eEl = t.closest("[data-eid]"), hit = eEl && lgFind(eEl.dataset.eid);
+        if(hit && (hit.e.type === "quest" || hit.e.type === "person")){ hit.e.name = t.value; const was = hit.e.ref; lgApplyEntryToTracker(hit.e, hit.s.id); if(hit.e.ref !== was) lgLinkEntry(eEl, hit); } }
+      setTimeout(() => { if(_lgDirty && !lgEditing()) lgRenderNow(); }, 0);   // an automatic entry arrived while you typed here
+    });
+    logPage.addEventListener("toggle", e => { const d = e.target; if(d && d.dataset && d.dataset.rolls){ if(d.open) _lgRollsOpen.add(d.dataset.rolls); else _lgRollsOpen.delete(d.dataset.rolls); } }, true);
+    logPage.addEventListener("click", e => {
+      const b = e.target.closest("[data-act]"); if(!b || !logPage.contains(b)) return;
+      const act = b.dataset.act, sEl = b.closest("[data-sid]"), eEl = b.closest("[data-eid]"), tEl = b.closest("[data-tid]"), s = lgSess(b);
+      if(act === "filter"){
+        _lgFilter = b.dataset.g || ""; renderLogFilters();
+        const L = $("session-list"); if(_lgFilter) L.setAttribute("data-filter", _lgFilter); else L.removeAttribute("data-filter");
+        L.querySelectorAll(".sl-entry:not(.collapsed) textarea").forEach(autoGrow);
+      } else if(act === "toggle-session" && sEl && s){
+        const col = !sEl.classList.contains("collapsed");
+        sEl.classList.toggle("collapsed", col); b.textContent = col ? "▸" : "▾"; b.title = (col ? "Show" : "Hide") + " this session";
+        if(col){ _slCollapsed.add(s.id); _slExpanded.delete(s.id); } else { _slCollapsed.delete(s.id); _slExpanded.add(s.id); sEl.querySelectorAll("textarea").forEach(autoGrow); }
+      } else if(act === "del-session" && s){
+        const n = (s.entries||[]).length;
+        if((n || s.text || s.title) && !confirm(`Delete session ${s.n || ""}${s.title ? " “" + s.title + "”" : ""}${n ? " and its " + lgPl(n, "entry", "entries") : ""}? This can't be undone.`)) return;
+        sessionLog = sessionLog.filter(x => x !== s); lgCommit(true);
+      } else if(act === "add" && s){
+        const en = lgAddEntry(s, b.dataset.type); _slCollapsed.delete(s.id); _slExpanded.add(s.id); lgCommit(true);
+        const f = document.querySelector('#session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="name"], #session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="enemies"], #session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="items"], #session-list .lg-entry[data-eid="' + en.id + '"] textarea');
+        if(f) f.focus();
+      } else if(act === "del-entry" && eEl){
+        const hit = lgFind(eEl.dataset.eid); if(!hit) return;
+        const x = hit.e, typed = x.text || x.name || x.items || x.coins || x.enemies;
+        if(typed && !confirm("Delete this " + ((LOG_TYPES[x.type] || LOG_TYPES.note).label).toLowerCase() + " entry? This can't be undone.")) return;
+        hit.s.entries = hit.s.entries.filter(y => y !== x); lgCommit(true);
+      } else if(act === "combat-end") lgEndCombat();
+      else if(act === "combat-round") lgNextRound();
+      else if(act === "combat-xp" && eEl) lgCombatXp(eEl.dataset.eid);
+      else if(act === "loot-add" && eEl) lgLootAdd(eEl.dataset.eid);
+      else if(act === "add-quest" || act === "add-person") lgAddTracker(act === "add-quest" ? "quest" : "person");
+      else if(act === "toggle-row" && tEl){
+        const open = !tEl.classList.contains("open"); tEl.classList.toggle("open", open); b.textContent = open ? "▾" : "▸";
+        if(open){ _lgOpen.add(tEl.dataset.tid); tEl.querySelectorAll("textarea").forEach(autoGrow); } else _lgOpen.delete(tEl.dataset.tid);
+      } else if(act === "del-tracker" && tEl){
+        const tr = lgTracker(tEl.dataset.tid); if(!tr) return;
+        if(tr.name && !confirm(`Delete “${tr.name}”? Session entries keep the name.`)) return;
+        questLog = questLog.filter(x => x !== tr); peopleLog = peopleLog.filter(x => x !== tr);
+        lgCommit(false); renderLogTrackers(); renderLogDatalists();
+      } else if(act === "toggle-done"){ _lgShowDone = !_lgShowDone; renderLogTrackers(); }
     });
     const infCard = $("infusions-inner");
     if(infCard){
