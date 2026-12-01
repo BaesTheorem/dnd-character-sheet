@@ -1210,6 +1210,12 @@
   .comp-line .k{font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); white-space:nowrap}
   .comp-line input{flex:1; padding:3px 5px}
   .comp-block textarea{min-height:60px; line-height:1.5}
+  .sl-head{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:6px}
+  .sl-nlab{display:flex; align-items:center; gap:6px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  .sl-n{width:56px; text-align:center; font-weight:700; padding:3px}
+  .sl-date{width:150px; padding:3px 5px}
+  .sl-title{flex:1 1 180px; min-width:0; font-size:15px; font-weight:700; padding:3px 6px}
+  .sl-entry textarea{min-height:90px; line-height:1.5}
   .comp-tmpl-note{font-size:11px; color:var(--accent); margin:0 0 8px}
   .comp-ff{font-size:11px; margin:0 0 8px; border:1px solid var(--line); border-radius:6px; padding:4px 8px}
   .comp-ff summary{cursor:pointer; font-weight:700; color:var(--muted)}
@@ -1499,7 +1505,7 @@
     .stack{display:flex; flex-direction:column; gap:4px}   /* tighter inter-card gaps buy Core a few mm of headroom so a filled character still fits one page */
     .card.grow .ta-print{min-height:0}   /* fill via flex, not a fixed floor */
     #page-inv:not(.excluded){display:flex !important; flex-direction:column; gap:8px; min-height:261mm}     /* fill the printed sheet; even gaps between cards. :not(.excluded) so a hidden page stays hidden (ID rule was overriding .page.excluded) */
-    #page-spells:not(.excluded), .page.spell-extra:not(.excluded), #page-bg:not(.excluded), #page-companion:not(.excluded), #page-aw:not(.excluded), .pf-cont:not(.excluded){display:flex !important; flex-direction:column; gap:8px}   /* even card separation; :not(.excluded) so a hidden page stays hidden */
+    #page-spells:not(.excluded), .page.spell-extra:not(.excluded), #page-bg:not(.excluded), #page-companion:not(.excluded), #page-log:not(.excluded), #page-aw:not(.excluded), .pf-cont:not(.excluded){display:flex !important; flex-direction:column; gap:8px}   /* even card separation; :not(.excluded) so a hidden page stays hidden */
     .comp-portrait{display:flex !important; width:112px; height:140px}   /* companion art prints (was screen-only); fit-to-size */
     .comp-portrait:not(.has-img){display:none !important}               /* but don't print an empty placeholder box */
     #page-inv .card.grow, .pf-cont .card.grow{flex:1 1 auto}   /* Equipment Notes / overflow Inventory takes the remaining height */
@@ -1669,13 +1675,13 @@
     html.mobile .sheet{ width:196mm; margin-left:auto; margin-right:auto }   /* ~Letter printable width: forces a 1:1 paper-width layout instead of the 390px device-width one iOS would scale up */
     html.mobile #page-core, html.mobile #page-inv, html.mobile #page-bg,
     html.mobile #page-feat, html.mobile #feat-cards, html.mobile #page-spells,
-    html.mobile .page.spell-extra, html.mobile #page-companion,
+    html.mobile .page.spell-extra, html.mobile #page-companion, html.mobile #page-log,
     html.mobile .page[data-page^="overflow-"]{
       display:block !important; min-height:0 !important;   /* natural height + block flow paginates across sheets; the forced mm floors could exceed iOS's shorter printable area and clip */
     }
     html.mobile #page-core.excluded, html.mobile #page-inv.excluded, html.mobile #page-bg.excluded,
     html.mobile #page-feat.excluded, html.mobile #page-spells.excluded, html.mobile .page.spell-extra.excluded,
-    html.mobile #page-companion.excluded{
+    html.mobile #page-companion.excluded, html.mobile #page-log.excluded{
       display:none !important;   /* the ID selectors above out-specify .page.excluded (1,1,1 beats 0,2,0) and UN-HID excluded pages in print — and html.mobile is ON during EVERY print, desktop included (the print layout viewport is paper-width <820px, which flips the mobile matchMedia), so an excluded empty Companions page printed a phantom sheet. Worse than cosmetic: a printed sheet with zero layout height starves Chromium's page budget (see the PAGE-BUDGET INVARIANT above) and silently TRUNCATES the trailing pages of the PDF. */
     }
   }
@@ -2041,7 +2047,7 @@
        no other theme is touched. Mini is intentionally NOT hidden — it prints when a portrait exists (else .excluded). */
     body.classic-layout #page-inv, body.classic-layout #page-feat, body.classic-layout #page-companion,
     body.classic-layout #page-aw, body.classic-layout #page-story, body.classic-layout #page-notes,
-    body.classic-layout .page.spell-extra{ display:none !important; }
+    body.classic-layout #page-log, body.classic-layout .page.spell-extra{ display:none !important; }
     /* fillable-field wash is screen-only — print clean paper */
     body.classic-layout .cl-slot input:not([type=checkbox]),
     body.classic-layout .cl-slot textarea,
@@ -2400,7 +2406,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.171.3", date:"2026-11-26", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.172.0", date:"2026-11-30", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -2646,6 +2652,7 @@
       <button class="ptab" data-page="bg" type="button">Background</button>
       <button class="ptab" data-page="story" type="button">Backstory</button>
       <button class="ptab" data-page="notes" type="button">Notes</button>
+      <button class="ptab muted" data-page="log" type="button">Session Log</button>
       <button class="ptab muted" data-page="mini" type="button">Mini</button>
     </nav>
 
@@ -3250,6 +3257,15 @@
       <div class="card grow"><h2>Notes</h2><textarea data-save="" id="notes" style="height: 0px;"></textarea><div class="ta-print"></div></div>
     </section>
 
+    <!-- PAGE: SESSION LOG -->
+    <section class="page excluded" id="page-log" data-page="log">
+      <div class="card">
+        <h2>Session Log <button class="btn noprint" id="add-session" type="button" style="float:right; font-size:11px; padding:4px 10px">+ New session</button></h2>
+        <p class="help noprint">One entry for each game session, newest first. A new entry takes the next session number and today's date.</p>
+      </div>
+      <div id="session-list"><div class="card"><p class="wiz-hint" style="margin:0">No sessions yet. Click <strong>+ New session</strong> to start one.</p></div></div>
+    </section>
+
 
     <section class="page excluded" id="page-mini" data-page="mini">
       <div class="card noprint mini-hidden-note">
@@ -3608,11 +3624,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v650 (2026-11-26)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v651 (2026-11-30)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.171.3";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.172.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3620,6 +3636,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v651", semver:"2.172.0", items:[
+      "New Session Log tab: one entry for each game session with its number, date, title and notes. A new entry takes the next number and today's date. Find it after Notes, or search for “session”.",
+    ]},
     {v:"v650", semver:"2.171.3", items:[
       "The web address shows the download page again in a browser window in full screen. That window counted as an installed app and opened the sheet.",
     ]},
@@ -5764,7 +5783,7 @@
   }
   // ---- Layout: which pages/tabs are shown (Settings) ----
   const PAGES = [["core","Core"],["inv","Inventory"],["feat","Features"],["spells","Spells"],
-                 ["companion","Companions"],["aw","Ancestral Weapons"],["bg","Background"],["story","Backstory"],["notes","Notes"],["mini","Mini"]];
+                 ["companion","Companions"],["aw","Ancestral Weapons"],["bg","Background"],["story","Backstory"],["notes","Notes"],["log","Session Log"],["mini","Mini"]];
   let hiddenPages = {};                        // {pageKey:true} = hidden via Settings
   let showAddSpell = false;                     // Settings → Advanced: show the "+ Add spell sheet" button (off by default; created sheets are unaffected)
   function applyAddSpellSetting(){ const s = document.querySelector(".sheet"); if(s) s.classList.toggle("no-addspell", !showAddSpell); }
@@ -7478,6 +7497,7 @@
   function applyLayout(){
     const hasPortrait = !!(portraitData && portraitData.data) || (companions||[]).some(c => c.portrait);
     const hasCompanion = (companions||[]).length > 0;
+    const hasLog = (sessionLog||[]).length > 0;
     const hasAw = awEnabled && (typeof awInvItems === "function") && awInvItems().length > 0;   // the AW tab/sheet shows only when an Ancestral Weapon is actually IN THE INVENTORY (awSaveBuild auto-adds new ones; a built-but-not-carried AW lives in the Homebrew Studio, not on the sheet). Mechanics still gate on attunement; each card shows its own attuned-vs-mundane state.
     // Classic theme = the three canonical WotC pages (core / bg / spells) + Mini ONLY. Every other tab is hidden
     // there (the automation still runs off the underlying fields — this only removes the extra editing tabs).
@@ -7486,7 +7506,7 @@
     PAGES.forEach(([key]) => {
       const classicHidden = classicMode && CANON_CLASSIC.indexOf(key) < 0;
       const userHidden = !!hiddenPages[key] || classicHidden;
-      const excluded = userHidden || (key === "mini" && !hasPortrait) || (key === "companion" && !hasCompanion) || (key === "aw" && !hasAw);
+      const excluded = userHidden || (key === "mini" && !hasPortrait) || (key === "companion" && !hasCompanion) || (key === "log" && !hasLog) || (key === "aw" && !hasAw);
       const tab = document.querySelector('.ptab[data-page="'+key+'"]');
       const hideTab = userHidden || (key === "aw" && excluded);   // the AW tab HIDES entirely when no Ancestral Weapon is carried (you build one via the Homebrew Studio, which auto-adds it to inventory) — Companions/Mini instead stay muted-but-clickable as their discovery path
       if(tab){ tab.style.display = hideTab ? "none" : ""; tab.classList.toggle("muted", excluded && !hideTab); }
@@ -10798,6 +10818,7 @@
     data.invEquip = []; for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i); data.invEquip.push(!!(cb && cb.checked)); }   // per-row equipped state
     data.atkLinks = []; for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); data.atkLinks.push((el && el.dataset.weapon) || ""); }   // active-weapon Attacks rows
     data.companions = companions;
+    data.sessionLog = sessionLog;   // Session Log page: [{n, date, title, text}], newest first
     data.disabledSources = Array.isArray(charSrcOff) ? charSrcOff.slice() : Array.from(disabledBooks());   // per-character source enablement (Settings → Character Settings → Enabled sources)
     data.awEnabled = awEnabled;   // Ancestral Weapons rules module — per-character too
     data.dice = (window.DiceRoller && window.DiceRoller.charPrefs) ? window.DiceRoller.charPrefs() : charDicePrefs;   // dice look/behaviour is per-character (Settings → Character Settings → Dice rolling)
@@ -10955,6 +10976,8 @@
       ["0","1","2"].forEach(k => { const s = $("attune-"+k); if(s && (("attune-"+k) in data)) s.value = data["attune-"+k]||""; }); }
     companions = (data && Array.isArray(data.companions)) ? data.companions.map(c => Object.assign(blankCompanion(), c)) : [];
     renderCompanions();
+    sessionLog = (data && Array.isArray(data.sessionLog)) ? data.sessionLog.filter(Boolean).map(x => Object.assign(blankSession(), x)) : [];
+    renderSessionLog();
     awOverrides = (data && data.awOverrides && typeof data.awOverrides === "object") ? data.awOverrides : {};
     infusions = (data && Array.isArray(data.infusions)) ? data.infusions.map(x => Object.assign(blankInfusion(), x)) : [];
     renderInfusions();
@@ -12811,6 +12834,7 @@
     add("feat-cards", "Features & Traits", "features feature traits trait feats feat", "");
     add("xp", "Experience", "xp level", t("xp"));
     add("notes", "Notes", "note", "");
+    add("session-list", "Session Log", "sessions session log journal recap recaps diary", "");
     return out;
   }
   function _fieldScore(f, toks){   // every query word must name the box: exact word 3, word start 2 (2+ letters)
@@ -13206,6 +13230,35 @@
       : `<div class="card"><p class="wiz-hint" style="margin:0">No creatures yet. Click <strong>+ Add creature</strong> to add an animal companion, familiar, or Wild Shape form.</p></div>`;
     list.querySelectorAll("textarea").forEach(autoGrow);
     if(typeof renderMini === "function") renderMini();   // companion portraits → Mini page
+  }
+  // ---- Session Log (page "log") ----
+  // Per-character list of session entries, newest first. Plain data in the character record (data.sessionLog);
+  // rendered fresh from the array, so a saved copy's serialized cards are replaced on load.
+  let sessionLog = [];
+  function blankSession(){ return {n:"", date:"", title:"", text:""}; }
+  function todayLocalISO(){ const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function nextSessionNumber(){ let m = 0; sessionLog.forEach(e => { const v = parseInt(e && e.n, 10); if(!isNaN(v) && v > m) m = v; }); return m + 1; }
+  function sessionBlock(e, i){
+    return `<div class="card sl-entry" data-si="${i}">
+      <div class="sl-head">
+        <label class="sl-nlab">Session <input class="sl-n" data-si="${i}" data-f="n" type="number" min="0" inputmode="numeric" value="${esc(e.n==null?"":e.n)}"></label>
+        <input class="sl-date" data-si="${i}" data-f="date" type="date" value="${esc(e.date||"")}" aria-label="Date played">
+        <input class="sl-title" data-si="${i}" data-f="title" value="${esc(e.title||"")}" placeholder="Title" aria-label="Session title">
+        <button class="comp-rm noprint sl-rm" data-si="${i}" type="button" title="Delete this session">✕</button>
+      </div>
+      <textarea data-si="${i}" data-f="text" placeholder="What happened, people met, loot and XP, open threads…">${esc(e.text||"")}</textarea>
+    </div>`;
+  }
+  function renderSessionLog(){
+    const list = $("session-list"); if(!list) return;
+    list.innerHTML = sessionLog.length ? sessionLog.map(sessionBlock).join("")
+      : `<div class="card"><p class="wiz-hint" style="margin:0">No sessions yet. Click <strong>+ New session</strong> to start one.</p></div>`;
+    list.querySelectorAll("textarea").forEach(autoGrow);
+  }
+  function addSession(){
+    sessionLog.unshift(Object.assign(blankSession(), {n: String(nextSessionNumber()), date: todayLocalISO()}));
+    renderSessionLog(); applyLayout(); save();
+    const t = document.querySelector('#session-list .sl-entry[data-si="0"] .sl-title'); if(t) t.focus();
   }
   const COMP_TEMPLATE_NOTES = {
     familiar:"Familiar: acts on its own initiative, obeys you, and can't attack. Telepathic link and shared senses within 100 ft. Forms: bat, cat, crab, frog, hawk, lizard, octopus, owl, poisonous snake, fish (quipper), rat, raven, sea horse, spider, or weasel.",
@@ -16296,6 +16349,24 @@
       const rm = e.target.closest(".comp-rm"); if(rm){ companions.splice(+rm.dataset.ci, 1); renderCompanions(); applyLayout(); save(); return; }
       const port = e.target.closest(".comp-portrait"); if(port){ compPortraitUpload(+port.dataset.ci); }
     });
+
+    // Session Log
+    $("add-session").addEventListener("click", addSession);
+    const slList = $("session-list");
+    slList.addEventListener("input", e => {
+      const t = e.target, si = +t.dataset.si, f = t.dataset.f;
+      if(isNaN(si) || !sessionLog[si] || !f) return;
+      e.stopPropagation();   // own data, not a data-save field: skip the global recompute
+      sessionLog[si][f] = t.value;
+      if(t.tagName === "TEXTAREA") autoGrow(t);
+      save();
+    });
+    slList.addEventListener("click", e => {
+      const rm = e.target.closest(".sl-rm"); if(!rm) return;
+      const si = +rm.dataset.si, ent = sessionLog[si]; if(!ent) return;
+      if((ent.text || ent.title) && !confirm(`Delete session ${ent.n || ""}${ent.title ? " “"+ent.title+"”" : ""}? This can't be undone.`)) return;
+      sessionLog.splice(si, 1); renderSessionLog(); applyLayout(); save();
+    });
     const infCard = $("infusions-inner");
     if(infCard){
       infCard.addEventListener("input", e => {     // text fields (on item / replicated item) — no rebuild, no math impact
@@ -17822,7 +17893,7 @@
     // [tabKey, label, page key it drives]. "actions" = the relocated attacks/limited cards (shown via #ucs-main).
     var TABS = [
       ['actions','Actions','core'], ['spells','Spells','spells'], ['inv','Inventory','inv'],
-      ['feat','Features & Traits','feat'], ['bg','Background','bg'], ['notes','Notes','notes'],
+      ['feat','Features & Traits','feat'], ['bg','Background','bg'], ['notes','Notes','notes'], ['log','Session Log','log'],
       ['story','Backstory','story'], ['extras','Extras','companion'], ['mini','Mini','mini'],
       ['aw','Ancestral Weapons','aw'],
     ];
