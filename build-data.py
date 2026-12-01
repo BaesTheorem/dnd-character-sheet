@@ -1136,13 +1136,53 @@ def build_class_spells():
         out[cn].sort(key=lambda x: (x["l"], x["n"]))
     return out
 
+def item_index(items_base, items):   # (lowercased name, lowercased source) → raw entity, across every book (for _copy / baseItem refs)
+    idx = {}
+    for coll, key in ((items_base, "baseitem"), (items, "item"), (items, "itemGroup")):
+        for it in coll.get(key, []):
+            if isinstance(it, dict) and it.get("name"): idx.setdefault((it["name"].lower(), str(it.get("source", "")).lower()), it)
+    return idx
+
+def item_weight(it, idx, depth=0):   # own weight, else the _copy source's, else the baseItem's (5eTools items inherit both)
+    if it.get("weight") is not None: return it["weight"]
+    if depth > 5: return None
+    c = it.get("_copy")
+    if isinstance(c, dict):
+        y = idx.get((str(c.get("name", "")).lower(), str(c.get("source", "")).lower()))
+        if y is not None:
+            w = item_weight(y, idx, depth + 1)
+            if w is not None: return w
+    bi = it.get("baseItem")
+    if bi:
+        n, _, src = str(bi).partition("|")
+        y = idx.get((n.lower(), (src or "phb").lower()))
+        if y is not None: return item_weight(y, idx, depth + 1)
+    return None
+
 def build_item_weights(items_base, items):   # {lowercased name: weight in lb} for inventory auto-weight
-    w = {}
+    # 2.174.2: an item without its own `weight` takes it through `_copy` (the Awakened / Exalted Vestiges copy the dormant
+    # one) or `baseItem` (a named staff on a quarterstaff). Reading only the item's own field left 27 catalog items blank.
+    idx, w = item_index(items_base, items), {}
     for coll, key in ((items_base, "baseitem"), (items, "item")):
         for it in coll.get(key, []):
-            if is_src(it) and it.get("weight") is not None and it.get("name"):
-                w[it["name"].lower()] = it["weight"]
+            if is_src(it) and it.get("name"):
+                v = item_weight(it, idx)
+                if v is not None: w[it["name"].lower()] = v
     return w
+
+def build_item_variant_affixes():   # {"prefix|suffix" (lowercase): weight multiplier} for magic-variant names typed into the inventory
+    # A 5eTools magic variant names its items prefix + base item + suffix ("+1 Longsword", "Mithral Breastplate", "Chain Mail
+    # Barding") and they weigh what the base item weighs; Barding is the one variant with a multiplier (weightMult 2).
+    try: mv = load("magicvariants.json").get("magicvariant", [])
+    except Exception: return {}
+    out = {}
+    for v in mv:
+        inh = v.get("inherits", {})
+        if not is_src(inh) or is_2024(inh): continue
+        pre, suf = (inh.get("namePrefix") or "").lower(), (inh.get("nameSuffix") or "").lower()
+        if not (pre or suf): continue
+        out[pre + "|" + suf] = inh.get("weightMult") or v.get("weightMult") or 1
+    return out
 
 def build_item_names(items_base, items):   # every item name (base + magic) for the inventory autocomplete
     names = set()
@@ -1388,6 +1428,7 @@ def main():
     out["languages"] = build_languages()
     out["packs"] = build_packs(items)
     out["itemWeights"] = build_item_weights(items_base, items)
+    out["itemVariantAffixes"] = build_item_variant_affixes()   # v2.174.2: weights for typed magic-variant names (base item weight × multiplier)
     out["itemNames"] = build_item_names(items_base, items)
     out["futuristic"] = build_futuristic(items_base, items)
     out["modern"] = build_modern(items_base, items)

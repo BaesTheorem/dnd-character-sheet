@@ -35,9 +35,13 @@ def blob_of(html):
 def old_html():
     return subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:index.html"], capture_output=True, check=True).stdout.decode("utf-8")
 
-def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those)
+WEIGHT_TABLES = ("itemWeights", "itemVariantAffixes")   # grown by data in 2.174.2, not by the text repair (tests/test_weights.py judges them)
+def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables
     d = dict(d); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None)
+    for k in WEIGHT_TABLES: d.pop(k, None)
     d["_meta"] = {k: v for k, v in d["_meta"].items() if k not in ("textRev", "dropped2024")}
+    if isinstance(d["_meta"].get("raw"), dict):
+        d["_meta"]["raw"] = {bk: ({k: v for k, v in bv.items() if k not in WEIGHT_TABLES} if isinstance(bv, dict) else bv) for bk, bv in d["_meta"]["raw"].items()}
     d["spells"] = [{k: v for k, v in sp.items() if k != "dmg"} for sp in d["spells"]]
     return d
 
