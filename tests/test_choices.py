@@ -31,6 +31,7 @@ BASE = "48cc1ca"   # 2.175.0, the last release before the builder asked for thes
 PREV = "7430d0a"   # 2.176.0, the control for the checks that 2.177.0 added
 PREV_BG = "49c684d"   # 2.179.0, the control for the background checks that 2.180.0 added
 PREV_FEAT = "e4efac2"   # 2.180.0, the control for the feat checks that 2.181.0 added
+PREV_TEXT = "9c82296"   # 2.181.0, the control for the Genie damage type line and the prerequisite warnings that 2.182.0 added
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -354,6 +355,28 @@ def elemental_gift_types():
     f = [x for x in d["subclassFeature"] if x["name"] == "Elemental Gift" and x.get("subclassShortName") == "Genie" and not is_2024(x)][0]
     return {m.group(2).title(): m.group(1).lower() for m in re.finditer(r"\b([a-z]+) \((dao|djinni|efreeti|marid)\)", _strip_tags(json.dumps(f["entries"])))}
 
+def genie_types():
+    """{feature: (level, {"Efreeti": "fire", …})} for each printed Genie feature that names a damage type for each kind"""
+    d, _ = _sub("class-warlock.json", "Warlock", "The Genie"); out = {}
+    for f in d["subclassFeature"]:
+        if f.get("subclassShortName") != "Genie" or is_2024(f): continue
+        m = {k.title(): t.lower() for t, k in re.findall(r"\b([a-z]+) \((dao|djinni|efreeti|marid)\)", _strip_tags(json.dumps(f.get("entries") or "")))}
+        if m: out[f["name"]] = (f["level"], m)
+    return out
+
+def invocation_prereqs():
+    """{name: {"level": n, "pact": "Blade", "spell": ["eldritch blast"]}} for the 2014 invocations in optionalfeatures.json"""
+    out = {}
+    for o in json.loads((DATA_DIR / "optionalfeatures.json").read_text(encoding="utf-8"))["optionalfeature"]:
+        if "EI" not in (o.get("featureType") or []) or is_2024(o) or o["name"] in out: continue
+        pr = {}
+        for p in o.get("prerequisite") or []:
+            if "level" in p: pr["level"] = p["level"]["level"] if isinstance(p["level"], dict) else p["level"]
+            if "pact" in p: pr["pact"] = p["pact"]
+            if "spell" in p: pr["spell"] = [s.split("#")[0] for s in p["spell"]]
+        out[o["name"]] = pr
+    return out
+
 def invocations_known():
     """[n at level 1 … 20] from the Warlock class table"""
     d = json.loads((DATA_DIR / "class" / "class-warlock.json").read_text(encoding="utf-8"))
@@ -479,7 +502,7 @@ def genie_ok(f, kind, per_kind, gift):
 
 option_l1 = {}
 
-async def run_genie(page, base):
+async def run_genie(page, base, get_prev):
     per_kind = option_spells("class-warlock.json", "Warlock", "The Genie", ("expanded",), upto=3)
     per_kind = {k: [n for n in v if n != "Wish"] for k, v in per_kind.items()}
     option_l1.update({k: v for k, v in option_spells("class-warlock.json", "Warlock", "The Genie", ("expanded",), upto=1).items()})
@@ -489,6 +512,22 @@ async def run_genie(page, base):
         for label, ok in genie_ok(await genie_facts(page, kind), kind, per_kind, gift): check(f"genie {kind}: {label}", ok)
     bad = [label for label, ok in genie_ok(await genie_facts(base, "Efreeti"), "Efreeti", per_kind, gift) if not ok]
     check("control: the BASE build fails the Genie checks", len(bad) >= 4, bad)
+    # 2.182.0: the Genie Kind line names the damage type that the kind gives Genie's Wrath (level 1) and Elemental Gift (level 6)
+    types = genie_types(); order = sorted(types, key=lambda n: types[n][0])
+    check("oracle: Genie's Wrath (level 1) and Elemental Gift (level 6) name a damage type for each of the four kinds, and the two agree",
+          order == ["Genie's Wrath", "Elemental Gift"] and [types[n][0] for n in order] == [1, 6] and types["Genie's Wrath"][1] == types["Elemental Gift"][1] == gift, types)
+    JS_LINE = "() => $('features').value.split(/\\n\\n+/).find(b => /^Genie Kind/.test(b)) || ''"
+    async def kind_line(pg, lvl, kind):
+        await pg.evaluate(JS_BUILD, ["Warlock", lvl, "The Genie"]); await pg.evaluate(JS_CHOOSE, ["kind", kind]); await pg.evaluate("createCharacter()")
+        return await pg.evaluate(JS_LINE)
+    for lvl in (3, 6):
+        names = [n for n in order if types[n][0] <= lvl]
+        for kind in per_kind:
+            want = f"Genie Kind: {kind} (The Genie 1). Damage type: {gift[kind]} ({', '.join(names)})."
+            line = await kind_line(page, lvl, kind)
+            check(f"genie {kind} at level {lvl}: the Genie Kind line names the damage type of {' and '.join(names)}", line == want, (line, want))
+    was = await kind_line(await get_prev(PREV_TEXT), 6, "Efreeti")
+    check("control: the 2.181.0 build wrote the kind with no damage type", was == "Genie Kind: Efreeti (The Genie 1).", was)
 
 async def run_groups(page, base):
     js_always = "(key) => (typeof subAlwaysFor === 'function') ? [...subAlwaysFor(key, wizClasses).spells] : [...alwaysPreparedNames(key)]"
@@ -529,6 +568,41 @@ async def run_groups(page, base):
     want = sorted(sum(ab.values(), [])); have = sorted(n for l in ("0", "1", "2", "3", "4", "5") for n in rows.get(l, []))
     lvl = await page.evaluate("(ns) => ns.map(n => spellData(n).level)", want)
     check("aberrant mind 3: the spells of sorcerer levels 1 and 3, each in the row of its spell level", len(want) == 5 and have == want and all(n in rows.get(str(l), []) for n, l in zip(want, lvl)), rows)
+
+JS_WARNED = r"""(sel) => [...document.querySelectorAll(sel + " .of-up")].filter(d => [...d.querySelectorAll(".of-up-why")].some(s => /⚠/.test(s.textContent)))
+  .map(d => d.querySelector(".of-up-name").textContent).sort()"""
+JS_SPELL = r"""(name) => { const c = [...document.querySelectorAll("#wiz-spells .sp-pick-cb")].find(x => x.value === name); if(!c) return false; c.checked = true; c.dispatchEvent(new Event("change", {bubbles:true})); return true; }"""
+JS_BOON = r"""(name) => { const s = [...document.querySelectorAll("#wiz-pending select.wiz-pend-cc")].find(x => x.dataset.id === "pactBoon"); if(!s) return false; s.value = name; s.dispatchEvent(new Event("change", {bubbles:true})); return s.value === name; }"""
+
+async def run_prereqs(page, get_prev):
+    """2.182.0: the list marks every prerequisite the character does not meet (level, pact boon, spell), not the level alone."""
+    pre = invocation_prereqs()
+    rows = await page.evaluate("() => Object.fromEntries(OPTIONAL_FEATURES.filter(o => o.type === 'Invocation').map(o => [o.name, o.pr || {}]))")
+    check(f"the prerequisite of each invocation in the list = optionalfeatures.json ({len(rows)} invocations)", len(rows) > 40 and all(rows[n] == pre.get(n) for n in rows), [(n, rows[n], pre.get(n)) for n in rows if rows[n] != pre.get(n)][:4])
+    LV = 5
+    def unmet(blast=False, hex_=False, boon=None, curse=False):
+        return sorted(n for n, p in rows.items() if p.get("level", 0) > LV or (p.get("pact") and p["pact"] != boon)
+                      or ("eldritch blast" in (p.get("spell") or []) and not blast) or ("hex/curse" in (p.get("spell") or []) and not (hex_ or curse)))
+    await page.evaluate(JS_BUILD, ["Warlock", LV, "The Fiend"])
+    got = await page.evaluate(JS_WARNED, "#wiz-optfeats")
+    check(f"prerequisites, 5th-level Fiend warlock with no pick: {len(unmet())} invocations are marked (level, each pact boon, Eldritch Blast, Hex)", got == unmet() and len(got) > len([n for n, p in rows.items() if p.get("level", 0) > LV]) + 10, (sorted(set(got) ^ set(unmet()))))
+    check("prerequisites: the picker offers Eldritch Blast and Hex", await page.evaluate(JS_SPELL, "Eldritch Blast"))
+    got = await page.evaluate(JS_WARNED, "#wiz-optfeats")
+    check("prerequisites: the Eldritch Blast pick clears the mark of the invocations that need it", got == unmet(blast=True) and "Agonizing Blast" not in got and "Agonizing Blast" in unmet(), sorted(set(got) ^ set(unmet(blast=True))))
+    check("prerequisites: the builder asks for the Pact Boon", await page.evaluate(JS_BOON, "Pact of the Blade"))
+    got = await page.evaluate(JS_WARNED, "#wiz-optfeats")
+    check("prerequisites: Pact of the Blade clears the mark of its invocations and of no other boon's", got == unmet(blast=True, boon="Blade") and "Thirsting Blade" not in got and "Book of Ancient Secrets" in got, sorted(set(got) ^ set(unmet(blast=True, boon="Blade"))))
+    hexed = await page.evaluate(JS_SPELL, "Hex"); got = await page.evaluate(JS_WARNED, "#wiz-optfeats")
+    check("prerequisites: the Hex pick clears the mark of Maddening Hex", hexed and got == unmet(blast=True, boon="Blade", hex_=True) and "Maddening Hex" not in got, sorted(set(got) ^ set(unmet(blast=True, boon="Blade", hex_=True))))
+    await page.evaluate("createCharacter()")
+    got = await page.evaluate(JS_WARNED, "#optfeat-inner")
+    check("prerequisites: the Features tab of the created character shows the same marks", got == unmet(blast=True, boon="Blade", hex_=True), sorted(set(got) ^ set(unmet(blast=True, boon="Blade", hex_=True))))
+    await page.evaluate(JS_BUILD, ["Warlock", LV, "The Hexblade"])
+    got = await page.evaluate(JS_WARNED, "#wiz-optfeats")
+    check("prerequisites: Hexblade's Curse meets the curse prerequisite with no Hex spell", got == unmet(curse=True) and "Maddening Hex" not in got and "Relentless Hex" in got, sorted(set(got) ^ set(unmet(curse=True))))
+    prev = await get_prev(PREV_TEXT); await prev.evaluate(JS_BUILD, ["Warlock", LV, "The Fiend"])
+    was = await prev.evaluate(JS_WARNED, "#wiz-optfeats")
+    check("control: the 2.181.0 build marked the level prerequisite only", was == sorted(n for n, p in rows.items() if p.get("level", 0) > LV) and "Agonizing Blast" not in was, sorted(set(was) ^ set(n for n, p in rows.items() if p.get("level", 0) > LV)))
 
 async def run_optfeats(page, base):
     inv = invocations_known()
@@ -943,8 +1017,10 @@ async def main(which):
             if "registry" in which:
                 miss = await page.evaluate("() => { const out = []; Object.keys(SUBCLASS_SPELL_GROUPS).forEach(k => { const [c, s] = k.split('|'), cls = findBy(DATA.classes, c); if(!(cls && cls.subclasses.some(x => x.name === s))) out.push(k); Object.values(SUBCLASS_SPELL_GROUPS[k].groups||{}).flat().forEach(n => { if(!spellData(n)) out.push(n); }); }); return out; }")
                 check("every subclass and spell of the table exists in the baked data", miss == [], miss)
-            for name, fn in (("genie", run_genie), ("groups", run_groups), ("optfeats", run_optfeats), ("migrate", run_migrate)):
+            if "genie" in which: await run_genie(page, base, get_prev)
+            for name, fn in (("groups", run_groups), ("optfeats", run_optfeats), ("migrate", run_migrate)):
                 if name in which: await fn(page, base)
+            if "optfeats" in which: await run_prereqs(page, get_prev)
             if "languages" in which: await run_languages(page, base, get_prev)
             if "backgrounds" in which: await run_backgrounds(page, get_prev, html)
             if "feats" in which: await run_feats(page, get_prev, html)

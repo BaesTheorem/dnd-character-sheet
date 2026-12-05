@@ -130,6 +130,19 @@ def render_tags(s):
         s = _tag.sub(lambda m: _tag_text(m.group(1), m.group(2) or ""), s)
     return s
 
+# An entry is a string, a list, or an object with a "type". Most objects hold their text in "entries". Three kinds
+# do not, and until 2.182.0 they came out as the bare name ("Spell", "• Bite"):
+#   abilityDc / abilityAttackMod / abilityGeneric: the formula line of a class feature. It has no text in the data,
+#     so the line is built the way 5etools builds it for a 2014 book (js/render.js _renderAbilityDc, "classic" style).
+#   item / itemSub / itemSpell with one "entry": a list item with a bold lead-in ("Bite. Your mouth transforms…").
+#     5etools adds the period only after a name that has no end mark of its own (_renderItemSubtypes_isAddPeriod).
+# etText() in index.html is the same function in JavaScript. Change both together (tests/test_tags.py compares them).
+_NAME_END = '.,!?;:"'
+def _attr_choose(atts):   # 5etools Parser.attrChooseToFull: ["int"] -> "Intelligence modifier"
+    full = [_ABIL.get(a, a) for a in atts or []]
+    if len(full) == 1: return full[0] + (" ability" if atts[0] == "spellcasting" else "") + " modifier"
+    return " or ".join(full) + " modifier (your choice)"
+
 def entries_to_text(e):
     if isinstance(e, str): return render_tags(e)
     if isinstance(e, list): return "\n".join(t for t in (entries_to_text(x) for x in e) if t)
@@ -138,9 +151,19 @@ def entries_to_text(e):
         if t == "list":
             return "\n".join("• " + entries_to_text(i) for i in e.get("items", []))
         if t == "table": return ""
+        name = render_tags(e.get("name")) if isinstance(e.get("name"), str) else ""
+        if t == "abilityDc": return f"{name} save DC = 8 + your proficiency bonus + your {_attr_choose(e.get('attributes'))}"
+        if t == "abilityAttackMod": return f"{name} attack modifier = your proficiency bonus + your {_attr_choose(e.get('attributes'))}"
+        if t == "abilityGeneric":
+            return ((name + " = " if name else "") + entries_to_text(e.get("text") or "")
+                    + (" " + _attr_choose(e["attributes"]) if e.get("attributes") else "")).strip()
+        if t in ("item", "itemSub", "itemSpell") and e.get("entry"):
+            body = entries_to_text(e["entry"])
+            if not (name and body): return name or body
+            dot = t != "itemSpell" and e.get("nameDot") is not False and name[-1] not in _NAME_END
+            return f"{name}{'.' if dot else ''} {body}"
         inner = entries_to_text(e.get("entries", []))
-        name = e.get("name")
-        if name and inner: return f"{name}. {inner}"
+        if name and inner: return f"{name}{'' if (name[-1] in _NAME_END or e.get('nameDot') is False) else '.'} {inner}"   # a heading that ends in its own mark takes no period
         return name or inner
     return ""
 
@@ -199,6 +222,7 @@ def natural_weapons(traits):
     out = {}
     for t in traits:
         nm, tx = t.get("name", ""), t.get("text", "")
+        tx = "\n".join(l for l in tx.split("\n") if not l.startswith("• "))   # a list holds options to pick from (a Shifter's Longtooth fangs): a choice is not a grant
         if not re.search(r"unarmed strike|natural weapon|simple melee weapon", tx, re.I):
             continue
         for sent in re.split(r'(?<=[.;])\s+', tx):
@@ -584,7 +608,7 @@ def bg_equipment(b):                                # starting items + gold a ba
                 if nm: items.append({"n": nm, "q": 1})
             elif isinstance(e, dict):
                 if e.get("containsValue"): gold += e["containsValue"] / 100.0   # copper → gp
-                nm = (e.get("displayName") or e.get("special") or e.get("item") or "").split("|")[0].strip()
+                nm = (render_tags(e.get("displayName") or e.get("special") or "") or (e.get("item") or "").split("|")[0]).strip()   # a "special" line can hold a tag: render it, do not cut it at the tag's "|"
                 if nm: items.append({"n": nm, "q": e.get("quantity", 1) or 1})
     return {"items": items, "gold": int(gold) if gold == int(gold) else round(gold, 2)}
 
@@ -997,6 +1021,7 @@ def _mon_type(t):
     if isinstance(t, str): return t
     if isinstance(t, dict):
         base = t.get("type", "")
+        if isinstance(base, dict): base = " or ".join(base.get("choose") or [])   # {"choose": ["celestial", "fiend"]} -> "celestial or fiend"
         tags = t.get("tags", [])
         tg = ", ".join(x if isinstance(x, str) else x.get("tag","") for x in tags)
         return base + (f" ({tg})" if tg else "")
@@ -1017,7 +1042,7 @@ def _mon_align(a):
 def _mon_ac(ac):
     if not ac: return None, ""
     a = ac[0]
-    if isinstance(a, dict): return a.get("ac"), ", ".join(a.get("from", []) or [])
+    if isinstance(a, dict): return a.get("ac"), ", ".join(render_tags(x) for x in (a.get("from") or []) if isinstance(x, str))   # "{@item plate armor|phb}" -> "plate armor"
     return a, ""
 def _spd1(v):
     if isinstance(v, dict): return f"{v.get('number','')} ft." + (f" {v['condition']}" if v.get("condition") else "")
@@ -1032,7 +1057,20 @@ def _mon_speed(sp):
     return ", ".join(parts)
 def _mon_kv(d):                                # {"dex":"+6","con":"+13"} -> "Dex +6, Con +13"
     if not isinstance(d, dict): return ""
-    return ", ".join(f"{k[:1].upper()+k[1:]} {v}" for k, v in d.items())
+    cap = lambda k: k[:1].upper() + k[1:]
+    out = []
+    for k, v in d.items():
+        if k == "other" and isinstance(v, list):   # a skill block can hold a choice: "plus one of the following: Arcana +7, History +7, or Nature +7"
+            for o in v:
+                one = o.get("oneOf") if isinstance(o, dict) else None
+                if not isinstance(one, dict): continue
+                ks = [f"{cap(s)} {one[s]}" for s in sorted(one)]
+                out.append("plus one of the following: " + (", ".join(ks[:-1]) + ", or " + ks[-1] if len(ks) > 2 else " or ".join(ks)))
+            continue
+        if k == "special" and isinstance(v, str): out.append(render_tags(v)); continue
+        if isinstance(v, (dict, list)): continue   # a shape this function does not know: leave it out
+        out.append(f"{cap(k)} {v}")
+    return ", ".join(out)
 def _mon_dmg(arr):                             # resist / immune / vulnerable lists (strings or {resist:[],note})
     out = []
     for x in arr or []:
@@ -1063,21 +1101,31 @@ def _mon_block(arr):                           # trait/action/reaction/legendary
     out = []
     for e in arr or []:
         if not isinstance(e, dict): continue
-        out.append({"name": e.get("name", ""), "text": entries_to_text(e.get("entries", []))})
+        out.append({"name": render_tags(e.get("name", "")), "text": entries_to_text(e.get("entries", []))})   # "Fire Breath {@recharge 5}" -> "Fire Breath (Recharge 5-6)"
     return out
 def _mon_spellcasting(sc):
     if not sc: return ""
     chunks = []
+    def names(lst):   # a spell can be an object ({"entry", "hidden"}): a hidden one is named in the header text only
+        out = []
+        for x in lst if isinstance(lst, list) else []:
+            if isinstance(x, dict):
+                if x.get("hidden"): continue
+                x = x.get("entry") or ""
+            x = render_tags(x)
+            if x: out.append(x)
+        return ", ".join(out)
     for blk in sc:
         chunks.append(entries_to_text(blk.get("headerEntries", [])))
         for grp in ("will","daily","spells"):
             g = blk.get(grp)
-            if isinstance(g, list): chunks.append("At will: " + ", ".join(render_tags(x) for x in g))
+            if isinstance(g, list):
+                n = names(g)
+                if n: chunks.append("At will: " + n)
             elif isinstance(g, dict):
                 for lvl, info in g.items():
-                    sp = info.get("spells", info) if isinstance(info, dict) else info
-                    names = ", ".join(render_tags(x) for x in (sp or []))
-                    chunks.append(f"{lvl}: {names}")
+                    n = names(info["spells"] if isinstance(info, dict) and info.get("spells") else info)
+                    if n: chunks.append(f"{lvl}: {n}")
         chunks.append(entries_to_text(blk.get("footerEntries", [])))
     return "\n".join(c for c in chunks if c)
 def _monster_img_map():
@@ -1115,7 +1163,7 @@ def build_monsters():
             "senses": _mon_senses(m.get("senses"), m.get("passive")),
             "resist": _mon_dmg(m.get("resist")), "immune": _mon_dmg(m.get("immune")),
             "vuln": _mon_dmg(m.get("vulnerable")), "condImmune": ", ".join(x for x in (m.get("conditionImmune") or []) if isinstance(x,str)),
-            "languages": ", ".join(m.get("languages", []) or []),
+            "languages": ", ".join(render_tags(x) for x in (m.get("languages") or []) if isinstance(x, str)),
             "cr": str(m.get("cr","")) if not isinstance(m.get("cr"), dict) else str(m["cr"].get("cr","")), "crNum": crn, "pb": cr_pb(crn),
             "traits": _mon_block(m.get("trait")), "actions": _mon_block(m.get("action")),
             "reactions": _mon_block(m.get("reaction")), "legendary": _mon_block(m.get("legendary")),

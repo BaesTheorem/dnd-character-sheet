@@ -4,9 +4,12 @@ Three judges, strongest first:
    Needs a local 5etools mirror (FIVETOOLS_ROOT, default ~/My Drive/5etools); skipped when there is none.
 2. Parity: build-data.py render_tags (Python) and index.html etTags (JavaScript) must agree on every tag.
 3. A fixed list of tags with the expected text, which runs anywhere.
+4. Entry types (2.182.0): every formula entry, list item and heading that ends in its own mark in the 2014 data,
+   rendered by Python and by JavaScript, against 5etools' own renderer. The control is the baker of the last release
+   before the fix, read from git.
 Needs `pip install playwright` and `playwright install chromium`.
 Usage: python3 tests/test_tags.py"""
-import asyncio, collections, glob, importlib.util, json, os, re, sys
+import asyncio, collections, glob, importlib.util, json, os, re, subprocess, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -154,6 +157,78 @@ async def spell_tables(browser):
     wrong = [(k, n) for k in kept for n in gone.get(k, []) if n in kept[k]]
     check("the removal lists name nothing that the 2014 tables keep", not wrong, wrong[:6])
 
+# ---- entry types -----------------------------------------------------------------------------------------------------
+# 5etools has entry types that are a line of their own: a formula ("abilityDc": "Spell save DC = 8 + your proficiency
+# bonus + your Charisma modifier") and a list item with a name ("item": "Forbiddance. The vampire can't enter a
+# residence without an invitation…"). Until 2.182.0 the sheet's renderer wrote the name alone for a formula and for an
+# item with one paragraph. A heading that ends in its own mark ("Who Turned Out the Lights?") takes no period.
+PREV_BAKER = "9c82296"   # 2.181.0, the last release with the old entry renderer
+NAME_END = '.,!?;:"'
+NOT_TEXT = ("table", "image", "gallery")           # the sheet shows no table and no picture inside a text
+CHROME = ("inset", "insetReadaloud", "quote")      # 5etools adds its own text here: a collapse control, a page number, quotation marks
+def entry_nodes():
+    """each such entry of the 2014 part of the 5etools data, one time"""
+    def wanted(x):
+        t = x.get("type")
+        if t in ("abilityDc", "abilityAttackMod", "abilityGeneric"): return True
+        if t in ("item", "itemSub", "itemSpell") and (x.get("entry") or x.get("entries")) and isinstance(x.get("name"), str): return True
+        return t == "entries" and isinstance(x.get("name"), str) and x["name"][-1:] in tuple(NAME_END) and bool(x.get("entries"))
+    seen = {}
+    for path in sorted(glob.glob(str(ET / "data" / "**" / "*.json"), recursive=True)):
+        if "/generated/" in path: continue
+        try: d = json.load(open(path, encoding="utf-8"))
+        except (OSError, ValueError): continue
+        stack = [(d, False)]
+        while stack:
+            x, old = stack.pop()
+            if isinstance(x, list): stack.extend((v, old) for v in x)
+            elif isinstance(x, dict):
+                old = old or bd.is_2024(x)
+                if not old and wanted(x): seen.setdefault(json.dumps(x, sort_keys=True, ensure_ascii=False), x)
+                stack.extend((v, old) for v in x.values())
+    return list(seen.values())
+
+def holds(n, types):
+    if isinstance(n, list): return any(holds(v, types) for v in n)
+    if isinstance(n, dict): return n.get("type") in types or any(holds(v, types) for v in n.values())
+    return False
+
+# 5etools writes HTML. Its text is compared with no white space (a list is <ul><li> there and "• " lines here), and
+# with the sheet's plain hyphen in "(Recharge 5-6)" (see DELIBERATE).
+squash = lambda s: re.sub(r"\s+", "", s.replace("• ", "").replace("–", "-"))
+ORACLE_ENTRY = """(ns) => ns.map(n => { try {
+    const plain = x => typeof x === "string" ? Renderer.stripTags(x) : Array.isArray(x) ? x.map(plain)
+        : (x && typeof x === "object") ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, (k === "type" || k === "style" || k === "attributes") ? v : plain(v)])) : x;
+    const st = [""]; Renderer.get().recursiveRender(plain(n), st, {depth: 2, styleHint: "classic"}, {styleHint: "classic"});
+    const d = document.createElement("div"); d.innerHTML = st.join(""); return d.textContent; } catch (e) { return "\\u0000" + e.message; } })"""
+
+async def entry_types(browser, oracle):
+    nodes = entry_nodes(); kinds = collections.Counter(n["type"] for n in nodes)
+    py = [bd.entries_to_text(n) for n in nodes]
+    page = await browser.new_page()
+    await page.goto((ROOT / "index.html").as_uri(), wait_until="load", timeout=180000)
+    await page.wait_for_function("typeof etText === 'function'", timeout=120000)
+    js = await in_chunks(page, "(ns) => ns.map(n => etText(n))", nodes, 2000)
+    await page.close()
+    diff = [(n.get("name"), p[:100], j[:100]) for n, p, j in zip(nodes, py, js) if p != j]
+    check(f"entry types: Python and JavaScript write the same text for all {len(nodes)} formula entries, list items and marked headings of the 2014 data", len(nodes) > 5000 and not diff, diff[:3])
+    ref = await in_chunks(oracle, ORACLE_ENTRY, nodes, 1000)
+    errs = sum(1 for r in ref if r.startswith("\u0000"))
+    judged = [(n, p, r) for n, p, r in zip(nodes, py, ref) if not r.startswith("\u0000") and not holds(n, NOT_TEXT + CHROME) and p != bd.render_tags(n.get("name") or "")]   # a list item with no text of its own is its bare name here
+    wrong = [(n["type"], n.get("name"), squash(p)[-70:], squash(r)[-70:]) for n, p, r in judged if squash(p) != squash(r)]
+    forms = sum(1 for n, p, r in judged if n["type"].startswith("ability"))
+    check(f"entry types: the text matches 5etools' own renderer on {len(judged)} entries ({forms} formulas; {errs} more that the renderer could not draw without the site)",
+          len(judged) > 0.95 * len(nodes) and forms >= 20 and errs < 0.01 * len(nodes) and not wrong, (len(judged), errs, wrong[:4]))
+    src = subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV_BAKER}:build-data.py"], capture_output=True, check=True).stdout.decode("utf-8")
+    tmp = ROOT / "tmp" / "test-out"; tmp.mkdir(parents=True, exist_ok=True); (tmp / "build_data_prev.py").write_text(src, encoding="utf-8")
+    argv, sys.argv = sys.argv, ["build-data.py"]
+    try:
+        spec = importlib.util.spec_from_file_location("build_data_prev", tmp / "build_data_prev.py"); old = importlib.util.module_from_spec(spec); spec.loader.exec_module(old)
+    finally:
+        sys.argv = argv; (tmp / "build_data_prev.py").unlink()
+    was = sum(1 for n, p, r in judged if squash(old.entries_to_text(n)) != squash(r))
+    check(f"control: the renderer of 2.181.0 differs from 5etools on {was} of these entries", was > 5000, was)
+
 async def main():
     have_mirror = (ET / "js" / "render.js").is_file()
     seen = data_tags() if have_mirror else collections.Counter()
@@ -187,6 +262,7 @@ async def main():
         if have_mirror:
             ctx = await b.new_context(); await ctx.route("**/*", lambda r: r.abort())   # the mirror's scripts get no network
             page = await ctx.new_page(); await page.set_content("<!doctype html><title>oracle</title>")
+            await page.add_script_tag(content='globalThis.VetoolsConfig = {get: (group, key) => (group === "styleSwitcher" && key === "style") ? "classic" : null};')   # the site's setting for the 2014 wording
             for f in ("parser.js", "utils.js", "render.js"):
                 await page.add_script_tag(content=(ET / "js" / f).read_text(encoding="utf-8"))
             ref = dict(zip(tags, await in_chunks(page, "(ts) => ts.map(t => { try { return Renderer.stripTags(t); } catch (e) { return '\\u0000' + e.message; } })", tags), strict=True))
@@ -203,6 +279,7 @@ async def main():
                   not wrong, {k: v[:2] for k, v in list(wrong.items())[:6]})
             await upcast_table(b, page)
             await spell_tables(b)
+            await entry_types(b, page)
             ctl = bd.render_tags("{@scaledamage 4d6|1-9|1d6}") == ref.get("{@scaledamage 4d6|1-9|1d6}") == "1d6"
             check("control: the oracle itself answers 1d6 for Guiding Bolt's tag", ctl, ref.get("{@scaledamage 4d6|1-9|1d6}"))
         await b.close()
