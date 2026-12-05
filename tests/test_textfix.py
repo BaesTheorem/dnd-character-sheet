@@ -494,4 +494,4 @@ async def main():
                 traceback.print_exc(limit=3); check(f"{n}: ran to completion", False, repr(e)[:300])
     print("\nFAILED:" if fails else "\nALL PASS", fails if fails else "")
     sys.exit(1 if fails else 0)
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

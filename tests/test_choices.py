@@ -14,7 +14,7 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -32,6 +32,7 @@ PREV = "7430d0a"   # 2.176.0, the control for the checks that 2.177.0 added
 PREV_BG = "49c684d"   # 2.179.0, the control for the background checks that 2.180.0 added
 PREV_FEAT = "e4efac2"   # 2.180.0, the control for the feat checks that 2.181.0 added
 PREV_TEXT = "9c82296"   # 2.181.0, the control for the Genie damage type line and the prerequisite warnings that 2.182.0 added
+PREV_OLD = "d5f50ad"   # 2.182.0, the control for the repair of the text that older builds left on a character (2.183.0)
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -817,7 +818,7 @@ async def run_migrate(page, base):
     cleric = json.loads(await old("Cleric", 1, "Life Domain"))
     check("old cleric carries 10 prepared marks and no revision", len(cleric["preparedByInst"][0]) == 10 and "grantRev" not in cleric, list(cleric["preparedByInst"][0]))
     r = await page.evaluate("(d) => { applyAll(d); $('score-wis').value = 16; compute(); updatePrepState(0); return {marks: Object.keys(preparedByInst[0]), count: (sEl(0,'prepcount')||{}).innerText, rev: collect().grantRev, always: [...alwaysPreparedNames('Cleric')]}; }", cleric)
-    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == 2 and len(r["always"]) == 2, r)   # revision 2 since 2.177.0 (the fixed class-feature grants)
+    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == 3 and len(r["always"]) == 2, r)   # revision 3 since 2.183.0 (2 = the fixed class-feature grants, 3 = the text of older builds)
     soul = json.loads(await old("Sorcerer", 1, "Divine Soul"))
     r = await page.evaluate("(d) => { applyAll(d); const SE = spellEntriesOf(0); return {l1: (SE[1]||[]).filter(x => x.name).map(x => x.name), pend: pendingFor(charClasses).map(p => p.label)}; }", soul)
     aff = sum(option_spells("class-sorcerer.json", "Sorcerer", "Divine Soul", ("known",)).values(), [])
@@ -829,6 +830,164 @@ async def run_migrate(page, base):
     await page.evaluate(JS_BUILD, ["Druid", 5, "Circle of the Land"]); await page.evaluate(JS_CHOOSE, ["land", "Forest"])
     keep = await page.evaluate("() => { createCharacter(); preparedOf(0)['Hold Person'] = true; const d = JSON.parse(JSON.stringify(collect())); applyAll(d); return !!preparedOf(0)['Hold Person']; }")
     check("a spell the player prepares later stays prepared after a reload", keep is True)
+
+# ---- text that older builds left on a character (2.183.0) ---------------------------------------------------------------
+def bg_choose_lists():
+    """{background: (count, [language])}: the 2014 backgrounds whose data gives a list to pick from. Builds before 2.176.0 wrote
+       the list on the sheet as text ("choose 1 (Elvish, Giant, Other)"). "other" is the language of the printed Languages line."""
+    other = expected_bg_languages()["other"]; names = {l["name"].lower(): l["name"] for l in json.loads((DATA_DIR / "languages.json").read_text(encoding="utf-8"))["language"]}; out = {}
+    for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"]:
+        if is_2024(b): continue
+        for lp in b.get("languageProficiencies") or []:
+            frm = [str(x).lower() for x in ((lp.get("choose") or {}).get("from") or [])]
+            if frm: out[b["name"]] = (int(lp["choose"].get("count", 1)), sorted(other[b["name"]] if x == "other" else names[x] for x in frm))
+    return out
+
+def race_other_text():
+    """{race: the printed Languages trait} for each 2014 race whose data has a language it does not name ("other": true)"""
+    out = {}
+    def trait(e):
+        if isinstance(e, dict):
+            if str(e.get("name", "")).rstrip(":") in ("Languages", "Language"): return _strip_tags(json.dumps(e.get("entries") or e.get("entry") or "", ensure_ascii=False))
+            for v in e.values():
+                t = trait(v)
+                if t: return t
+        elif isinstance(e, list):
+            for v in e:
+                t = trait(v)
+                if t: return t
+        return ""
+    for r in json.loads((DATA_DIR / "races.json").read_text(encoding="utf-8"))["race"]:
+        if not is_2024(r) and (r.get("languageProficiencies") or [{}])[0].get("other"): out.setdefault(r["name"], trait(r.get("entries", [])))
+    return out
+
+JS_OLDNEW = r"""([cls, lvl, sub, race, bg, tce]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};
+  if(typeof optFeats !== "undefined") optFeats = []; if(typeof charBgChoices !== "undefined") charBgChoices = null; if(typeof charRaceChoices !== "undefined") charRaceChoices = null; charCustomBg = null;
+  if(typeof charLangDue !== "undefined") charLangDue = null; asiChoices = [];
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("background").value = ""; $("wiz-race").value = ""; $("wiz-bg").value = "";
+  tceOff = tce || {};   // {"origin-lang": true} = Tasha's custom languages off: the race keeps the languages of its data
+  document.querySelectorAll(".wiz-skill-cb, .bg-skill-cb, .rc-skill-cb, .cbg-skill-cb").forEach(c => { c.checked = false; });
+  openWizard(); wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = lvl; if(sub) wizClasses[0].sub = sub; syncBuildToSheet(); renderBuilder();
+  if(race){ $("wiz-race").value = race; wizStep = 0; renderWizStep(); }
+  if(bg){ wizStep = 5; renderWizStep(); $("wiz-bg").value = bg; $("wiz-bg").dispatchEvent(new Event("change", {bubbles:true})); }
+  createCharacter(); if($("toolmodal")) $("toolmodal").classList.remove("open"); if(typeof toolPickMatches !== "undefined") toolPickMatches = [];
+  return JSON.stringify(collect()); }"""
+JS_SHEET = r"""() => { const blocks = _splitBlocks($("features").value), flag = $("decisions-flag"), asi = $("asi-flag"), c = collect();
+  return {lang: ($("proficiencies").value.split("\n").find(l => /^\s*Languages:/i.test(l)) || "").replace(/^\s*Languages:\s*/i, ""), prof: $("proficiencies").value, features: $("features").value, blocks, gen: genFeatures.slice(),
+    rev: c.grantRev, due: c.langDue || null, flag: flag.style.display === "none" ? "" : flag.textContent, step: flag.style.display === "none" ? null : +flag.dataset.step,
+    asi: asi.style.display === "none" ? "" : asi.textContent, status: $("status").textContent, slots: asiChoices.map(s => ({feat: s.feat || "", ask: s.askPicks || 0, done: asiSlotComplete(s)}))}; }"""
+JS_OLDLOAD = "(d) => { applyAll(JSON.parse(d)); return (" + JS_SHEET + ")(); }"
+TITLE_ONLY = re.compile(r"^(.+) \((.+) (\d+)\)\.$")   # a card with a title and no text
+
+async def run_oldtext(page, base, get_prev):
+    """Characters that older builds made, loaded by this build. The text those builds left is repaired one time (grantRev 3)."""
+    ctl = await get_prev(PREV_OLD)
+    async def old(pg, *a): return await pg.evaluate(JS_OLDNEW, list(a))
+    async def load(pg, d): return await pg.evaluate(JS_OLDLOAD, d if isinstance(d, str) else json.dumps(d))
+    lang_of = lambda d: next((l for l in json.loads(d)["proficiencies"].split("\n") if l.startswith("Languages:")), "")
+
+    # 1. a background's list, written as text on the Languages line by builds before 2.176.0
+    lists = bg_choose_lists(); seen = 0; bad = []
+    for bg, (count, names) in sorted(lists.items()):
+        d = await old(base, "Barbarian", 1, "", "", bg, None); was = lang_of(d)
+        if not re.search(r"choose \d+ \(", was): bad.append((bg, "the old build wrote no list", was)); continue
+        r = await load(page, d); seen += 1
+        if re.search(r"choose|of your choice|Other", r["lang"]) or (r["due"] or {}).get("bg") != count or bg not in r["flag"] or r["step"] != 5 or r["rev"] != 3: bad.append((bg, r["lang"], r["due"], r["flag"], r["step"])); continue
+        await page.evaluate("() => $('decisions-flag').click()")   # the banner opens the builder on the Background step, with the picker of the list
+        got = await page.evaluate("() => ({step: wizStep, opts: [...document.querySelectorAll('.bg-lang')].map(s => [...s.options].map(o => o.value).filter(Boolean)), bg: $('wiz-bg').value})")
+        mine = [o for o in got["opts"] if sorted(o) == names]
+        if got["step"] != 5 or got["bg"] != bg or len(mine) != count: bad.append((bg, "picker", got)); continue
+        r2 = await page.evaluate("(names) => { const s = [...document.querySelectorAll('.bg-lang')].filter(x => !x.value && [...x.options].some(o => o.value === names[0])); s.forEach((x, i) => { x.value = names[i]; x.dispatchEvent(new Event('change', {bubbles:true})); }); createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); return (" + JS_SHEET + ")(); }", names)
+        if not all(n in [x.strip() for x in r2["lang"].split(",")] for n in names[:count]) or r2["due"] is not None or bg in r2["flag"]: bad.append((bg, "after the pick", r2["lang"], r2["due"], r2["flag"]))
+    check(f"a background's list that an older build wrote as text: the text goes, the banner names the pick, its click opens the picker of the 5etools list, and the pick lands on the line ({seen} backgrounds)", seen == len(lists) >= 8 and not bad, bad[:4])
+    golgari = await old(base, "Barbarian", 1, "", "", "Golgari Agent", None)
+    c = await load(ctl, golgari)
+    check("control: 2.182.0 leaves the list on the line and shows no banner for it", "choose 1 (Elvish, Giant, Other)" in c["lang"] and "Golgari" not in c["flag"], (c["lang"], c["flag"]))
+    await load(page, golgari)
+    r = await page.evaluate("() => { openWizard(); createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); return (" + JS_SHEET + ")(); }")
+    check("the banner stays when the builder runs with the Background step not opened", (r["due"] or {}).get("bg") == 1 and "Golgari Agent: 1 language to choose" in r["flag"] and "choose" not in r["lang"], (r["due"], r["flag"], r["lang"]))
+    r = await page.evaluate("() => { openWizard(); wizStep = 5; renderWizStep(); const n = document.querySelectorAll('.bg-lang').length; createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); return Object.assign((" + JS_SHEET + ")(), {n}); }")
+    check("the banner stays when the picker opened and stayed empty", r["n"] == 1 and (r["due"] or {}).get("bg") == 1 and "Golgari Agent" in r["flag"], (r["n"], r["due"], r["flag"]))
+    j = json.loads(golgari); j["created"] = False; r = await load(page, j)
+    check("a sheet that the builder did not make keeps such text (no builder has its pick)", "choose 1 (Elvish, Giant, Other)" in r["lang"] and r["due"] is None, (r["lang"], r["due"]))
+    j = json.loads(golgari); j["proficiencies"] = j["proficiencies"].replace("choose 1 (Elvish, Giant, Other)", "Common, choose 1 (Abyssal, Giant), Elvish"); r = await load(page, j)
+    toks = await page.evaluate("() => { addLanguages(['Dwarvish']); return sheetLanguages(); }")
+    check("text that the background does not own stays whole, also when a language joins the line", toks == ["Common", "choose 1 (Abyssal, Giant)", "Elvish", "Dwarvish"] and r["due"] is None, (toks, r["due"]))
+
+    # 2. "Other": a race of builds before 2.176.0, with the custom languages of Tasha's off
+    texts = race_other_text(); loaded = await base.evaluate("() => DATA.races.filter(r => ((r.prof||{}).languages||[]).some(s => /^other$/i.test(s))).map(r => r.name)"); seen = 0; bad = []
+    for race in loaded:
+        d = await old(base, "Barbarian", 1, "", race, "", {"origin-lang": True}); was = lang_of(d)
+        if "Other" not in was: bad.append((race, "the old build wrote no Other", was)); continue
+        r = await load(page, d); got = [x.strip() for x in r["lang"].split(",")]; base_race = race.split(" (")[0]; seen += 1
+        new = [x for x in got if x not in [y.strip() for y in was.replace("Languages:", "").split(",")]]
+        if "Other" in got or len(new) != 1 or not re.search(r"\b" + re.escape(new[0]) + r"\b", texts.get(base_race, "")) or new[0] == "Common": bad.append((race, was, r["lang"], texts.get(base_race, "")[:80]))
+    check(f"\"Other\" on the Languages line becomes the language that the race's printed Languages trait names ({seen} races: {', '.join(loaded)})", seen == len(loaded) >= 5 and not bad, bad[:4])
+    kal = await old(base, "Barbarian", 1, "", "Kalashtar", "", {"origin-lang": True}); c = await load(ctl, kal)
+    check("control: 2.182.0 leaves \"Other\" on the line", "Other" in c["lang"], c["lang"])
+    legacy = await base.evaluate("() => { $('proficiencies').value = ''; applyRace('Kalashtar'); const l = $('proficiencies').value.split('\\n').find(x => /^Languages:/.test(x)); $('proficiencies').value = ''; return l; }")   # the line of a race that the old build applied with no picks
+    j = json.loads(kal); j["proficiencies"] = "\n".join(legacy if l.startswith("Languages:") else l for l in j["proficiencies"].split("\n")); j["tceOff"] = {"origin-lang": True}; r = await load(page, j)
+    check("a race's \"language of your choice\" text goes too, and the banner opens the Race step", "of your choice" in legacy and r["lang"] == "Common, Quori" and r["due"] == {"race": 1, "bg": 0} and "Kalashtar: 1 language to choose" in r["flag"] and r["step"] == 0, (legacy, r["lang"], r["due"], r["flag"], r["step"]))
+    r = await page.evaluate("() => { $('decisions-flag').click(); const s = [...document.querySelectorAll('#wiz-race-choices .rc-lang[data-pick]')], st = wizStep; s.forEach(x => { x.value = 'Elvish'; x.dispatchEvent(new Event('change', {bubbles:true})); }); createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); return Object.assign((" + JS_SHEET + ")(), {n: s.length, st}); }")
+    check("the Race step has the picker, and the pick ends the banner", r["n"] == 1 and r["st"] == 0 and "Elvish" in r["lang"] and r["due"] is None and "Kalashtar" not in r["flag"], (r["n"], r["st"], r["lang"], r["due"], r["flag"]))
+
+    # 3. the subclass cards with a title and no text (stubs of the 2024 class, written before 2.176.0)
+    stubs = await base.evaluate("() => { const o = []; DATA.classes.forEach(c => (c.subclasses||[]).forEach(s => { const n = (s.features||[]).filter(f => !(f.text||'').trim() && (f.level||1) <= 3).length; if(n) o.push([c.name, s.name, n]); })); return o; }")
+    seen = 0; bad = []; title = lambda b: b.split(" (")[0]
+    for cls, sub, n in stubs:
+        d = await old(base, cls, 3, sub, "", "", None); j = json.loads(d)
+        before = [b.strip() for b in re.split(r"\n\n+", j["features"]) if b.strip()]; empty = [b for b in before if (m := TITLE_ONLY.match(b)) and m.group(2) == sub]
+        if len(empty) != n: bad.append((sub, "the old build wrote", len(empty), "empty cards, the data has", n)); continue
+        r = await load(page, d); seen += 1
+        left = [b for b in r["blocks"] + r["gen"] if (m := TITLE_ONLY.match(b)) and m.group(2) == sub]
+        if left or [title(b) for b in r["blocks"]] != [title(b) for b in before if b not in empty] or len(r["gen"]) != len(j["genFeatures"]) - n: bad.append((sub, left[:2], len(r["blocks"]), len(before), n))
+    check(f"each empty subclass card of an older build goes, and each card with text stays in its place ({seen} subclasses, {sum(x[2] for x in stubs)} cards)", seen == len(stubs) >= 40 and not bad, bad[:4])
+    life = await old(base, "Cleric", 3, "Life Domain", "", "", None); c = await load(ctl, life)
+    check("control: 2.182.0 keeps the empty cards", sum(1 for b in c["blocks"] if (m := TITLE_ONLY.match(b)) and m.group(2) == "Life Domain") == 2, [b for b in c["blocks"] if TITLE_ONLY.match(b)])
+
+    # 4. a feat's "choose" text (builds before 2.181.0): the text on the sheet shows that the pick is open
+    f180 = await get_prev(PREV_FEAT)
+    async def feat_old(name): await f180.evaluate(JS_FEATNEW, [4, True]); await f180.evaluate(JS_FEAT, [0, name]); return await f180.evaluate("() => { $('asimodal').classList.remove('open'); return JSON.stringify(collect()); }")
+    for name, text in (("Linguist", "3 of your choice"), ("Prodigy", "Tools: 1 of your choice (Prodigy)"), ("Weapon Master", "Weapons: choose 4 (Weapon Master)")):
+        d = await feat_old(name); was = json.loads(d)["proficiencies"]; r = await load(page, d); c = await load(ctl, d)
+        check(f"{name} of an older build: its text goes, and the feat banner asks for the picks",
+              text in was and not re.search(r"of your choice|choose \d", r["prof"]) and r["slots"] == [{"feat": name, "ask": 1, "done": False}] and "to assign" in r["asi"], (was[-90:], r["prof"][-90:], r["slots"], r["asi"][:40]))
+        check(f"control: 2.182.0 keeps the text of {name}", text in c["prof"], c["prof"][-90:])
+    for name in ("Skilled", "Skill Expert"):
+        d = await feat_old(name); was = json.loads(d)["proficiencies"]; r = await load(page, d)
+        check(f"{name} of an older build: the \"choose\" line of its skill pick goes, and the feat banner asks for the skill", re.search(r"choose \d", was) and not re.search(r"choose \d", r["prof"]) and r["slots"][0]["done"] is False and "to assign" in r["asi"], (was[-90:], r["prof"][-90:], r["slots"]))
+    d = await feat_old("Linguist"); j = json.loads(d); j["proficiencies"] = j["proficiencies"].replace("Languages: 3 of your choice", "Languages: Elvish, Dwarvish, Giant"); r = await load(page, j)
+    check("a feat whose text the player replaced by hand owes nothing", r["slots"] == [{"feat": "Linguist", "ask": 0, "done": True}] and r["lang"] == "Elvish, Dwarvish, Giant", (r["slots"], r["lang"]))
+    d = await feat_old("Linguist"); await load(page, d)
+    await page.evaluate(JS_FEAT, [0, "Linguist"])
+    for i, n in enumerate(("Elvish", "Dwarvish", "Giant")): await page.evaluate(JS_FEATPICK, [0, "languages", i, n])
+    r = await page.evaluate("() => { $('asimodal').classList.remove('open'); return (" + JS_SHEET + ")(); }")
+    check("the feat dialog then takes the three picks of that Linguist", sorted(x.strip() for x in r["lang"].split(",")) == ["Dwarvish", "Elvish", "Giant"] and r["slots"][0]["done"] is True, (r["lang"], r["slots"]))
+
+    # 5. the line of a "choose one" pick with no damage type (2.176.0 to 2.181.0)
+    g181 = await get_prev(PREV_TEXT); per_kind = genie_types()["Genie's Wrath"][1]; bad = []   # {"Efreeti": "fire", …} from the printed feature
+    for kind in sorted(per_kind):
+        for lvl in (3, 6):
+            await g181.evaluate(JS_BUILD, ["Warlock", lvl, "The Genie"]); await g181.evaluate(JS_CHOOSE, ["kind", kind])
+            d = await g181.evaluate("() => { createCharacter(); return JSON.stringify(collect()); }")
+            await page.evaluate(JS_BUILD, ["Warlock", lvl, "The Genie"]); await page.evaluate(JS_CHOOSE, ["kind", kind])
+            want = await page.evaluate("() => { createCharacter(); return _splitBlocks($('features').value).filter(b => /^Genie Kind/.test(b)); }")
+            r = await load(page, d); got = [b for b in r["blocks"] if b.startswith("Genie Kind")]; gen = [b for b in r["gen"] if b.startswith("Genie Kind")]
+            if not (len(want) == 1 and got == want == gen and f"Damage type: {per_kind[kind]} (" in got[0] and [b for b in json.loads(d)["features"].split("\n\n") if b.startswith("Genie Kind")] == [f"Genie Kind: {kind} (The Genie 1)."]): bad.append((kind, lvl, got, want))
+    check("a Genie Kind line of an older build gets the damage type of the kind, the same line that a new build writes (4 kinds, levels 3 and 6)", len(per_kind) == 4 and not bad, bad[:3])
+
+    # 6. one time, and nothing for a character that this build made
+    r1 = await load(page, golgari); again = await page.evaluate("() => { const j = () => { const d = collect(); delete d.savedAt; return JSON.stringify(d); }, d = j(); applyAll(JSON.parse(d)); return [d === j(), collect().grantRev]; }")
+    check("the repair runs one time: a second load changes nothing", again == [True, 3] and (r1["due"] or {}).get("bg") == 1, again)
+    await page.evaluate(JS_BUILD, ["Cleric", 3, "Knowledge Domain"])   # its language and skill picks write one-line cards
+    made = await page.evaluate(r"""() => { [...document.querySelectorAll("#wiz-pending select")].forEach(s => { const o = [...s.options].find(x => x.value && !x.disabled); if(o && !s.value){ s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true})); } });
+      [...document.querySelectorAll("#wiz-pending select")].forEach(s => { const o = [...s.options].find(x => x.value && !x.disabled); if(o && !s.value){ s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true})); } });
+      createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); const d = collect(); return JSON.stringify(d); }""")
+    j = json.loads(made); picks = [b for b in j["features"].split("\n\n") if (m := TITLE_ONLY.match(b.strip())) and m.group(2) == "Knowledge Domain"]
+    j["grantRev"] = 2; r = await load(page, j)
+    check("a character of this build keeps each line: the one-line cards of its subclass picks are not empty cards", len(picks) >= 1 and r["features"] == j["features"] and r["gen"] == j["genFeatures"] and r["prof"] == j["proficiencies"] and r["due"] is None and r["rev"] == 3, (picks, r["features"] == j["features"], r["gen"] == j["genFeatures"], r["due"]))
+    fresh = await page.evaluate("() => { applyAll(null); return collect().grantRev; }")
+    check("a new sheet starts at revision 3", fresh == 3, fresh)
 
 # ---- the feat dialog (2.181.0) -----------------------------------------------------------------------------------------
 JS_FEATNEW = r"""([lvl, create]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};
@@ -947,16 +1106,16 @@ async def run_feats(page, get_prev, html):
     await start(prev); await feat(prev, 0, "Weapon Master"); p = await state(prev)
     check("control: 2.180.0 writes \"Weapons: choose 4 (Weapon Master)\" and has no weapon select", "Weapons: choose 4 (Weapon Master)" in p["prof"] and p["picks"] == [], p["prof"])
 
-    # a character that 2.180.0 made: its text stays until the player picks in the dialog
+    # a character that 2.180.0 made: the repair of 2.183.0 takes its text off, and the slot owes the picks to the dialog (run_oldtext has the 2.182.0 control)
     await start(prev, 6); await feat(prev, 0, "Linguist"); await feat(prev, 1, "Skilled")
     for j, k in enumerate(["arcana", "history", "stealth"]): await pick(prev, 1, "skill", j, k)
     old = await prev.evaluate("() => { $('asimodal').classList.remove('open'); return JSON.parse(JSON.stringify(collect())); }")
     r = await page.evaluate("""(d) => { $("asimodal").classList.remove("open"); applyAll(d); const line = ($("proficiencies").value.split("\\n").find(l => /^Languages:/.test(l)) || "");
       return {complete: asiChoices.map(asiSlotComplete), line, skills: asiChoices[1].featSkills, stale: $("proficiencies").value.includes("Proficiencies: choose 3 ("), pend: asiChoices.filter(s => !asiSlotComplete(s)).length}; }""", old)
-    check("a character 2.180.0 made: Linguist is not an open decision, its \"3 of your choice\" stays, and the skill picks of Skilled load",
-          r["complete"] == [True, True] and "3 of your choice" in r["line"] and r["skills"] == ["arcana", "history", "stealth"] and r["stale"] is True and r["pend"] == 0, r)
+    check("a character 2.180.0 made: the \"3 of your choice\" text of Linguist goes and the slot owes its picks, the \"choose 3\" line of Skilled goes, and the skill picks of Skilled load",
+          r["complete"] == [False, True] and r["line"] == "" and r["skills"] == ["arcana", "history", "stealth"] and r["stale"] is False and r["pend"] == 1, r)
     await page.evaluate("() => openAsiModal()"); await pick(page, 0, "languages", 0, "Elvish"); st = await state(page)
-    check("that character picks one language in the dialog: the placeholder goes, the slot owes the other two, and the stale \"choose 3\" line of Skilled goes",
+    check("that character picks one language in the dialog: the language is on the line and the slot owes the other two",
           st["langs"] == ["Elvish"] and st["complete"] is False and featleft(st) == 2 and "Proficiencies: choose 3 (" not in st["prof"], [st["langs"], st["complete"], st["prof"]])
 
     # in the builder: the picks stay through the build and through Edit Character
@@ -1024,6 +1183,7 @@ async def main(which):
             if "languages" in which: await run_languages(page, base, get_prev)
             if "backgrounds" in which: await run_backgrounds(page, get_prev, html)
             if "feats" in which: await run_feats(page, get_prev, html)
+            if "oldtext" in which: await run_oldtext(page, base, get_prev)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -1031,5 +1191,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

@@ -2505,7 +2505,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.182.0", date:"2026-12-05", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.183.0", date:"2026-12-05", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3753,11 +3753,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v666 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v667 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.182.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.183.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3765,6 +3765,12 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v667", semver:"2.183.0", items:[
+      "A character from an older version is corrected one time when it opens. A subclass card that has a title and no text, such as \"Order of Scribes (Order of Scribes 3).\", goes from the Features page.",
+      "On the Languages line of such a character, \"Other\" becomes the language of the race (Quori for a Kalashtar). Text such as \"choose 1 (Elvish, Giant, Other)\" goes, and the banner at the top shows the language that is still to choose. Click the banner to open the builder on the step that has the picker.",
+      "A feat from an older version that shows \"choose\" text on the sheet (Linguist, Prodigy, Weapon Master, Skilled, Skill Expert) loses that text, and the feat banner asks for the picks.",
+      "The Genie Kind line of a character from versions 2.176.0 to 2.181.0 gets the damage type of the kind.",
+    ]},
     {v:"v666", semver:"2.182.0", items:[
       "A class feature that gives a formula now shows it. Spellcasting and Pact Magic show \"Spell save DC = 8 + your proficiency bonus + your Charisma modifier\" and the line for the spell attack modifier. Ki, Combat Superiority and Arcane Shot Options show their save DC. Before this version each of these lines was one word, such as \"Spell\".",
       "A list in a rule keeps the text of each item. The Vampire Weaknesses show the rule of each weakness, a metallic dragon's Breath Weapons show each breath, and the Shifter and Simic Hybrid traits show each option. Before this version these lists showed the item names only.",
@@ -5850,13 +5856,24 @@
     } else flag.style.display = "none";
   }
   // Companion flag for the OTHER overdue level decisions the builder tracks (subclass + subclass options).
+  // charLangDue = {race:n, bg:n}: language picks that an older build left on the Languages line as text ("choose 1 (Elvish,
+  // Giant, Other)"). migrateOldGrantText takes the text off and counts the picks here, so the banner shows them until the
+  // builder has the pick. A character with no such text has no entry.
+  let charLangDue = null;
+  function originDue(){   // [{label, step}]: step = the builder step that has the picker
+    const d = charLangDue || {}, out = [], say = n => n + " language" + (n > 1 ? "s" : "") + " to choose";
+    if(d.race > 0) out.push({label:`${$("race").value || "Race"}: ${say(d.race)}`, step:0});
+    if(d.bg > 0) out.push({label:`${$("background").value || "Background"}: ${say(d.bg)}`, step:5});
+    return out;
+  }
   function updateDecisionsFlag(){
     const flag = $("decisions-flag"); if(!flag) return;
-    const pend = (DATA && charClasses.length) ? pendingFor(charClasses) : [], n = pend.length;
+    const cls = (DATA && charClasses.length) ? pendingFor(charClasses) : [], pend = cls.concat(DATA ? originDue() : []), n = pend.length;
     if(n > 0){
       flag.style.display = "";
-      flag.innerHTML = "⚠ " + n + " class decision" + (n>1?"s":"") + " to make" +
-        "<span class=\"sub\">" + esc(pend.slice(0, 2).map(p => p.label).join(" · ") + (n > 2 ? " · " + (n - 2) + " more" : "")) + ". Click to open the class builder.</span>";
+      flag.dataset.step = cls.length ? 2 : pend[0].step;   // the click opens the builder on the first open decision
+      flag.innerHTML = "⚠ " + n + (cls.length === n ? " class" : "") + " decision" + (n>1?"s":"") + " to make" +
+        "<span class=\"sub\">" + esc(pend.slice(0, 2).map(p => p.label).join(" · ") + (n > 2 ? " · " + (n - 2) + " more" : "")) + ". Click to open the " + (cls.length ? "class " : "") + "builder.</span>";
     } else flag.style.display = "none";
   }
   function abilityOptions(sel){
@@ -8120,6 +8137,10 @@
   // A "choose one" subclass can name a damage type for each option in a feature's own text: "bludgeoning (dao), thunder
   // (djinni), fire (efreeti), or cold (marid)" in The Genie's Genie's Wrath and Elemental Gift. → [{feature, type}] for
   // the features the character has at its level.
+  function subPickLine(w, sub, sg, pick){   // the Features line of a "choose one" pick: "Genie Kind: Efreeti (The Genie 1). Damage type: fire (Genie's Wrath)."
+    const by = {}; subPickTypes(w, sub, pick).forEach(x => { (by[x.type] = by[x.type] || []).push(x.feature.name); });
+    return `${sg.label}: ${pick} (${w.sub} ${sg.level||1}).` + Object.keys(by).map(t => ` Damage type: ${t} (${by[t].join(", ")}).`).join("");
+  }
   function subPickTypes(w, sub, pick){
     const rx = new RegExp("\\b(" + ET_NW_DMG + ") \\(" + String(pick).replace(/[^a-z ]/gi, "") + "\\)", "i"), out = [];
     ((sub && sub.features) || []).forEach(f => { if((f.level||1) > w.level) return; const m = rx.exec(f.text || ""); if(m) out.push({feature:f, type:m[1].toLowerCase()}); });
@@ -11330,7 +11351,7 @@
     const prunedCustom = {}; Object.keys(customSpells).forEach(k => { if(usedSpellNames.has(k)) prunedCustom[k] = customSpells[k]; });
     data.customSpells = prunedCustom;
     data.preparedByInst = preparedByInst;
-    data.grantRev = charGrantRev;   // 1 = subclass spell marks cleaned (migrateSubSpellGrants), 2 = fixed class-feature grants added (migrateFeatureGives)
+    data.grantRev = charGrantRev;   // 1 = subclass spell marks cleaned (migrateSubSpellGrants), 2 = fixed class-feature grants added (migrateFeatureGives), 3 = text of older builds repaired (migrateOldGrantText)
     data.freeByInst = freeByInst;
     data.spellMaxByInst = spellMaxByInst;
     data.spellEntries = spellEntriesByInst[0];            // backward-compat: an older reader still sees sheet 0
@@ -11351,6 +11372,7 @@
     data.charCustomBg = charCustomBg;
     data.charBgChoices = charBgChoices;
     data.charRaceChoices = charRaceChoices;
+    data.langDue = charLangDue;
     data.tceOff = tceOff; data.genTce = genTce; data.genTceRemoved = genTceRemoved;   // Tasha's optional-rule prefs + the feature blocks they added/replaced
     data.genFeatures = genFeatures; data.genProf = genProf; data.genDefenses = genDefenses; data.genSpells = genSpells; data.genFeatSpells = genFeatSpells;
     data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells;
@@ -11462,7 +11484,8 @@
     hitDieFaces = (data && typeof data.hitDieFaces === "number") ? data.hitDieFaces : null;
     if(hitDieFaces == null && data){ const m = String(data.hitdice||"").match(/d(\d+)/); if(m) hitDieFaces = +m[1]; }   // legacy "5d8" → 8
     charClasses = (data && Array.isArray(data.charClasses)) ? data.charClasses : [];
-    charGrantRev = data ? (data.grantRev || 0) : GRANT_REV;   // a new sheet has nothing to clean
+    charGrantRev = data ? (data.grantRev || 0) : TEXTGRANT_REV;   // a new sheet has nothing to clean
+    charLangDue = (data && data.langDue && typeof data.langDue === "object") ? data.langDue : null;
     charCustomBg = (data && data.charCustomBg && typeof data.charCustomBg === "object") ? data.charCustomBg : null;
     charBgChoices = (data && data.charBgChoices && typeof data.charBgChoices === "object") ? data.charBgChoices : null;
     charRaceChoices = (data && data.charRaceChoices && typeof data.charRaceChoices === "object") ? data.charRaceChoices : null;
@@ -11582,12 +11605,14 @@
     if(migrateStaleToolProse()) save();   // repair pre-2.122.1 garbled class tool-prof text, then persist the cleanup
     if(migrateSubSpellGrants()) save();   // subclass spells an older build marked as prepared for every level and every option
     if(migrateFeatureGives()){ compute(); save(); }   // the fixed languages, skills and saving throws of class features, for a character an older build made
+    { const note = migrateOldGrantText();   // text that an older build left: "Other" and "choose 1 (…)" on the Languages line, a subclass card with no text, a feat's "choose" lines
+      if(note !== false){ compute(); save(); if(note) flashStatus(note, 8000); } }   // after save(), which writes "Saved" on the same line
     if(promoteDefNotes()) save();   // promote any player-typed defense lines already in the notes box into badges (migrates existing characters)
   }
   let saveTimer = null;
-  function flashStatus(msg){
+  function flashStatus(msg, ms){   // ms: how long the line stays (a notice the player must have time to read)
     const s = $("status"); s.textContent = msg;
-    clearTimeout(saveTimer); saveTimer = setTimeout(()=> s.textContent = "", 1500);
+    clearTimeout(saveTimer); saveTimer = setTimeout(()=> s.textContent = "", ms || 1500);
   }
   // Settings → General → Update. HOSTED build: force-refresh in place (clear the service-worker cache + reload).
   // LOCAL FILE build: a file can't overwrite itself or use a service worker, so fetch the latest code from the web
@@ -12724,6 +12749,58 @@
     if(added.length) flashStatus("Added what the class features give: " + added.join(", ") + ".");
     return true;
   }
+  // 2.183.0: text that an older build left on a character. Repaired one time, at load (data.grantRev 3).
+  //  - "Other" on the Languages line (a race, before 2.176.0) becomes the language that the race's Languages trait names.
+  //  - A grant the build wrote there as text ("choose 1 (Elvish, Giant, Other)", "2 standard language of your choice") is a
+  //    pick that is still open. The text goes and the banner shows the pick (charLangDue). Text with no known owner stays.
+  //  - A feat's grant text ("3 of your choice", "Tools: 1 of your choice (Prodigy)", "Weapons: choose 4 (Weapon Master)"):
+  //    the text on the sheet shows that the pick is open, so the slot owes its picks to the feat dialog (askPicks).
+  //  - A subclass card with a title and no text, written before 2.176.0 from a stub record of the 2024 class.
+  //  - The line of a "choose one" pick with no damage type ("Genie Kind: Efreeti (The Genie 1).", 2.176.0 to 2.181.0).
+  const TEXTGRANT_REV = 3;
+  function migrateOldGrantText(){   // false = nothing to do. If not, the notice for the player ("" when the character had none of this text)
+    if(charGrantRev >= TEXTGRANT_REV || !DATA) return false;
+    charGrantRev = TEXTGRANT_REV;
+    const p = $("proficiencies"), t = $("features"), lc = s => String(s).trim().toLowerCase(), told = [];
+    if(p){
+      const lines = p.value.split("\n"), idx = lines.findIndex(l => /^\s*Languages:/i.test(l)), toks = idx >= 0 ? langTokens(lines[idx]) : [];
+      const have = new Set(lines), onLine = new Set(toks.map(lc)), feats = (DATA.feats || []);
+      asiChoices.forEach(s => { if(s.type !== "feat" || !s.feat || s.askPicks || !FEAT_CHOICES[s.feat]) return;   // a feat that an older build applied
+        const f = feats.find(x => x.name === s.feat); if(!f) return;
+        if(featOldLines(f).picks.some(l => have.has(l)) || ((f.prof||{}).languages||[]).some(x => LANG_GRANT_RE.test(x) && onLine.has(lc(x)))){ s.askPicks = 1; told.push(s.feat + " has picks to make (see the banner)"); } });
+      if(toks.length){
+        const race = $("race").value ? resolveEnt(DATA.races || [], $("race").value, ($("race-src")||{}).value || "") : null;
+        const bg = (!charCustomBg && $("background").value) ? findBy(DATA.backgrounds || [], $("background").value) : null;
+        const strs = x => ((x && x.prof && x.prof.languages) || []).map(lc), rStr = strs(race), bStr = strs(bg), other = race ? raceOtherLang(race) : "";
+        const due = {race:0, bg:0}, keep = [], add = l => { if(!keep.some(k => lc(k) === lc(l))) keep.push(l); }; let changed = false;
+        toks.forEach(tok => { const k = lc(tok), n = +((tok.match(/\d+/) || [])[0] || 1);
+          if(k === "other" && other && rStr.includes("other")){ add(other); changed = true; told.push("the language \"Other\" is now " + other); }
+          else if(LANG_GRANT_RE.test(tok) && characterCreated && bStr.includes(k)){ due.bg += n; changed = true; }
+          else if(LANG_GRANT_RE.test(tok) && characterCreated && rStr.includes(k)){ due.race += n; changed = true; }
+          else add(tok); });
+        if(changed){ if(keep.length) lines[idx] = "Languages: " + keep.join(", "); else lines.splice(idx, 1); p.value = lines.join("\n"); autoGrow(p); }   // a line with none of this text stays as the player has it
+        if(due.race || due.bg){ charLangDue = {race:((charLangDue||{}).race || 0) + due.race, bg:((charLangDue||{}).bg || 0) + due.bg};
+          told.push((due.race + due.bg) + " language pick" + (due.race + due.bg > 1 ? "s" : "") + " to make (see the banner)"); }
+      }
+    }
+    if(t){
+      const stubs = new Set(), subs = new Set();   // the cards with no text: "Life Domain (Life Domain 3)." and "Channel Divinity: Preserve Life (Life Domain 3)."
+      (charClasses||[]).forEach(w => { const sub = subOf(w); if(!sub) return; subs.add(w.sub);
+        (sub.features||[]).forEach(f => { if(!(f.text||"").trim()) stubs.add(`${f.name} (${w.sub} ${f.level}).`); }); });
+      const isStub = b => { b = String(b).trim(); if(stubs.has(b)) return true; const m = /^(.+) \((.+) \d+\)\.$/.exec(b); return !!m && m[1] === m[2] && subs.has(m[2]); };
+      const swap = {};   // the line of a "choose one" pick: with the damage type now
+      (charClasses||[]).forEach(w => { const sub = subOf(w), sg = sub && subSpellGroup(w), pick = sg && subSpellPick(w); if(!pick) return;
+        const old = `${sg.label}: ${pick} (${w.sub} ${sg.level||1}).`, now = subPickLine(w, sub, sg, pick); if(now !== old) swap[old] = now; });
+      const blocks = _splitBlocks(t.value), fix = list => list.filter(b => !isStub(b)).map(b => swap[String(b).trim()] || b);
+      const cut = blocks.filter(isStub).length, typed = blocks.filter(b => swap[b]).length;
+      if(cut || typed){ t.value = fix(blocks).join("\n\n"); autoGrow(t); }
+      genFeatures = fix(genFeatures);
+      if(cut) told.push(cut + " empty subclass card" + (cut > 1 ? "s" : "") + " removed");
+      if(typed) told.push("damage type added to the line of a subclass pick");
+    }
+    applyFeatPicks();   // the "choose N" line of a feat's skill pick goes, and the text of the picks of a slot that owes them
+    return told.length ? "Updated this character from an older version: " + told.join(", ") + "." : "";
+  }
   function applyPicksToSheet(inst, plan, picks, prev){   // write one caster's picks to a spell sheet (idempotent; removes its prior writes)
     const ce = spellEntriesOf(inst), prepared = preparedOf(inst); prev = prev || {cantrips:[], rows:[], prepared:[]};
     if((prev.cantrips||[]).length && ce[0]) ce[0].forEach(r => { if(prev.cantrips.includes(r.name)) r.name = ""; });
@@ -12982,7 +13059,7 @@
     const p = $("proficiencies"); if(!p) return;
     const lines = p.value ? p.value.split("\n") : [];
     const idx = lines.findIndex(l => /^\s*Languages:/i.test(l));
-    const cur = idx >= 0 ? lines[idx].replace(/^\s*Languages:\s*/i, "").split(",").map(s => s.trim()).filter(Boolean) : [];
+    const cur = idx >= 0 ? langTokens(lines[idx]) : [];
     langs.forEach(l => { if(!cur.some(e => e.toLowerCase() === l.toLowerCase())) cur.push(l); });
     const line = "Languages: " + cur.join(", ");
     if(idx >= 0) lines[idx] = line; else lines.push(line);
@@ -13291,7 +13368,7 @@
       applyProficiencies(prof, name);                // skills (checkboxes) + tools & languages → Proficiencies box
       if(opts){                                       // drop any leftover "… of your choice" placeholder from the Languages line (incl. legacy saves)
         const pe = $("proficiencies"), lines = pe ? pe.value.split("\n") : [], idx = lines.findIndex(l => /^\s*Languages:/i.test(l));
-        if(idx >= 0){ const langs = lines[idx].replace(/^\s*Languages:\s*/i,"").replace(/choose \d+ \([^)]*\)/gi, "").split(",").map(s => s.trim()).filter(s => s && !/of your choice/i.test(s));
+        if(idx >= 0){ const langs = langTokens(lines[idx]).filter(s => !LANG_GRANT_RE.test(s));
           lines[idx] = "Languages: " + langs.join(", "); pe.value = lines.join("\n"); autoGrow(pe); }
       }
       if(b.feature && b.feature.name){
@@ -15617,7 +15694,7 @@
     const known = new Set(), LS = langSet();
     const pe = $("proficiencies");
     if(pe){ const line = pe.value.split("\n").find(l => /^\s*Languages:/i.test(l));
-      if(line) line.replace(/^\s*Languages:\s*/i,"").split(",").forEach(x => { x = x.trim(); if(x && !/of your choice|choose/i.test(x)) known.add(x.toLowerCase()); }); }
+      if(line) langTokens(line).forEach(x => { if(!/of your choice|choose/i.test(x)) known.add(x.toLowerCase()); }); }
     const r = DATA && wizRace();
     if(r && r.prof && Array.isArray(r.prof.languages))
       r.prof.languages.forEach(l => { const v = String(/^other$/i.test(l) ? raceOtherLang(r) : l).toLowerCase(); if(LS.has(v)) known.add(v); });
@@ -15741,6 +15818,16 @@
     const box = $("wiz-bg-lang");
     if(box && box.dataset.bg === name) return [...box.querySelectorAll(".bg-lang")].map(s => s.value).filter(Boolean);
     return ((characterCreated && name === wizOrigBg && charBgChoices && charBgChoices.languages) || []).slice();
+  }
+  function bgLangOpen(name){   // how many language pickers of the Background step are empty: the saved number when the step did not open
+    const box = $("wiz-bg-lang");
+    if(box && box.dataset.bg === name) return [...box.querySelectorAll(".bg-lang")].filter(s => !s.value).length;
+    return name === wizOrigBg ? ((charLangDue||{}).bg || 0) : 0;
+  }
+  function raceLangOpen(name){   // the same for the Race step. A swap slot of Tasha's rule can stay empty (a language given up), so only the race's own picks count
+    const box = $("wiz-race-choices");
+    if(box && box.dataset.race === name) return [...box.querySelectorAll(".rc-lang[data-pick]")].filter(s => !s.value).length;
+    return name === wizOrigRace ? ((charLangDue||{}).race || 0) : 0;
   }
   function bgOwnPicks(name){   // {skills, toolSet, tools}: the same for the skills, the tool set and the tools
     const box = $("wiz-bg-own");
@@ -15959,6 +16046,7 @@
   function renderRaceChoices(){   // skill-or-darkvision (Custom Lineage) + language-of-your-choice pickers on the Race step
     const box = $("wiz-race-choices"); if(!box) return;
     const r = DATA && wizRace();
+    box.dataset.race = r ? $("wiz-race").value : "";   // which race the pickers are for (raceLangOpen)
     if(!r){ box.innerHTML = ""; return; }
     let html = "";
     const customAsi = tceOn("origin-asi");   // Tasha's: assign your race's ability boosts to any scores
@@ -16039,7 +16127,7 @@
       const rSlots = raceLangSlots(r), other = raceOtherLang(r);
       let lh = `<label class="lbl">Language${nLang>1?"s":""} of your choice${swapLangs.length?" (Tasha's — swap your racial languages)":""}</label>`;
       swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}">${langOptionsHTML({kind:"any"}, /^other$/i.test(orig) ? other : orig)}</select> `);   // swap slots default to the original language
-      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-i="${swapLangs.length+i}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
+      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-pick="1" data-i="${swapLangs.length+i}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
       html += `<div class="wiz-racechoice">${lh}<p class="wiz-hint" style="margin:4px 0 0">${LANG_HINT}</p></div>`;
     }
     if(r.featGrants){
@@ -16489,9 +16577,12 @@
     const key = fcKey(r, k), tool = r.kind === "tool";
     return `<select class="${tool ? "wiz-pend-tool" : "wiz-pend-cc"}${fcIsLang(r) ? " cc-lang" : ""}${r.kind === "spell" ? " cc-spell" : ""}" data-i="${i}" ${tool ? "data-key" : "data-id"}="${esc(key)}" data-val="${esc((w.classChoices||{})[key] || "")}">${fcOptionsHTML(w, r, k)}</select>`;
   }
+  // The entries of a "Languages:" line. A grant that an older build wrote as text ("choose 1 (Elvish, Giant, Other)") has
+  // commas of its own, so a comma in brackets does not split.
+  function langTokens(line){ return String(line || "").replace(/^\s*Languages:\s*/i, "").split(/,(?![^(]*\))/).map(s => s.trim()).filter(Boolean); }
   function sheetLanguages(){   // the names on the sheet's one "Languages:" line
     const p = $("proficiencies"), line = p ? p.value.split("\n").find(l => /^\s*Languages:/i.test(l)) : "";
-    return (line || "").replace(/^\s*Languages:\s*/i, "").split(",").map(s => s.trim()).filter(Boolean);
+    return langTokens(line);
   }
   function removeLanguages(langs){   // take names off the "Languages:" line (the line goes when it is empty)
     const drop = new Set((langs||[]).map(l => String(l).toLowerCase())), p = $("proficiencies"); if(!p || !drop.size) return;
@@ -16973,9 +17064,7 @@
           sf.forEach(f => { const s = FEATURE_SENSES[(f.name||"").toLowerCase()]; if(s) addSense(s); });
           sf.forEach(f => { const pr = scanFeatureProf(f.text); if(pr) applyProficiencies(pr, w.sub); });   // subclass-granted armor/weapon/tool profs (e.g. Armorer → heavy armor + smith's tools)
           { const gr = subSpellGrants(w, subObj), sg = subSpellGroup(w), pick = subSpellPick(w);   // what the subclass gives at this level, for the option taken (writeSubSpells puts it on the spell sheet)
-            if(sg && pick){ const by = {};   // …and the damage type the option gives a feature (Genie's Wrath, Elemental Gift), read from the feature's text
-              subPickTypes(w, subObj, pick).forEach(x => { (by[x.type] = by[x.type] || []).push(x.feature.name); });
-              featLines.push(`${sg.label}: ${pick} (${w.sub} ${sg.level||1}).` + Object.keys(by).map(t => ` Damage type: ${t} (${by[t].join(", ")}).`).join("")); }
+            if(sg && pick) featLines.push(subPickLine(w, subObj, sg, pick));   // …and the damage type the option gives a feature (Genie's Wrath, Elemental Gift)
             if(gr.prepared.length) featLines.push(`${w.sub} spells (always prepared): ${gr.prepared.map(sp => sp.n).join(", ")}.`);
             if(gr.cantrips.length) featLines.push(`${w.sub} cantrips (always known): ${gr.cantrips.join(", ")}.`);
             const exp = [...new Set((subObj.expanded||[]).filter(sp => subSpellOk(w, sp.n)).map(sp => spellCanon(sp.n)))];
@@ -17106,6 +17195,9 @@
         if(ok.length) lines.push(`${d.r.f}: ${ok.join(", ")} (${d.r.owner} ${d.r.l}).`); });
       if(lines.length){ const t = $("features"); t.value = t.value.trim() ? t.value + "\n\n" + lines.join("\n\n") : lines.join("\n\n"); genFeatures = genFeatures.concat(lines); }
       genTicks = fcNew.ticks; genLangs = fcNew.langs; }
+    if(charLangDue){   // a language pick that an older build left open (migrateOldGrantText): the banner stays until the builder has the pick
+      const d = {race:(charLangDue.race > 0 && race) ? raceLangOpen(race) : 0, bg:(charLangDue.bg > 0 && bg && bg !== "Custom Background") ? bgLangOpen(bg) : 0};
+      charLangDue = (d.race || d.bg) ? d : null; }
     characterCreated = true; markCharacterCreated();   // toolbar button now reads "Edit Character"
     renderHoodControls(); updateModeUI();
     document.querySelectorAll("textarea").forEach(autoGrow);
@@ -17113,7 +17205,7 @@
     if(!editing && $("hpmax").value) $("hpcur").value = $("hpmax").value;   // new character starts at full HP (don't clobber a damaged character on Edit)
     save(); closeWizard();
     resolveToolChoices();   // prompt for any unspecified artisan's tools / musical instrument the build granted
-    const pend = (DATA ? pendingFor(charClasses).length : 0) + asiChoices.filter(s => !asiSlotComplete(s)).length;
+    const pend = (DATA ? pendingFor(charClasses).length + originDue().length : 0) + asiChoices.filter(s => !asiSlotComplete(s)).length;
     flashStatus((list.length ? `Created ${buildClassLevelStr(list)}${pend?` — ${pend} decision${pend>1?"s":""} still to make (see the banners).`:" ✓"}` : "Character updated.")
       + (fcLost.length ? ` Expertise in ${fcLost.join(", ")} was not applied: get the proficiency first.` : ""));
   }
@@ -17809,7 +17901,7 @@
 
     // Ability Score Improvement flag + picker
     $("asi-flag").addEventListener("click", openAsiModal);
-    $("decisions-flag").addEventListener("click", ()=>{ openWizard(); wizStep = 2; renderWizStep(); });   // jump straight to the class builder's pending panel
+    $("decisions-flag").addEventListener("click", ()=>{ const st = +($("decisions-flag").dataset.step || 2); openWizard(); wizStep = st; renderWizStep(); });   // jump straight to the class builder's pending panel, or to the step of an open language pick
     $("sources-flag").addEventListener("click", ()=>{
       if($("sources-flag").dataset.mode === "load"){ $("file-input").click(); return; }   // nothing loaded → straight to the native file picker (single click, no server)
       $("btn-settings").click(); const t = document.querySelector('.set-tab[data-sec="advanced"]'); if(t) t.click();   // stale case → open Settings → Source books

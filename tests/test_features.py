@@ -370,8 +370,8 @@ async def run_cases(page, get_prev, table):
     r = await page.evaluate(r"""(d) => { applyAll(d); const st = () => ({langs: sheetLanguages(), nat: [$("skp-nature").checked, $("ske-nature").checked], sur: [$("skp-survival").checked, $("ske-survival").checked], wis: $("savep-wis").checked, rev: collect().grantRev});
       const a = st(); $("ske-nature").checked = false; $("savep-wis").checked = false; applyAll(JSON.parse(JSON.stringify(collect()))); return [a, st(), pendingFor(charClasses).filter(p => p.kind === "fc").length]; }""", old)
     check("an old rogue (Scout 15) has no Thieves' Cant, no Scout skills and no Wisdom save", "Thieves' Cant" not in old.get("proficiencies", "") and not old.get("skp-nature") and not old.get("savep-wis") and old.get("grantRev") == 1, {k: old.get(k) for k in ("proficiencies", "skp-nature", "savep-wis", "grantRev")})
-    check("loaded: the language, both skills with Expertise and the save are there, and the 4 Expertise picks are asked", r[0] == {"langs": ["Thieves' Cant"], "nat": [True, True], "sur": [True, True], "wis": True, "rev": 2} and r[2] == 4, r)
-    check("the repair runs one time: a box the player clears stays clear", r[1]["nat"] == [True, False] and r[1]["wis"] is False and r[1]["rev"] == 2, r[1])
+    check("loaded: the language, both skills with Expertise and the save are there, and the 4 Expertise picks are asked", r[0] == {"langs": ["Thieves' Cant"], "nat": [True, True], "sur": [True, True], "wis": True, "rev": 3} and r[2] == 4, r)   # revision 3 since 2.183.0 (the text of older builds, tests/test_choices.py oldtext)
+    check("the repair runs one time: a box the player clears stays clear", r[1]["nat"] == [True, False] and r[1]["wis"] is False and r[1]["rev"] == 3, r[1])
 
 JS_SELECTS = r"""() => Object.fromEntries([...document.querySelectorAll("#wiz-pending select[data-id^='fc:']")].map(s => [s.dataset.id, {label: s.closest(".wiz-pend-row").querySelector(".lbl2").textContent.trim(),
   spell: s.classList.contains("cc-spell"), options: [...s.options].filter(o => o.value).map(o => o.value), groups: [...s.querySelectorAll("optgroup")].map(g => g.label)}]))"""
