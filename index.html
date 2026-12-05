@@ -2505,7 +2505,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.178.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.179.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3752,11 +3752,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v662 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v663 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.178.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.179.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3764,6 +3764,11 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v663", semver:"2.179.0", items:[
+      "The builder asks an artificer for the infusions of the level. Class options has the same list as the Infusions card: click a name to read it, and the + button learns it. Pending decisions shows how many are left to choose.",
+      "A level-up in the builder asks for the new infusions and opens the infusions of the new level.",
+      "Enhanced Arcane Focus needs attunement, as the book says. The Infusions card shows it, and the infused item is part of the attunement count.",
+    ]},
     {v:"v662", semver:"2.178.0", items:[
       "The builder asks for each spell a class feature lets you choose one time. A Circle of the Land druid picks the bonus cantrip. A Nature Domain cleric picks a druid cantrip, a Death Domain cleric a necromancy cantrip, and an Arcana Domain cleric two wizard cantrips.",
       "Mystic Arcanum: a warlock picks the 6th-level spell at 11th level, and the next ones at 13th, 15th and 17th. Each spell shows under Granted Spells and has a row in Limited Features with one use for each long rest.",
@@ -12599,6 +12604,7 @@
       fcRows(w).forEach(r => { if(!r.kind) return;                                           // the class-feature table: a language, a skill, Expertise, a saving throw, a tool, an option
         for(let k = 0; k < (r.n||1); k++) if(!(w.classChoices||{})[fcKey(r, k)]) out.push({kind:"fc", i, label:fcLabel(r, k), row:r, k}); });
       optfeatDueFor(w).forEach(d => out.push({kind:"optfeat", i, label:`${w.name}: ${d.t.label} (${d.n} to choose)`, type:d.t.type}));   // invocations, metamagic, maneuvers, arcane shots, runes
+      if(infDue(w)) out.push({kind:"optfeat", i, label:`${w.name}: Infusions (${infDue(w)} to choose)`, type:"Infusion"});                  // artificer infusions: the list is the one of the Infusions card
     });
     return out;
   }
@@ -13001,14 +13007,14 @@
   // Infusions Known / Infused Items by artificer level (TCE class table, verified vs class-artificer.json classTableGroups).
   const INFUSIONS_KNOWN = [0,4,4,4,4,6,6,6,6,8,8,8,8,10,10,10,10,12,12,12];
   const INFUSED_ITEMS   = [0,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,6,6,6];
-  // The 16 TCE infusions. {name, lvl: min artificer level, attune: the resulting item needs attunement (a property of the
-  // item, taken from the TCE rules — the 5etools optionalfeature doesn't store it), text: condensed effect from
-  // optionalfeatures.json (type "AI")}. replicate/resist flag the two infusions that need an extra choice field.
+  // The 16 TCE infusions. {name, lvl: min artificer level, attune: the resulting item needs attunement (the item line
+  // of the infusion says "requires attunement")}. replicate/resist flag the two infusions that need an extra choice
+  // field. tests/test_features.py compares the names, the levels and the attunement with optionalfeatures.json (type "AI").
   const ARTIFICER_INFUSIONS = [
     {name:"Arcane Propulsion Armor", lvl:14, attune:true},
     {name:"Armor of Magical Strength", lvl:1, attune:true},
     {name:"Boots of the Winding Path", lvl:6, attune:true},
-    {name:"Enhanced Arcane Focus", lvl:1, attune:false, note:"(Auto-applied to your spell attack bonus when infused.)"},
+    {name:"Enhanced Arcane Focus", lvl:1, attune:true, note:"(Auto-applied to your spell attack bonus when infused.)"},
     {name:"Enhanced Defense", lvl:1, attune:false, note:"(Auto-applied to AC when infused.)"},
     {name:"Enhanced Weapon", lvl:1, attune:false},
     {name:"Helm of Awareness", lvl:10, attune:true},
@@ -13117,6 +13123,15 @@
       if(String(x.target || "").trim().toLowerCase() === lc) b = Math.max(b, fn());
     }
     return b;
+  }
+  function infToggle(name){   // learn an infusion, or unlearn one the character knows (Replicate Magic Item can be learned again)
+    const inf = infusionByName(name), cnt = infusions.filter(x => x.known === name).length;
+    if(cnt > 0 && !(inf && inf.replicate)){ const idx = infusions.findIndex(x => x.known === name); if(idx >= 0) infusions.splice(idx, 1); }
+    else { const caps = infCaps(), knownCount = infusions.filter(x => x.known).length;   // respect the known cap
+      if(!caps.known || knownCount < caps.known) infusions.push(Object.assign(blankInfusion(), {known:name})); }
+  }
+  function infDue(w){   // infusions an artificer of the build can learn and has not: the number in "Infusions Known" less the known ones
+    return w.name === "Artificer" ? Math.max(0, (INFUSIONS_KNOWN[Math.max(1, Math.min(20, w.level||1)) - 1] || 0) - infusions.filter(x => x.known).length) : 0;
   }
   // AW-style expandable list of every infusion — the pick list for what you know.
   function infPickList(){
@@ -13405,13 +13420,17 @@
   function renderWizOptFeats(){
     const box = $("wiz-optfeats"); if(!box) return;
     const types = optfeatActiveTypes().filter(t => optfeatKnown(t) > 0 || optFeats.some(x => x.type === t.type));
-    if(!types.length){ box.innerHTML = ""; return; }
+    const infCap = infCaps().known, infHave = infusions.filter(x => x.known).length, infOn = wizClasses.some(w => w.name === "Artificer") && (infCap > 0 || infHave > 0);
+    if(!types.length && !infOn){ box.innerHTML = ""; return; }
     const openNow = new Set([...box.querySelectorAll("details.of-wiz[open]")].map(d => d.dataset.type));
     box.innerHTML = `<label class="lbl">Class options <span class="wiz-hint" style="font-weight:400; display:inline">Click a name to read it. The + button takes it. The Features tab keeps the same lists after the build.</span></label>`+
       types.map(t => { const known = optfeatKnown(t), chosen = optFeats.filter(x => x.type === t.type && x.name).length;
         return `<details class="sp-caster of-wiz" data-type="${esc(t.type)}"${openNow.has(t.type) ? " open" : ""}><summary class="sp-caster-head">${esc(t.label)} `+
           `<span class="wiz-hint" style="font-weight:400; display:inline"><span class="sp-pick-count${chosen > known ? " over" : ""}">${chosen}/${known}</span> chosen</span></summary>`+
-          `<div class="sp-caster-body"><div class="of-picklist">${optfeatPickList(t)}</div></div></details>`; }).join("");
+          `<div class="sp-caster-body"><div class="of-picklist">${optfeatPickList(t)}</div></div></details>`; }).join("")+
+      (infOn ? `<details class="sp-caster of-wiz" data-type="Infusion"${openNow.has("Infusion") ? " open" : ""}><summary class="sp-caster-head">Artificer Infusions `+   // the same list as the Infusions card of the sheet
+        `<span class="wiz-hint" style="font-weight:400; display:inline"><span class="sp-pick-count${infHave > infCap ? " over" : ""}">${infHave}/${infCap}</span> known</span></summary>`+
+        `<div class="sp-caster-body"><div class="inf-picklist">${infPickList()}</div></div></details>` : "");
   }
   // Browsable pick-list for one optional-feature type — the same expand-in-place model as the infusion and
   // Ancestral Weapon lists, so you can read an invocation's rules before choosing it.
@@ -13438,6 +13457,12 @@
   }
   function setupOptFeats(){
     [$("optfeat-inner"), $("wiz-optfeats")].forEach(card => { if(card) card.addEventListener("click", onOptFeatClick); });   // the Features tab card and the builder's copy
+    if($("wiz-optfeats")) $("wiz-optfeats").addEventListener("click", e => {   // the builder's copy of the infusion list
+      const pk = e.target.closest(".inf-pick");
+      if(pk && !pk.disabled){ infToggle(pk.dataset.inf); renderInfusions(); renderWizOptFeats(); renderWizPending(); save(); compute(); return; }
+      const tg = e.target.closest(".inf-up-toggle"); if(!tg) return;
+      const lc = tg.dataset.inf.toLowerCase(), up = tg.closest(".inf-up");
+      if(_infUpOpen.has(lc)){ _infUpOpen.delete(lc); up.classList.remove("open"); } else { _infUpOpen.add(lc); up.classList.add("open"); } });
   }
   function onOptFeatClick(e){
       const take=e.target.closest(".of-take");
@@ -13541,7 +13566,9 @@
       traits:"Evasion. If the homunculus is subjected to an effect that allows a Dexterity saving throw for half damage, it instead takes no damage on a success and only half on a failure.",
       actions:(spellAtk,pb)=>`Force Strike. Ranged spell attack: ${sgn(spellAtk)} to hit (your spell attack modifier), range 30 ft., one target. Hit: 1d4 + ${pb} force damage.\n\nReactions\nChannel Magic. The homunculus delivers a spell you cast that has a range of touch; it must be within 120 feet of you.`}
   };
-  function artificerClassLevel(){ const w = (charClasses||[]).find(c => c.name === "Artificer"); return w ? w.level : (charLevel()||0); }
+  function artificerClassLevel(){   // in the builder: the level of the build, not of the saved character
+    if(wizardOpen()) return optfeatClassLevel("Artificer");
+    const w = (charClasses||[]).find(c => c.name === "Artificer"); return w ? w.level : (charLevel()||0); }
   function rangerClassLevel(){ const w = (charClasses||[]).find(c => c.name === "Ranger"); return w ? w.level : (charLevel()||0); }
   function blankCompanion(){ return {name:"",monster:"",template:"",ac:"",hp:"",curhp:"",speed:"",str:"",dex:"",con:"",int:"",wis:"",cha:"",
     save:"",skill:"",senses:"",languages:"",resist:"",immune:"",vuln:"",condimmune:"",cr:"",pb:"",traits:"",actions:"",notes:"",portrait:null,autoPortrait:false}; }
@@ -17669,17 +17696,7 @@
       });
       infCard.addEventListener("click", e => {
         const pk = e.target.closest(".inf-pick");
-        if(pk && !pk.disabled){
-          const name = pk.dataset.inf, inf = infusionByName(name);
-          const cnt = infusions.filter(x => x.known === name).length;
-          if(cnt > 0 && !(inf && inf.replicate)){                          // known + not repeatable → unlearn it
-            const idx = infusions.findIndex(x => x.known === name); if(idx >= 0) infusions.splice(idx, 1);
-          } else {                                                         // learn one (respect the known cap)
-            const caps = infCaps(), knownCount = infusions.filter(x => x.known).length;
-            if(!caps.known || knownCount < caps.known) infusions.push(Object.assign(blankInfusion(), {known:name}));
-          }
-          renderInfusions(); compute(); save(); return;
-        }
+        if(pk && !pk.disabled){ infToggle(pk.dataset.inf); renderInfusions(); compute(); save(); return; }
         const tg = e.target.closest(".inf-up-toggle");                     // expand/collapse a description in place (no re-render)
         if(tg){ const lc = tg.dataset.inf.toLowerCase(), up = tg.closest(".inf-up");
           if(_infUpOpen.has(lc)){ _infUpOpen.delete(lc); up.classList.remove("open"); } else { _infUpOpen.add(lc); up.classList.add("open"); } return; }

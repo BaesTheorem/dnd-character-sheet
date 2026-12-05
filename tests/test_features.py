@@ -15,7 +15,10 @@ Spell picks (2.178.0): a row of kind "spell" is a spell the player chooses one t
 Magical Secrets, Mystic Arcanum). The oracle for the rows is the additionalSpells data of the class files ("choose"
 filters) and the feature text. The oracle for the offered lists is spells/sources.json with the spell files. The
 control for these checks is 2.177.0 (PREV_SPELL).
-Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases] [spells]"""
+
+Infusions (2.179.0): the builder asks an artificer for the infusions. The oracle is the "Infusions Known" column of the
+2014 artificer table and the infusions of optionalfeatures.json (name, level, "requires attunement").
+Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases] [spells] [infusions]"""
 import asyncio
 import copy
 import glob
@@ -177,6 +180,19 @@ def spells_known(cls, lvl):
         labels = [_strip(str(x)) for x in g.get("colLabels", [])]
         if "Spells Known" in labels: return g["rows"][lvl - 1][labels.index("Spells Known")]
     raise SystemExit(f"no Spells Known column for {cls}")
+
+def infusion_facts():
+    """(the Infusions Known number of each level, {infusion: [lowest artificer level, the item needs attunement]}) for 2014"""
+    d = json.loads((DATA_DIR / "class" / "class-artificer.json").read_text(encoding="utf-8")); c = next(x for x in d["class"] if x["name"] == "Artificer" and not is_2024(x)); known = []
+    for g in c["classTableGroups"]:
+        labels = [_strip(str(x)) for x in g.get("colLabels", [])]
+        if "Infusions Known" in labels: known = [r[labels.index("Infusions Known")] for r in g["rows"]]
+    inf = {}
+    for x in json.loads((DATA_DIR / "optionalfeatures.json").read_text(encoding="utf-8"))["optionalfeature"]:
+        if "AI" in x.get("featureType", []) and not is_2024(x):
+            pr = x.get("prerequisite") or []
+            inf[x["name"]] = [max((p["level"]["level"] for p in pr if "level" in p), default=1), any("requires attunement" in i for p in pr for i in p.get("item", []))]
+    return known, inf
 
 # ---- coverage: a sentence that gives a language, a skill, a saving throw, Expertise or a tool of the player's choice --
 SCAN = re.compile(r"gains? proficiency (in|with) [^.]{0,120}(skills?\b|saving throws?|your choice)"
@@ -442,6 +458,42 @@ async def run_spells(page, get_prev, table):
     check("a sheet with no built warlock keeps the row that the feature text gives (same as 2.177.0)", r == o == ["Mystic Arcanum LR"], (r, o))
     await page.evaluate("() => { closeWizard(); }")
 
+JS_INF = r"""() => ({pend: pendingFor(wizClasses).filter(p => p.type === "Infusion").map(p => p.label), head: ((document.querySelector('#wiz-optfeats details[data-type="Infusion"] summary')||{}).textContent || "").trim(),
+  btn: [...document.querySelectorAll('#wiz-optfeats details[data-type="Infusion"] .inf-pick')].map(b => [b.dataset.inf, b.disabled]), known: infusions.map(x => x.known)})"""
+
+async def run_infusions(page, get_prev):
+    old = await get_prev(PREV_SPELL); known, inf = infusion_facts(); js = "() => ({known: INFUSIONS_KNOWN, list: Object.fromEntries(ARTIFICER_INFUSIONS.map(o => [o.name, [o.lvl, !!o.attune]]))})"
+    app = await page.evaluate(js); was = await old.evaluate(js)
+    check("the Infusions Known number of each artificer level = the 2014 class table", len(known) == 20 and app["known"] == known, (app["known"], known))
+    diff = sorted(n for n in set(inf) | set(app["list"]) if inf.get(n) != app["list"].get(n)); odiff = sorted(n for n in inf if inf[n] != was["list"].get(n))
+    check(f"each infusion, its lowest level and its attunement = optionalfeatures.json ({len(inf)} infusions); control: 2.177.0 has Enhanced Arcane Focus with no attunement", len(inf) == 16 and not diff and odiff == ["Enhanced Arcane Focus"], (diff, odiff))
+    async def fresh(p, lvl):
+        await p.evaluate("() => { infusions = []; }"); await p.evaluate(JS_BUILD, ["Artificer", lvl, ""])
+    bad = []
+    for lvl in (1, 2, 5, 6, 10, 14, 20):
+        await fresh(page, lvl); r = await page.evaluate(JS_INF); n = known[lvl - 1]
+        want = [[name, inf[name][0] > lvl] for name in sorted(inf, key=lambda k: (inf[k][0], k))] if n else []
+        if r["pend"] != ([f"Artificer: Infusions ({n} to choose)"] if n else []) or r["btn"] != want or (n and f"0/{n}" not in r["head"]): bad.append((lvl, r))
+    check("the builder asks an artificer for the infusions of the level, and offers each infusion the level permits", not bad, bad)
+    await fresh(old, 2); o = await old.evaluate("() => [pendingFor(wizClasses).map(p => p.label).filter(l => /Infusion/.test(l)), !!document.querySelector('#wiz-optfeats .inf-pick')]")
+    check("control: 2.177.0 does not ask", o == [[], False], o)
+    await fresh(page, 2)
+    for _ in range(4):   # a click on a known infusion takes it back, so each click goes to the first one that is not known
+        await page.evaluate("() => { document.querySelector('#wiz-optfeats details[data-type=\"Infusion\"] .inf-up:not(.chosen) > .inf-pick:not([disabled])').click(); }")
+    r = await page.evaluate(JS_INF)
+    check("four picks at 2nd level: the decision is made, the number shows 4/4 and each other infusion is locked", r["pend"] == [] and "4/4" in r["head"] and len(r["known"]) == 4
+          and all(d for name, d in r["btn"] if name not in r["known"]) and not any(d for name, d in r["btn"] if name in r["known"]), r)
+    first = r["known"][0]
+    await page.evaluate("(n) => { [...document.querySelectorAll('#wiz-optfeats .inf-pick')].find(b => b.dataset.inf === n).click(); }", first); r2 = await page.evaluate(JS_INF)
+    check("a second click takes the infusion back", first not in r2["known"] and r2["pend"] == ["Artificer: Infusions (1 to choose)"], r2)
+    await page.evaluate("(n) => { [...document.querySelectorAll('#wiz-optfeats .inf-pick')].find(b => b.dataset.inf === n).click(); createCharacter(); }", first)
+    s = await page.evaluate("() => ({card: $('inf-known').textContent, rows: document.querySelectorAll('#inf-rows tr').length, left: pendingFor(charClasses).filter(p => p.type === 'Infusion').length, saved: collect().infusions.map(x => x.known)})")
+    check("the sheet holds the four infusions after the build", s["card"] == "4/4" and s["rows"] >= 4 and s["left"] == 0 and len(s["saved"]) == 4, s)
+    r = await page.evaluate("() => { openWizard(); wizStep = 2; renderWizStep(); wizClasses[0].level = 6; syncBuildToSheet(); renderBuilder(); const o = (" + JS_INF + ")(); closeWizard(); return o; }")
+    check("a level-up to 6th level in the builder asks for two more and unlocks the 6th-level infusions", r["pend"] == ["Artificer: Infusions (2 to choose)"] and "4/6" in r["head"]
+          and all(not d for name, d in r["btn"] if inf[name][0] == 6) and all(d for name, d in r["btn"] if inf[name][0] > 6), r)
+    await page.evaluate("() => { infusions = []; renderInfusions(); }")
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8"); table = js_json(html, "FEATURE_PICKS"); idx = features()
     if "table" in which:
@@ -502,11 +554,12 @@ async def main(which):
         if "sweep" in which: await run_sweep(page, table)
         if "cases" in which: await run_cases(page, get_prev, table)
         if "spells" in which: await run_spells(page, get_prev, table)
+        if "infusions" in which: await run_infusions(page, get_prev)
         check("no page error in the new build", page.errs == [], page.errs)
         await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
     return 1 if fails else 0
 
 if __name__ == "__main__":
-    ALL = ["table", "coverage", "sweep", "cases", "spells"]
+    ALL = ["table", "coverage", "sweep", "cases", "spells", "infusions"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))
