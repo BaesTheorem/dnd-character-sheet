@@ -2505,7 +2505,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.176.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.177.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3752,11 +3752,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v660 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v661 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.176.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.177.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3764,6 +3764,19 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v661", semver:"2.177.0", items:[
+      "Language pickers have two lists now: Standard languages (the eight of the Player's Handbook table) and GM approval (each other language a character can learn). The lists for each setting book are gone.",
+      "A picker no longer offers a monster language (Gnoll, Sahuagin, Worg and 22 more) or a secret language. A race that speaks a monster language still gets it.",
+      "A druid gets Druidic and a rogue gets Thieves' Cant from the class. Before, the builder gave neither.",
+      "The builder gives what a class feature gives outright. Skills: Nature and Survival with Expertise for a Scout, Insight and Medicine for Way of Mercy, Persuasion with Expertise for a Purple Dragon Knight, Performance for a Drunken Master and a Bladesinger, Arcana for the Arcana Domain. Languages: Giant for a Rune Knight, Draconic for a Draconic Bloodline sorcerer, Primordial for Storm Sorcery, Sylvan for a Shepherd druid. Saving throws: Wisdom from Slippery Mind, all six from Diamond Soul.",
+      "The builder asks for each choice a class feature gives one time, as a pending decision. Expertise for a rogue and a bard. The two languages and two skills of the Knowledge Domain. The skill of the Nature, Order and Peace domains, the College of Lore, Arcane Archer, Fey Wanderer and the Tiger totem. Cavalier and Samurai pick a skill or a language. The languages of Mastermind, Favored Enemy and Deft Explorer, and of Path of the Giant, Ascendant Dragon and Drakewarden.",
+      "More of these choices: the saving throw of Samurai and Gloom Stalker at 7th level, the artisan's tools of a Battle Master, the gaming set of a Mastermind, a sorcerer's Dragon Ancestor, the Armorer's armor model, the damage type of a Zealot's Divine Fury, and a ranger's extra favored enemies and terrains at 6th, 10th and 14th level.",
+      "Way of the Kensei gave both calligrapher's supplies and painter's supplies. It asks for one of them now.",
+      "Expertise needs the proficiency. The list shows your proficiencies first. A pick in a skill the character does not have is not applied, and the builder asks again.",
+      "Each of these picks shows under Choices made, and you can change it there. The sheet then takes back the skill or the language of the first pick.",
+      "The sidekick classes (Expert, Spellcaster, Warrior) ask for their saving throw and their skills.",
+      "Characters you already have get the fixed languages, skills and saving throws of their class features when you open them: a rogue gets Thieves' Cant. The new choices show on the sheet as class decisions to make.",
+    ]},
     {v:"v660", semver:"2.176.0", items:[
       "The Genie: the builder asks for your patron's kind. The spell picker and the Spells page then offer that kind's spells only, and at 6th level the Defenses chips show the resistance Elemental Gift gives that kind. Before, a Genie warlock got the spells of all four kinds.",
       "Circle of the Land, Divine Soul, Path of the Giant and Arcane Archer ask for their choice the same way (land, affinity, cantrip). Each one got every option before: a Land druid had the spells of all eight lands prepared. A Divine Soul sorcerer can now pick from the cleric list.",
@@ -5081,6 +5094,7 @@
   let charBgChoices = null;                                 // saved standard-background "languages of your choice" picks {languages} so the Background step shows them on Edit
   let tceOff = {};                                          // Tasha's optional rules that are DISABLED (every rule is on by default; absence here = enabled)
   let genTce = [], genTceRemoved = [];                      // TCE class-feature blocks this build added / the base feature blocks it replaced — so toggling a rule (or Edit) can cleanly undo them
+  let genTicks = [], genLangs = [];   // skill boxes the class-feature table ticked, and languages it added, in the last build: "Edit Character" takes them back first
   let genFeatures = [], genProf = [], genDefenses = [];     // exact Feature blocks + Proficiency lines + Defense notes the wizard last generated, so "Edit Character" replaces them instead of duplicating
   let featOverrides = {};   // {featureNameLc: true} — generated feature cards the player hand-edited; the Edit rebuild keeps their version instead of regenerating it
   let genSpells = {};      // per-caster record of spell picks the wizard last wrote (so Edit replaces, not piles up): {casterKey:{cantrips,rows,prepared}}
@@ -5689,6 +5703,7 @@
       const clauses = s.match(/proficien\w*\s+(?:with|in)\s+[^.;]+/gi) || [];   // only the parts that actually grant a proficiency
       clauses.forEach(c => {
         const cl = c.toLowerCase();
+        if(/\byour choice of\b/.test(cl)) return;                      // "your choice of calligrapher's supplies or painter's supplies" = one pick (FEATURE_PICKS), not both
         ARMOR.forEach(([rx,l]) => { if(rx.test(cl)) armor.add(l); });
         WEAPONS.forEach(([rx,l]) => { if(rx.test(cl)) weapons.add(l); });
         let tm; const tre = /\b([a-z]+(?:'s)?)\s+(tools|supplies|kit)\b/gi;     // specific named tools (smith's tools, …)
@@ -11018,7 +11033,7 @@
     const prunedCustom = {}; Object.keys(customSpells).forEach(k => { if(usedSpellNames.has(k)) prunedCustom[k] = customSpells[k]; });
     data.customSpells = prunedCustom;
     data.preparedByInst = preparedByInst;
-    data.grantRev = charGrantRev;   // subclass spell marks cleaned (migrateSubSpellGrants)
+    data.grantRev = charGrantRev;   // 1 = subclass spell marks cleaned (migrateSubSpellGrants), 2 = fixed class-feature grants added (migrateFeatureGives)
     data.freeByInst = freeByInst;
     data.spellMaxByInst = spellMaxByInst;
     data.spellEntries = spellEntriesByInst[0];            // backward-compat: an older reader still sees sheet 0
@@ -11041,6 +11056,7 @@
     data.charRaceChoices = charRaceChoices;
     data.tceOff = tceOff; data.genTce = genTce; data.genTceRemoved = genTceRemoved;   // Tasha's optional-rule prefs + the feature blocks they added/replaced
     data.genFeatures = genFeatures; data.genProf = genProf; data.genDefenses = genDefenses; data.genSpells = genSpells; data.genFeatSpells = genFeatSpells;
+    data.genTicks = genTicks; data.genLangs = genLangs;
     data.textRev = charTextRev;   // which rules-text corrections this character's own text has had (healCharacterText)
     data.featOverrides = featOverrides;   // remember generated content so Edit Character replaces it instead of duplicating
     data.levelMethod = levelMethod;
@@ -11146,7 +11162,7 @@
     hitDieFaces = (data && typeof data.hitDieFaces === "number") ? data.hitDieFaces : null;
     if(hitDieFaces == null && data){ const m = String(data.hitdice||"").match(/d(\d+)/); if(m) hitDieFaces = +m[1]; }   // legacy "5d8" → 8
     charClasses = (data && Array.isArray(data.charClasses)) ? data.charClasses : [];
-    charGrantRev = data ? (data.grantRev || 0) : SPELLGRANT_REV;   // a new sheet has nothing to clean
+    charGrantRev = data ? (data.grantRev || 0) : GRANT_REV;   // a new sheet has nothing to clean
     charCustomBg = (data && data.charCustomBg && typeof data.charCustomBg === "object") ? data.charCustomBg : null;
     charBgChoices = (data && data.charBgChoices && typeof data.charBgChoices === "object") ? data.charBgChoices : null;
     charRaceChoices = (data && data.charRaceChoices && typeof data.charRaceChoices === "object") ? data.charRaceChoices : null;
@@ -11157,6 +11173,7 @@
     featOverrides = (data && data.featOverrides && typeof data.featOverrides === "object") ? data.featOverrides : {};
     genProf = (data && Array.isArray(data.genProf)) ? data.genProf : [];
     genDefenses = (data && Array.isArray(data.genDefenses)) ? data.genDefenses : [];
+    genTicks = (data && Array.isArray(data.genTicks)) ? data.genTicks : []; genLangs = (data && Array.isArray(data.genLangs)) ? data.genLangs : [];
     genSpells = (data && data.genSpells && typeof data.genSpells === "object" && !Array.isArray(data.genSpells) && !data.genSpells.cantrips) ? data.genSpells : {};   // keyed by caster (old single-record saves reset to {})
     genFeatSpells = (data && Array.isArray(data.genFeatSpells)) ? data.genFeatSpells.filter(g => g && g.name).map(g => ({name:g.name, inst:g.inst||0, mode:g.mode==="prep"?"prep":"row"})) : [];
     levelMethod = (data && data.levelMethod === "milestone") ? "milestone" : "xp";
@@ -11263,6 +11280,7 @@
     if(migrateRaceSpeed()){ compute(); save(); }   // re-derive race speeds a stale/unresolved race left wrong (recompute so the Speed box picks it up), then persist
     if(migrateStaleToolProse()) save();   // repair pre-2.122.1 garbled class tool-prof text, then persist the cleanup
     if(migrateSubSpellGrants()) save();   // subclass spells an older build marked as prepared for every level and every option
+    if(migrateFeatureGives()){ compute(); save(); }   // the fixed languages, skills and saving throws of class features, for a character an older build made
     if(promoteDefNotes()) save();   // promote any player-typed defense lines already in the notes box into badges (migrates existing characters)
   }
   let saveTimer = null;
@@ -12375,6 +12393,24 @@
     renderAllSpellSheets(false);
     return true;
   }
+  // 2.177.0: a build gives the fixed languages, skills and saving throws of the class-feature table (FEATURE_PICKS:
+  // Druidic, Thieves' Cant, the two skills of a Scout, the saving throws of Diamond Soul). A character that an older
+  // build made gets them one time, at load (data.grantRev 2). The picks of the table stay open decisions.
+  const GRANT_REV = 2;
+  function migrateFeatureGives(){
+    if(charGrantRev >= GRANT_REV || !DATA) return false;
+    charGrantRev = GRANT_REV;
+    const added = [], key = n => SKILL_KEY[String(n).toLowerCase()];
+    const tick = (id, label) => { const b = $(id); if(b && !b.checked){ b.checked = true; if(!/^savep-/.test(id)) genTicks.push(id); added.push(label); } };
+    (charClasses||[]).forEach(w => fcRows(w).forEach(r => { const g = r.give; if(!g) return;
+      (g.skill||[]).forEach(n => tick("skp-"+key(n), n));
+      (g.expert||[]).forEach(n => { tick("skp-"+key(n), n); tick("ske-"+key(n), "Expertise in " + n); });
+      (g.save||[]).forEach(k => tick("savep-"+k, ABBR[k] + " saving throw"));
+      const had = new Set(sheetLanguages().map(l => l.toLowerCase())), fresh = (g.lang||[]).filter(l => !had.has(l.toLowerCase()));
+      if(fresh.length){ addLanguages(fresh); fresh.forEach(l => { genLangs.push(l); added.push(l); }); } }));
+    if(added.length) flashStatus("Added what the class features give: " + added.join(", ") + ".");
+    return true;
+  }
   function applyPicksToSheet(inst, plan, picks, prev){   // write one caster's picks to a spell sheet (idempotent; removes its prior writes)
     const ce = spellEntriesOf(inst), prepared = preparedOf(inst); prev = prev || {cantrips:[], rows:[], prepared:[]};
     if((prev.cantrips||[]).length && ce[0]) ce[0].forEach(r => { if(prev.cantrips.includes(r.name)) r.name = ""; });
@@ -12534,6 +12570,8 @@
       barbarianChoicesFor(w).forEach(ch => {                                                  // Primal Knowledge skill (TCE) at 3 and again at 10
         if(w.level >= ch.level && !(w.classChoices||{})[ch.id])
           out.push({kind:"classChoice", i, label:`${w.name}: ${ch.prompt}`, choice:ch}); });
+      fcRows(w).forEach(r => { if(!r.kind) return;                                           // the class-feature table: a language, a skill, Expertise, a saving throw, a tool, an option
+        for(let k = 0; k < (r.n||1); k++) if(!(w.classChoices||{})[fcKey(r, k)]) out.push({kind:"fc", i, label:fcLabel(r, k), row:r, k}); });
       optfeatDueFor(w).forEach(d => out.push({kind:"optfeat", i, label:`${w.name}: ${d.t.label} (${d.n} to choose)`, type:d.t.type}));   // invocations, metamagic, maneuvers, arcane shots, runes
     });
     return out;
@@ -12551,6 +12589,8 @@
       (w.fightingStyles||[]).forEach((v,k) => { if(v) out.push({cls:"wiz-pend-fs", i, label:`${w.name}: Fighting Style`, value:v, options:fsOptionsFor(w.name), attrs:` data-slot="${k}"`}); });
       rangerChoicesFor(w).concat(pactChoicesFor(w)).forEach(ch => { const v = (w.classChoices||{})[ch.id];   // not the skill picks: a change there does not take the first skill back
         if(v && (ch.kind === "feature" || ch.kind === "note")) out.push({cls:"wiz-pend-cc", i, label:`${w.name}: ${ch.prompt.replace(/^choose /i, "")}`, value:v, options:ch.options, attrs:` data-id="${esc(ch.id)}"`}); });
+      fcRows(w).forEach(r => { if(!r.kind) return;                                           // picks of the class-feature table (createCharacter takes back what the last pick ticked)
+        for(let k = 0; k < (r.n||1); k++) if((w.classChoices||{})[fcKey(r, k)]) out.push({i, label:fcLabel(r, k).replace("choose ", ""), select:fcSelectHTML(w, i, r, k)}); });
     });
     return out;
   }
@@ -12586,6 +12626,8 @@
           p.choice.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")+`</select></div>`);
       } else if(p.kind === "optfeat"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p><button type="button" class="btn wiz-pend-of" data-type="${esc(p.type)}">Choose…</button></div>`);
+      } else if(p.kind === "fc"){
+        rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>${fcSelectHTML(wizClasses[p.i], p.i, p.row, p.k)}</div>`);
       }
     });
     // Class tool-proficiency picks (artisan's tools / musical instrument "of your choice"). Kept out of pendingFor so
@@ -12603,8 +12645,8 @@
     let html = rows.length ? `<p class="wiz-pend-head">Pending decisions</p>` + rows.join("") : "";
     const made = madeFor(wizClasses); let madeHtml = "";
     if(made.length) madeHtml = `<p class="wiz-pend-head wiz-made-head">Choices made <span class="wiz-hint" style="font-weight:400; display:inline; text-transform:none; letter-spacing:0">(change one here)</span></p>` + made.map(m =>
-      `<div class="wiz-pend-row wiz-made-row"><p class="lbl2">${esc(m.label)}</p><select class="${m.cls}" data-i="${m.i}"${m.attrs}>`+
-      (m.options.includes(m.value) ? m.options : [m.value].concat(m.options)).map(o => `<option value="${esc(o)}"${o === m.value ? " selected" : ""}>${esc(o)}</option>`).join("")+`</select></div>`).join("");
+      `<div class="wiz-pend-row wiz-made-row"><p class="lbl2">${esc(m.label)}</p>` + (m.select || (`<select class="${m.cls}" data-i="${m.i}"${m.attrs}>`+
+      (m.options.includes(m.value) ? m.options : [m.value].concat(m.options)).map(o => `<option value="${esc(o)}"${o === m.value ? " selected" : ""}>${esc(o)}</option>`).join("")+`</select>`)) + `</div>`).join("");
     const asiTotal = asiChoices.length, pendingAsi = asiChoices.filter(s => !asiSlotComplete(s)).length;
     if(asiTotal){   // always offer the ASI / feat editor here (not only when one is unassigned) so already-made feat + spell picks can be changed
       const status = pendingAsi ? `${pendingAsi} of ${asiTotal} still to choose` : `all ${asiTotal} assigned ✓`;
@@ -12612,6 +12654,8 @@
         `<button type="button" class="btn wiz-pend-asi">${pendingAsi ? "Assign…" : "Edit…"}</button></div>`;
     }
     box.innerHTML = html + madeHtml;
+    box.querySelectorAll("select[data-val]").forEach(s => { if(s.dataset.val) setPick(s, s.dataset.val); });   // the saved picks of the class-feature table
+    refreshLangPickers();
     refreshToolPickers();   // grey out any tool already owned (other class slot, race, prior pick) so it can't be double-chosen
   }
   function setNote(s){ const el=$("wiz-note"); if(el) el.textContent = s||""; }
@@ -14008,7 +14052,8 @@
   }
   function updateWizSkillLimit(){
     const c = wizClass(), n = (c && c.skillChoose) ? c.skillChoose.count : 0;
-    const taken = raceChosenSkills();                              // skills already gained from the race can't be re-picked here
+    const taken = raceChosenSkills(), fromFeature = fcSkillKeys(wizClasses);   // skills already gained from the race, or from a class feature, can't be re-picked here
+    fromFeature.forEach(k => taken.add(k));
     const cbs = [...document.querySelectorAll(".wiz-skill-cb")];
     cbs.forEach(x => { if(taken.has(x.value)) x.checked = false; });
     const checked = cbs.filter(x => x.checked).length;
@@ -14016,7 +14061,7 @@
       const isTaken = taken.has(x.value), atMax = checked >= n && !x.checked, off = isTaken || atMax;
       const row = x.closest(".wiz-skill");
       x.disabled = off; row.classList.toggle("maxed", atMax); row.classList.toggle("taken", isTaken);
-      row.title = isTaken ? "Already gained from your race" : "";
+      row.title = isTaken ? (fromFeature.has(x.value) ? "Already gained from a class feature" : "Already gained from your race") : "";
     });
   }
   function goldAverage(f){
@@ -15093,28 +15138,30 @@
     box.querySelectorAll(".rc-skill-cb:checked").forEach(cb => s.add(cb.value));   // the race's own "choose N skills" picks
     return s;
   }
-  // ---- Language groups ----
-  // The 2014 Player's Handbook gives two tables. A character picks from the Standard table. A pick from the Exotic
-  // table, or a secret language, needs the DM's permission. Names only, generated from the source data and compared
-  // with it again by tests/test_choices.py. BG_LANGUAGE_FACTS holds what the flat grant strings of a background lose:
+  // ---- Language lists ----
+  // A language picker holds two lists. "Standard languages" is the Standard table of the 2014 Player's Handbook. "GM
+  // approval" is each other language a character can learn: the Exotic table and the languages of the setting books.
+  // A picker does not offer a secret language (the class that speaks it gives it) or a monster language (no entry of
+  // the language has a type, and each typical speaker is a creature that is not a human). A race that speaks a monster
+  // language still gives it. Names only, generated from the source data and compared with it again by
+  // tests/test_choices.py. BG_LANGUAGE_FACTS holds what the flat grant strings of a background lose:
   // the language its list calls "Other", a background whose list is its one language, and "X, or one of your choice
   // if you already speak X".
-  const LANGUAGE_TYPES = /*@GEN*/{"standard":["Common","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Orc"],"exotic":["Abyssal","Celestial","Deep Speech","Draconic","Infernal","Primordial","Sylvan","Undercommon"],"secret":["Druidic","Thieves' Cant"]}/*@END*/;
+  const LANGUAGE_TYPES = /*@GEN*/{"standard":["Common","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Orc"],"exotic":["Abyssal","Celestial","Deep Speech","Draconic","Infernal","Primordial","Sylvan","Undercommon"],"secret":["Druidic","Thieves' Cant"],"monster":["Aarakocra","Blink Dog","Bullywug","Deep Crow","Giant Eagle","Giant Elk","Giant Owl","Gith","Gnoll","Grell","Grung","Homarid","Hook Horror","Ice Toad","Ixitxachitl","Kruthik","Modron","Otyugh","Qualith","Sahuagin","Slaad","Thri-kreen","Tlincalli","Troglodyte","Umber Hulk","Vegepygmy","Winter Wolf","Worg","Yeti","Yikaria"]}/*@END*/;
   const BG_LANGUAGE_FACTS = /*@GEN*/{"other":{"Boros Legionnaire":"Minotaur","Golgari Agent":"Kraul","Izzet Engineer":"Vedalken","Selesnya Initiate":"Loxodon"},"single":["Feylost"],"either":{"Clan Crafter":"Dwarvish"}}/*@END*/;
   const LANG_GRANT_RE = /of your choice|^\s*choose \d+ \(/i;   // a language the player still has to pick (never a language name)
-  const LANG_HINT = "Standard languages come first. An exotic or a secret language needs your DM's permission.";
-  function langGroups(){   // [{label, names}] every loaded language in reading order: Standard, Exotic, secret, then each other book's own
-    const by = {}; ((DATA && DATA.languages) || []).forEach(n => { by[String(n).toLowerCase()] = n; });
-    const used = new Set(), out = [];
-    const grp = (label, names) => { const ns = alpha([...new Set((names||[]).map(n => by[String(n).toLowerCase()]).filter(n => n && !used.has(n)))]);
-      ns.forEach(n => used.add(n)); if(ns.length) out.push({label, names:ns}); };
-    grp("Standard languages", LANGUAGE_TYPES.standard);
-    grp("Exotic languages (DM's permission)", LANGUAGE_TYPES.exotic);
-    grp("Secret languages (DM's permission)", LANGUAGE_TYPES.secret);
-    const raw = (DATA && DATA._meta && DATA._meta.raw) || {};
-    Object.keys(raw).sort().forEach(book => grp(book, raw[book] && raw[book].languages));   // a setting book's or a monster book's own languages
-    grp("Other languages", Object.values(by));
+  const LANG_HINT = "Standard languages come first. A language from the GM approval list needs your GM's permission.";
+  function langGroups(){   // [{label, names}]: the Standard table, then each other language a character can learn
+    const all = [...new Set((DATA && DATA.languages) || [])], lc = a => new Set((a||[]).map(n => String(n).toLowerCase()));
+    const std = lc(LANGUAGE_TYPES.standard), hidden = lc((LANGUAGE_TYPES.secret||[]).concat(LANGUAGE_TYPES.monster||[]));
+    const out = [], grp = (label, names) => { if(names.length) out.push({label, names:alpha(names)}); };
+    grp("Standard languages", all.filter(n => std.has(String(n).toLowerCase())));
+    grp("GM approval", all.filter(n => { const k = String(n).toLowerCase(); return !std.has(k) && !hidden.has(k); }));
     return out;
+  }
+  function setPick(sel, v){   // put a saved pick back in a <select>, also when its lists no longer offer the value
+    if(v && ![...sel.options].some(o => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(v)}">${esc(v)}</option>`);
+    sel.value = v;
   }
   // One entry for each language the player picks, from the grant strings of a background or a race:
   // {kind:"standard"|"exotic"|"any"} or {kind:"list", names, open}. open = the list has an "Other" the data does not name.
@@ -15144,13 +15191,15 @@
     return cands.length === 1 ? cands[0] : "";
   }
   function raceLangSlots(r){ return langSlots(r && r.prof && r.prof.languages, raceOtherLang(r), "This race's languages"); }
-  function langOptionsHTML(scope, sel){   // the <option>s of one language slot: a "list" slot offers its own names, any other slot offers every group
+  function langOptionsHTML(scope, sel){   // the <option>s of one language slot: a "list" slot offers its own names, any other slot offers both lists
     const opt = l => `<option value="${esc(l)}"${l === sel ? " selected" : ""}>${esc(l)}</option>`;
     const grp = (label, names) => names.length ? `<optgroup label="${esc(label)}">${names.map(opt).join("")}</optgroup>` : "";
     const listed = (scope && scope.kind === "list") ? scope.names : null;
     let h = `<option value=""></option>`;
     if(listed){ h += grp(scope.label || "This choice", listed); if(!scope.open && (!sel || listed.includes(sel))) return h; }
-    langGroups().forEach(g => { h += grp(g.label, listed ? g.names.filter(n => !listed.includes(n)) : g.names); });
+    const groups = langGroups();
+    groups.forEach(g => { h += grp(g.label, listed ? g.names.filter(n => !listed.includes(n)) : g.names); });
+    if(sel && !(listed && listed.includes(sel)) && !groups.some(g => g.names.includes(sel))) h += opt(sel);   /* a language the lists do not offer (a race's own, an older pick): keep it */
     return h;
   }
   function populateCustomBgTL(){
@@ -15178,11 +15227,12 @@
       r.prof.languages.forEach(l => { const v = String(/^other$/i.test(l) ? raceOtherLang(r) : l).toLowerCase(); if(LS.has(v)) known.add(v); });
     document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl").forEach(s => {   // a language already chosen in another slot
       if(s !== exceptSel && s.value && LS.has(s.value.toLowerCase())) known.add(s.value.toLowerCase()); });
+    fcLangs(wizClasses).forEach(l => known.add(String(l).toLowerCase()));   // a language a class feature of the build gives, or a pick made for one
     return known;
   }
   function refreshLangPickers(){   // disable already-known language options across every language picker (keeps each select's own pick selectable)
     const LS = langSet();
-    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl").forEach(sel => {
+    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .cc-lang").forEach(sel => {
       const known = knownLanguages(sel);
       [...sel.options].forEach(o => {
         if(!o.value || !LS.has(o.value.toLowerCase())) return;   // blank + tool options (in .cbg-tl) left to refreshToolPickers
@@ -15284,7 +15334,7 @@
       const sk = new Set(charCustomBg.skills || []);
       document.querySelectorAll(".cbg-skill-cb").forEach(cb => { cb.checked = sk.has(cb.value); });
       const tl = (charCustomBg.tl || []).slice();
-      [...document.querySelectorAll(".cbg-tl")].forEach((s, i) => { if(tl[i] != null) s.value = tl[i]; });
+      [...document.querySelectorAll(".cbg-tl")].forEach((s, i) => { if(tl[i] != null) setPick(s, tl[i]); });
       $("wiz-cbg-featname").value = charCustomBg.featName || "";
       $("wiz-cbg-feattext").value = charCustomBg.featText || "";
     }
@@ -15294,6 +15344,7 @@
   }
   function updateCustomBgLimit(){
     const classTaken = classChosenSkills(), raceTaken = raceChosenSkills();
+    fcSkillKeys(wizClasses).forEach(k => classTaken.add(k));   // a skill a class feature gives counts as a class skill here
     const cbs = [...document.querySelectorAll(".cbg-skill-cb")];
     cbs.forEach(x => { if(classTaken.has(x.value) || raceTaken.has(x.value)) x.checked = false; });   // can't keep a class- or race-granted skill checked here
     const checked = cbs.filter(x => x.checked).length;
@@ -15553,7 +15604,7 @@
       // Chosen language(s), custom-proficiency skills, Custom-Lineage skill/darkvision: from the saved snapshot.
       if(charRaceChoices){
         const langs = charRaceChoices.languages || [];
-        [...box.querySelectorAll(".rc-lang")].forEach((seln,i) => { if(langs[i] != null) seln.value = langs[i]; });
+        [...box.querySelectorAll(".rc-lang")].forEach((seln,i) => { if(langs[i] != null) setPick(seln, langs[i]); });
         const profs = charRaceChoices.profSkills || [];
         [...box.querySelectorAll(".rc-prof")].forEach((seln,i) => { if(profs[i] != null) seln.value = profs[i]; });
         const wantSk = new Set(charRaceChoices.chosenSkills || []);
@@ -15766,6 +15817,159 @@
   // Tasha's replacements' choices. Gated by the matching TCE toggle so we never offer a replaced feature's pick. =====
   const FAVORED_ENEMY_OPTS = ["Aberrations","Beasts","Celestials","Constructs","Dragons","Elementals","Fey","Fiends","Giants","Monstrosities","Oozes","Plants","Undead","Two humanoid races"];
   const FAVORED_TERRAIN_OPTS = ["Arctic","Coast","Desert","Forest","Grassland","Mountain","Swamp","Underdark"];
+  // ---- Class-feature grants and picks (2.177.0) ----
+  // One table for what a class or subclass feature gives a character one time: a fixed language, skill or saving
+  // throw ("give"), and each choice the player makes one time (a language, a skill, Expertise, a saving throw, a
+  // tool, an option). Names and numbers only: the rules text stays in the source data. tests/test_features.py
+  // compares each row with the 2014 feature it names, and scans each feature of the class files for a grant or a
+  // choice that the table does not hold.
+  // Row: f = the feature, l = the class level, n = the number of picks (1 when absent). kind: lang | skill | expert |
+  // save | tool | opt | note. from = the options ("@enemy", "@terrain", "@gaming": a list the app holds). cat = tool
+  // categories. first = the language the feature names. double = the picked skill also gets Expertise. orLang = a
+  // language is an alternative. none = the option for a character who takes no skill. noun = what the row asks for,
+  // when the word for its kind is too general. p = the name of an option on the sheet. opt = only for that subclass
+  // option. on / off = only with, or only without, that optional class feature of Tasha's Cauldron.
+  // A pick lives in w.classChoices[fcKey(row, k)], beside the other class choices.
+  const FEATURE_PICKS = /*@JSON*/{
+    "Bard":[{"id":"exp3","f":"Expertise","l":3,"kind":"expert","n":2},
+      {"id":"exp10","f":"Expertise","l":10,"kind":"expert","n":2}],
+    "Druid":[{"f":"Druidic","l":1,"give":{"lang":["Druidic"]}}],
+    "Monk":[{"f":"Diamond Soul","l":14,"give":{"save":["str","dex","con","int","wis","cha"]}}],
+    "Ranger":[{"id":"feLang","f":"Favored Enemy","l":1,"kind":"lang","off":"ranger-favored-foe"},
+      {"id":"fe6","f":"Favored Enemy and Natural Explorer improvements","l":6,"kind":"note","from":"@enemy","p":"Favored Enemy","off":"ranger-favored-foe"},
+      {"id":"feLang6","f":"Favored Enemy and Natural Explorer improvements","l":6,"kind":"lang","off":"ranger-favored-foe"},
+      {"id":"ft6","f":"Favored Enemy and Natural Explorer improvements","l":6,"kind":"note","from":"@terrain","p":"Favored Terrain","off":"ranger-deft-explorer"},
+      {"id":"ft10","f":"Natural Explorer improvement","l":10,"kind":"note","from":"@terrain","p":"Favored Terrain","off":"ranger-deft-explorer"},
+      {"id":"fe14","f":"Favored Enemy improvement","l":14,"kind":"note","from":"@enemy","p":"Favored Enemy","off":"ranger-favored-foe"},
+      {"id":"feLang14","f":"Favored Enemy improvement","l":14,"kind":"lang","off":"ranger-favored-foe"},
+      {"id":"cannyLang","f":"Deft Explorer","l":1,"kind":"lang","n":2,"on":"ranger-deft-explorer"}],
+    "Rogue":[{"f":"Thieves' Cant","l":1,"give":{"lang":["Thieves' Cant"]}},
+      {"id":"exp1","f":"Expertise","l":1,"kind":"expert","n":2,"tool":"Thieves' Tools"},
+      {"id":"exp6","f":"Expertise","l":6,"kind":"expert","n":2,"tool":"Thieves' Tools"},
+      {"f":"Slippery Mind","l":15,"give":{"save":["wis"]}}],
+    "Expert Sidekick":[{"id":"save","f":"Bonus Proficiencies","l":1,"kind":"save","from":["Dexterity","Intelligence","Charisma"]},
+      {"id":"skill","f":"Bonus Proficiencies","l":1,"kind":"skill","n":5},
+      {"id":"exp3","f":"Expertise","l":3,"kind":"expert","n":2},
+      {"id":"exp15","f":"Expertise","l":15,"kind":"expert","n":2},
+      {"id":"save18","f":"Sharp Mind","l":18,"kind":"save","from":["Intelligence","Wisdom","Charisma"]}],
+    "Spellcaster Sidekick":[{"id":"save","f":"Bonus Proficiencies","l":1,"kind":"save","from":["Wisdom","Intelligence","Charisma"]},
+      {"id":"skill","f":"Bonus Proficiencies","l":1,"kind":"skill","n":2,"from":["Arcana","History","Insight","Investigation","Medicine","Performance","Persuasion","Religion"]}],
+    "Warrior Sidekick":[{"id":"save","f":"Bonus Proficiencies","l":1,"kind":"save","from":["Strength","Dexterity","Constitution"]},
+      {"id":"skill","f":"Bonus Proficiencies","l":1,"kind":"skill","n":2,"from":["Acrobatics","Animal Handling","Athletics","Intimidation","Nature","Perception","Survival"]}],
+    "Artificer|Armorer":[{"id":"model","f":"Armor Model","l":3,"kind":"opt","from":["Guardian","Infiltrator"]}],
+    "Barbarian|Path of the Giant":[{"id":"lang","f":"Giant Power","l":3,"kind":"lang","first":"Giant"}],
+    "Barbarian|Path of the Totem Warrior":[{"id":"tiger","f":"Tiger","l":6,"kind":"skill","n":2,"from":["Athletics","Acrobatics","Stealth","Survival"],"opt":"Tiger"}],
+    "Barbarian|Path of the Zealot":[{"id":"fury","f":"Divine Fury","l":3,"kind":"opt","from":["Necrotic","Radiant"],"p":"Divine Fury damage type"}],
+    "Bard|College of Lore":[{"id":"skill","f":"Bonus Proficiencies","l":3,"kind":"skill","n":3}],
+    "Cleric|Arcana Domain":[{"f":"Arcane Initiate","l":1,"give":{"skill":["Arcana"]}}],
+    "Cleric|Knowledge Domain":[{"id":"lang","f":"Blessings of Knowledge","l":1,"kind":"lang","n":2},
+      {"id":"skill","f":"Blessings of Knowledge","l":1,"kind":"skill","n":2,"from":["Arcana","History","Nature","Religion"],"double":true}],
+    "Cleric|Nature Domain":[{"id":"skill","f":"Acolyte of Nature","l":1,"kind":"skill","from":["Animal Handling","Nature","Survival"]}],
+    "Cleric|Order Domain":[{"id":"skill","f":"Bonus Proficiencies","l":1,"kind":"skill","from":["Intimidation","Persuasion"]}],
+    "Cleric|Peace Domain":[{"id":"skill","f":"Implement of Peace","l":1,"kind":"skill","from":["Insight","Performance","Persuasion"]}],
+    "Druid|Circle of the Shepherd":[{"f":"Speech of the Woods","l":2,"give":{"lang":["Sylvan"]}}],
+    "Fighter|Arcane Archer":[{"id":"skill","f":"Arcane Archer Lore","l":3,"kind":"skill","from":["Arcana","Nature"]}],
+    "Fighter|Battle Master":[{"id":"tool","f":"Student of War","l":3,"kind":"tool","cat":["artisan"],"noun":"artisan's tools"}],
+    "Fighter|Cavalier":[{"id":"prof","f":"Bonus Proficiency","l":3,"kind":"skill","from":["Animal Handling","History","Insight","Performance","Persuasion"],"orLang":true}],
+    "Fighter|Purple Dragon Knight (Banneret)":[{"f":"Royal Envoy","l":7,"give":{"expert":["Persuasion"]}},
+      {"id":"alt","f":"Royal Envoy","l":7,"kind":"skill","from":["Animal Handling","Insight","Intimidation","Performance"],"none":"No other skill (Persuasion was new)"}],
+    "Fighter|Rune Knight":[{"f":"Bonus Proficiencies","l":3,"give":{"lang":["Giant"]}}],
+    "Fighter|Samurai":[{"id":"prof","f":"Bonus Proficiency","l":3,"kind":"skill","from":["History","Insight","Performance","Persuasion"],"orLang":true},
+      {"id":"save","f":"Elegant Courtier","l":7,"kind":"save","from":["Wisdom","Intelligence","Charisma"]}],
+    "Monk|Way of Mercy":[{"f":"Implements of Mercy","l":3,"give":{"skill":["Insight","Medicine"]}}],
+    "Monk|Way of the Ascendant Dragon":[{"id":"lang","f":"Draconic Disciple","l":3,"kind":"lang","first":"Draconic"}],
+    "Monk|Way of the Drunken Master":[{"f":"Bonus Proficiencies","l":3,"give":{"skill":["Performance"]}}],
+    "Monk|Way of the Kensei":[{"id":"tool","f":"Path of the Kensei","l":3,"kind":"tool","from":["Calligrapher's Supplies","Painter's Supplies"],"noun":"calligrapher's or painter's supplies"}],
+    "Ranger|Drakewarden":[{"id":"lang","f":"Draconic Gift","l":3,"kind":"lang","first":"Draconic"}],
+    "Ranger|Fey Wanderer":[{"id":"skill","f":"Otherworldly Glamour","l":3,"kind":"skill","from":["Deception","Performance","Persuasion"]}],
+    "Ranger|Gloom Stalker":[{"id":"save","f":"Iron Mind","l":7,"kind":"save","from":["Wisdom","Intelligence","Charisma"]}],
+    "Rogue|Mastermind":[{"id":"lang","f":"Master of Intrigue","l":3,"kind":"lang","n":2},
+      {"id":"tool","f":"Master of Intrigue","l":3,"kind":"tool","from":"@gaming","noun":"a gaming set"}],
+    "Rogue|Scout":[{"f":"Survivalist","l":3,"give":{"expert":["Nature","Survival"]}}],
+    "Sorcerer|Draconic Bloodline":[{"f":"Dragon Ancestor","l":1,"give":{"lang":["Draconic"]}},
+      {"id":"dragon","f":"Dragon Ancestor","l":1,"kind":"opt","from":["Black (acid)","Blue (lightning)","Brass (fire)","Bronze (lightning)","Copper (acid)","Gold (fire)","Green (poison)","Red (fire)","Silver (cold)","White (cold)"]}],
+    "Sorcerer|Storm Sorcery":[{"f":"Wind Speaker","l":1,"give":{"lang":["Primordial"]}}],
+    "Wizard|Bladesinging":[{"f":"Training in War and Song (Bladesinging)","l":2,"give":{"skill":["Performance"]}}]
+  }/*@END*/;
+  const FC_LISTS = {"@enemy":() => FAVORED_ENEMY_OPTS, "@terrain":() => FAVORED_TERRAIN_OPTS, "@gaming":() => ((DATA && DATA.tools) || []).filter(t => /\bset$/i.test(t))};
+  const FC_NOUN = {lang:"a language", skill:"a skill", expert:"Expertise", save:"a saving throw", tool:"a tool"};
+  function fcRows(w){   // the rows that apply to one class entry at its level: the class rows, then the rows of its subclass
+    const out = [], add = (rows, scope) => (rows||[]).forEach(r => {
+      if((r.on && !tceOn(r.on)) || (r.off && tceOn(r.off)) || (w.level||1) < r.l) return;
+      if(r.opt && !Object.values(w.subOpts||{}).includes(r.opt)) return;
+      out.push(Object.assign({scope, owner:scope === "s" ? w.sub : w.name}, r)); });
+    if(!w) return out;
+    add(FEATURE_PICKS[w.name], "c"); if(w.sub) add(FEATURE_PICKS[w.name + "|" + w.sub], "s");
+    return out;
+  }
+  function fcKey(r, k){ return (r.kind === "tool" ? "tool:" : "") + "fc:" + r.scope + ":" + r.id + ":" + k; }   // "tool:" puts a tool pick with the class tool picks (ownedToolsBase)
+  function fcPicks(w, r){ const out = []; for(let k = 0; k < (r.n||1); k++){ const v = (w.classChoices||{})[fcKey(r, k)]; if(v) out.push(v); } return out; }
+  function fcDropSubPicks(w){ Object.keys((w && w.classChoices) || {}).forEach(k => { if(/^(tool:)?fc:s:/.test(k)) delete w.classChoices[k]; }); }   // a new subclass starts with no picks
+  function fcOptions(r){ return typeof r.from === "string" ? FC_LISTS[r.from]() : (r.from || []); }
+  function fcIsLang(r){ return r.kind === "lang" || !!r.orLang; }
+  function fcLabel(r, k){   // "Knowledge Domain: Blessings of Knowledge, choose a language (1 of 2)"
+    const noun = r.p || r.noun || FC_NOUN[r.kind] || r.f, tail = r.kind === "note" ? ` (level ${r.l})` : ((r.n||1) > 1 ? ` (${k+1} of ${r.n})` : "");
+    return `${r.owner}: ` + ((noun === r.f || r.p) ? `choose ${noun}` : `${r.f}, choose ${noun}${r.orLang ? " or a language" : ""}`) + tail;
+  }
+  function fcSkillKeys(list, except){   // skill keys the table gives a build: the fixed skills and the skill picks (except = one pick to leave out)
+    const s = new Set(), add = n => { const k = SKILL_KEY[String(n).toLowerCase()]; if(k) s.add(k); };
+    (list||[]).forEach(w => fcRows(w).forEach(r => { const g = r.give || {}; (g.skill||[]).concat(g.expert||[]).forEach(add);
+      if(r.kind === "skill") for(let k = 0; k < (r.n||1); k++){ const key = fcKey(r, k); if(key !== except) add((w.classChoices||{})[key] || ""); } }));
+    return s;
+  }
+  function fcExpertNames(list, except){   // lower-case names that have Expertise from the table (a skill cannot take it twice)
+    const s = new Set();
+    (list||[]).forEach(w => fcRows(w).forEach(r => { const g = r.give || {}; (g.expert||[]).forEach(n => s.add(n.toLowerCase()));
+      if(r.kind === "expert" || r.double) for(let k = 0; k < (r.n||1); k++){ const key = fcKey(r, k), v = (w.classChoices||{})[key]; if(v && key !== except) s.add(String(v).toLowerCase()); } }));
+    return s;
+  }
+  function fcLangs(list){   // languages the table gives a build: the fixed ones and the picks
+    const out = [], LS = langSet();
+    (list||[]).forEach(w => fcRows(w).forEach(r => { ((r.give||{}).lang||[]).forEach(n => out.push(n));
+      if(fcIsLang(r)) fcPicks(w, r).forEach(v => { if(LS.has(String(v).toLowerCase())) out.push(v); }); }));
+    return out;
+  }
+  function buildSkillKeys(except){   // skill keys the character in the builder has: race, class picks, background, the table, and each ticked box of a saved character
+    const s = raceChosenSkills(); classChosenSkills().forEach(k => s.add(k));
+    const b = DATA && !isCustomBg() && findBy(DATA.backgrounds, ($("wiz-bg")||{}).value || "");
+    ((b && b.prof && b.prof.skills) || []).forEach(k => s.add(SKILL_KEY[String(k).toLowerCase()] || k));
+    if(isCustomBg()) document.querySelectorAll(".cbg-skill-cb:checked").forEach(cb => s.add(cb.value));
+    fcSkillKeys(wizClasses, except).forEach(k => s.add(k));
+    if(characterCreated) SKILLS.forEach(([k]) => { const p = $("skp-"+k); if(p && p.checked) s.add(k); });
+    return s;
+  }
+  function fcOptionsHTML(w, r, k){   // the <option>s of one pick (the caller puts the saved value back with setPick)
+    const key = fcKey(r, k), cur = (w.classChoices||{})[key] || "", blank = `<option value="">Choose…</option>`;
+    const opt = (v, note) => `<option value="${esc(v)}"${note && v !== cur ? " disabled" : ""}>${esc(v + (note && v !== cur ? " (" + note + ")" : ""))}</option>`;
+    const langs = () => langOptionsHTML(r.first ? {kind:"list", names:[r.first], open:true, label:r.f} : {kind:"any"}, cur).replace(`<option value=""></option>`, "");
+    if(r.kind === "lang") return blank + langs();
+    if(r.kind === "tool") return blank + (r.cat ? _toolOptions(r.cat) : fcOptions(r).map(o => opt(o)).join(""));
+    if(r.kind === "expert"){
+      const have = buildSkillKeys(), took = fcExpertNames(wizClasses, key), all = SKILLS.map(s => s[1]);
+      const row = n => opt(n, took.has(n.toLowerCase()) ? "has Expertise" : ""), mine = all.filter(n => have.has(SKILL_KEY[n.toLowerCase()]));
+      return blank + `<optgroup label="Your proficiencies">${(r.tool ? row(r.tool) : "") + mine.map(row).join("")}</optgroup>`+
+        `<optgroup label="Other skills (get the proficiency first)">${all.filter(n => !mine.includes(n)).map(row).join("")}</optgroup>`;
+    }
+    if(r.kind === "skill"){
+      const have = buildSkillKeys(key), names = fcOptions(r).length ? fcOptions(r) : SKILLS.map(s => s[1]);
+      const sk = names.map(n => opt(n, have.has(SKILL_KEY[n.toLowerCase()]) ? "already proficient" : "")).join("");
+      return blank + (r.none ? opt(r.none) : "") + (r.orLang ? `<optgroup label="Skills">${sk}</optgroup>` + langs() : sk);
+    }
+    return blank + fcOptions(r).map(o => opt(o)).join("");   // save, opt, note
+  }
+  function fcSelectHTML(w, i, r, k){   // the <select> of one pick, for the pending rows and for "Choices made"
+    const key = fcKey(r, k), tool = r.kind === "tool";
+    return `<select class="${tool ? "wiz-pend-tool" : "wiz-pend-cc"}${fcIsLang(r) ? " cc-lang" : ""}" data-i="${i}" ${tool ? "data-key" : "data-id"}="${esc(key)}" data-val="${esc((w.classChoices||{})[key] || "")}">${fcOptionsHTML(w, r, k)}</select>`;
+  }
+  function sheetLanguages(){   // the names on the sheet's one "Languages:" line
+    const p = $("proficiencies"), line = p ? p.value.split("\n").find(l => /^\s*Languages:/i.test(l)) : "";
+    return (line || "").replace(/^\s*Languages:\s*/i, "").split(",").map(s => s.trim()).filter(Boolean);
+  }
+  function removeLanguages(langs){   // take names off the "Languages:" line (the line goes when it is empty)
+    const drop = new Set((langs||[]).map(l => String(l).toLowerCase())), p = $("proficiencies"); if(!p || !drop.size) return;
+    const keep = sheetLanguages().filter(l => !drop.has(l.toLowerCase()));
+    p.value = p.value.split("\n").map(l => /^\s*Languages:/i.test(l) ? (keep.length ? "Languages: " + keep.join(", ") : null) : l).filter(l => l != null).join("\n"); autoGrow(p);
+  }
   // Warlock Pact Boon. It's a base CLASS feature (level 3) whose options are optional-features, so the
   // data extractor (which only builds choosers for SUBCLASS features) never turns it into a pending decision.
   // We surface it explicitly here, reusing the same classChoice plumbing as the Ranger picks.
@@ -16175,6 +16379,10 @@
     if(!list.length){ wizStep = 2; renderWizStep(); flashStatus("Add at least one class to build a character (or close the wizard for a blank pen-and-paper sheet)."); return; }
     const editing = characterCreated;                                            // Edit Character (re-apply) vs. a fresh build
     if(editing){ _removeBlocks("features", genFeatures); _removeLines("proficiencies", genProf); _removeLines("defnotes", genDefenses); }   // drop last run's generated lines so we REPLACE them, never duplicate
+    if(editing){ genTicks.forEach(id => { const b = $(id); if(b) b.checked = false; }); removeLanguages(genLangs); }   // and what the class-feature table ticked or added
+    const fcNew = {ticks:[], langs:[]}, fcLater = [], fcLost = [];
+    const fcTick = id => { const b = $(id); if(b && !b.checked){ b.checked = true; if(!/^savep-/.test(id)) fcNew.ticks.push(id); } };   // saving throws are set again on each build
+    const fcLang = langs => { const had = new Set(sheetLanguages().map(l => l.toLowerCase())); addLanguages(langs); langs.forEach(l => { if(!had.has(String(l).toLowerCase())) fcNew.langs.push(l); }); };
     const _profBefore = new Set($("proficiencies").value.split("\n"));           // baseline → capture exactly what this run appends to Proficiencies
     // a fresh build is authoritative for saves/skills; on Edit, leave the player's skill choices intact (saves are re-derived explicitly below)
     if(!editing) document.querySelectorAll('#saves input[type="checkbox"], #skills input[type="checkbox"], #skill-clusters input[type="checkbox"]').forEach(c=>c.checked=false);   // clusters host the same rows when that layout is on
@@ -16263,6 +16471,23 @@
           if(key){ const pb = $("skp-"+key); if(pb) pb.checked = true; }
           featLines.push(`Primal Knowledge skill: ${pick} (${w.name} ${ch.level}).`);
         });
+        fcRows(w).forEach(r => {                                                   // the class-feature table: what a feature gives, then the picks
+          const g = r.give || {}, skp = n => SKILL_KEY[String(n).toLowerCase()];
+          (g.skill||[]).forEach(n => fcTick("skp-"+skp(n)));
+          (g.expert||[]).forEach(n => { fcTick("skp-"+skp(n)); fcTick("ske-"+skp(n)); });
+          (g.save||[]).forEach(k => fcTick("savep-"+k));
+          if(g.lang) fcLang(g.lang);
+          if(!r.kind) return;
+          if(r.kind === "expert"){ fcLater.push({w, r}); return; }                 // Expertise needs the proficiency: it waits for the background and the feats
+          const shown = [];
+          fcPicks(w, r).forEach(v => { const sk = skp(v);
+            if(r.kind === "lang" || (r.orLang && !sk)) fcLang([v]);
+            else if(r.kind === "skill"){ if(!sk) return; fcTick("skp-"+sk); if(r.double) fcTick("ske-"+sk); }
+            else if(r.kind === "save"){ const ab = ABILITIES.find(a => a[1] === v); if(ab) fcTick("savep-"+ab[0]); }
+            else if(r.kind === "tool") applyProficiencies({tools:[v]}, r.owner);
+            shown.push(v); });
+          if(shown.length) featLines.push(`${r.p || r.f}: ${shown.join(", ")} (${r.owner} ${r.l}).`);
+        });
         if(w.name === "Ranger" && tceOn("ranger-primal-awareness") && sInfo){      // Primal Awareness (TCE): always-prepared spells, once each per long rest
           const PA = [[3,"Speak with Animals",1],[5,"Beast Sense",2],[9,"Speak with Plants",3],[13,"Locate Creature",4],[17,"Commune with Nature",5]];
           const granted = PA.filter(p => w.level >= p[0]);
@@ -16334,6 +16559,15 @@
       const add = genDefenses.filter(d => !present.has(d));
       if(add.length){ const n = $("defnotes"); n.value = n.value.trim() ? n.value+"\n"+add.join("\n") : add.join("\n"); autoGrow(n); } }
     applyAsiBonuses();   // reflect any ASIs/feats assigned inline in the builder
+    { const lines = [];                                                         // Expertise picks of the class-feature table: only in a skill the character is proficient in now
+      fcLater.forEach(d => { const ok = [], i = list.indexOf(d.w);
+        for(let k = 0; k < (d.r.n||1); k++){ const key = fcKey(d.r, k), v = (d.w.classChoices||{})[key]; if(!v) continue;
+          const sk = SKILL_KEY[String(v).toLowerCase()], pb = sk && $("skp-"+sk);
+          if(v === d.r.tool || (pb && pb.checked)){ if(sk) fcTick("ske-"+sk); ok.push(v); }
+          else { delete d.w.classChoices[key]; if(charClasses[i]) delete charClasses[i].classChoices[key]; fcLost.push(v); } }   // no proficiency: the pick is open again
+        if(ok.length) lines.push(`${d.r.f}: ${ok.join(", ")} (${d.r.owner} ${d.r.l}).`); });
+      if(lines.length){ const t = $("features"); t.value = t.value.trim() ? t.value + "\n\n" + lines.join("\n\n") : lines.join("\n\n"); genFeatures = genFeatures.concat(lines); }
+      genTicks = fcNew.ticks; genLangs = fcNew.langs; }
     characterCreated = true; markCharacterCreated();   // toolbar button now reads "Edit Character"
     renderHoodControls(); updateModeUI();
     document.querySelectorAll("textarea").forEach(autoGrow);
@@ -16342,7 +16576,8 @@
     save(); closeWizard();
     resolveToolChoices();   // prompt for any unspecified artisan's tools / musical instrument the build granted
     const pend = (DATA ? pendingFor(charClasses).length : 0) + asiChoices.filter(s => !asiSlotComplete(s)).length;
-    flashStatus(list.length ? `Created ${buildClassLevelStr(list)}${pend?` — ${pend} decision${pend>1?"s":""} still to make (see the banners).`:" ✓"}` : "Character updated.");
+    flashStatus((list.length ? `Created ${buildClassLevelStr(list)}${pend?` — ${pend} decision${pend>1?"s":""} still to make (see the banners).`:" ✓"}` : "Character updated.")
+      + (fcLost.length ? ` Expertise in ${fcLost.join(", ")} was not applied: get the proficiency first.` : ""));
   }
 
   let _autoLblId = 0;
@@ -17533,7 +17768,7 @@
     $("wiz-pending").addEventListener("change", e => {
       const sub = e.target.closest(".wiz-pend-sub"), opt = e.target.closest(".wiz-pend-opt"),
             fs = e.target.closest(".wiz-pend-fs"), cc = e.target.closest(".wiz-pend-cc"), tl = e.target.closest(".wiz-pend-tool");
-      if(sub){ const i = +sub.dataset.i; if(wizClasses[i]){ wizClasses[i].sub = sub.value; wizClasses[i].subOpts = {}; syncBuildToSheet(); renderBuilder(); } }
+      if(sub){ const i = +sub.dataset.i; if(wizClasses[i]){ wizClasses[i].sub = sub.value; wizClasses[i].subOpts = {}; fcDropSubPicks(wizClasses[i]); syncBuildToSheet(); renderBuilder(); } }
       else if(opt){ const i = +opt.dataset.i, w = wizClasses[i]; if(w){ (w.subOpts = w.subOpts || {})[opt.dataset.group] = opt.value;
         const sg = subSpellGroup(w); if(sg && sg.label === opt.dataset.group){ pruneGroupedPicks(); renderSpellPicker(); }   // the option decides which spells the picker offers
         renderWizPending(); } }

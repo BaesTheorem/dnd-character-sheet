@@ -5,7 +5,9 @@ optional-feature lists (invocations, metamagic, maneuvers, arcane shots, runes),
 The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etools/data):
   * a subclass whose `additionalSpells` holds several blocks grants ONE of them (The Genie's kind, Circle of the
     Land's land, Divine Soul's affinity, ...). SUBCLASS_SPELL_GROUPS in index.html must equal the table computed here.
-  * `languages.json` gives the Standard and Exotic tables of the 2014 Player's Handbook. LANGUAGE_TYPES must equal them.
+  * `languages.json` gives the Standard and Exotic tables of the 2014 Player's Handbook, the secret languages, and the
+    languages that only monsters speak. LANGUAGE_TYPES must equal them. A language picker has two lists (2.177.0):
+    the Standard table, and "GM approval" for each other language a character can learn.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
 Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [emit]
@@ -22,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/ is gitignored
 BASE = "48cc1ca"   # 2.175.0, the last release before the builder asked for these choices
+PREV = "7430d0a"   # 2.176.0, the control for the checks that 2.177.0 added
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -118,11 +121,37 @@ def expected_groups():
     return out
 
 # ---- oracle 2: language tables of the 2014 Player's Handbook ---------------------------------------------------------
+_BESTIARY = {}
+def _creature(name, src):
+    """the bestiary entry behind a {@creature name|source} tag (the Monster Manual when the tag names no source)"""
+    if "index" not in _BESTIARY: _BESTIARY["index"] = json.loads((DATA_DIR / "bestiary" / "index.json").read_text(encoding="utf-8"))
+    f = next((v for k, v in _BESTIARY["index"].items() if k.upper() == (src or "MM").upper()), None)
+    if not f: return None
+    if f not in _BESTIARY: _BESTIARY[f] = {m["name"].lower(): m for m in json.loads((DATA_DIR / "bestiary" / f).read_text(encoding="utf-8"))["monster"]}
+    return _BESTIARY[f].get(name.lower())
+
+def _is_monster_language(entries):
+    """True when no 2014 entry of the language has a type and each typical speaker is a creature that is not a human.
+    The Monster Manual languages pass (Gnoll, Sahuagin, Worg). Bothii fails: its speakers are Uthgardt humans."""
+    for e in entries:
+        speakers = e.get("typicalSpeakers") or []
+        if e.get("type") or not speakers: return False
+        for s in speakers:
+            m = re.fullmatch(r"\{@creature ([^}|]+)\|?([^}|]*)[^}]*\}", s.strip())
+            if not m: return False
+            t = (_creature(m.group(1), m.group(2)) or {}).get("type")
+            tags = [x if isinstance(x, str) else x.get("tag", "") for x in t.get("tags", [])] if isinstance(t, dict) else []
+            if "human" in [x.lower() for x in tags]: return False
+    return True
+
 def expected_languages():
-    """{"standard":[…], "exotic":[…], "secret":[…]}: the PHB rows of languages.json"""
-    out = {"standard": [], "exotic": [], "secret": []}
+    """{"standard":[…], "exotic":[…], "secret":[…], "monster":[…]}: the PHB rows of languages.json by type, and the
+    languages that only monsters speak (any 2014 book)"""
+    out = {"standard": [], "exotic": [], "secret": []}; by = {}
     for l in json.loads((DATA_DIR / "languages.json").read_text(encoding="utf-8"))["language"]:
         if l.get("source") == "PHB" and l.get("type") in out: out[l["type"]].append(l["name"])
+        if not is_2024(l): by.setdefault(l["name"], []).append(l)
+    out["monster"] = [n for n, es in by.items() if _is_monster_language(es)]
     return {k: sorted(v) for k, v in out.items()}
 
 def _strip_tags(s):
@@ -351,17 +380,24 @@ async def run_optfeats(page, base):
 JS_BG = r"""(name) => { wizStep = 5; renderWizStep(); $("wiz-bg").value = name; $("wiz-bg").dispatchEvent(new Event("change", {bubbles:true}));
   return [...document.querySelectorAll(".bg-lang")].map(s => ({groups: [...s.querySelectorAll("optgroup")].map(g => ({label: g.label, names: [...g.children].map(o => o.value)})), all: [...s.options].map(o => o.value).filter(Boolean)})); }"""
 
-async def run_languages(page, base):
+async def run_languages(page, base, get_prev):
     types = expected_languages(); facts = expected_bg_languages()
     await page.evaluate(JS_BUILD, ["Fighter", 1, ""])
     sage = await page.evaluate(JS_BG, "Sage")
     loaded = sorted(await page.evaluate("() => DATA.languages.slice()"))
     check("sage: two pickers", len(sage) == 2, len(sage))
     g = sage[0]["groups"] if sage else []
-    check("group 1 = the Standard table of the PHB", bool(g) and g[0]["label"].startswith("Standard") and sorted(g[0]["names"]) == types["standard"], g[:1])
-    check("group 2 = the Exotic table, marked as the DM's permission", len(g) > 1 and "Exotic" in g[1]["label"] and "DM" in g[1]["label"] and sorted(g[1]["names"]) == types["exotic"], g[1:2])
-    check("group 3 = the secret languages, marked the same way", len(g) > 2 and "DM" in g[2]["label"] and sorted(g[2]["names"]) == types["secret"], g[2:3])
-    check("no language lost or doubled by the grouping", bool(sage) and sorted(sage[0]["all"]) == loaded, len(sage[0]["all"]) if sage else 0)
+    hidden = set(types["secret"]) | set(types["monster"]); offered = set(sage[0]["all"]) if sage else set()
+    check("two lists: Standard languages, then GM approval", [x["label"] for x in g] == ["Standard languages", "GM approval"], [x["label"] for x in g])
+    check("list 1 = the Standard table of the PHB", bool(g) and sorted(g[0]["names"]) == types["standard"], g[:1])
+    check("list 2 = every other loaded language that is not secret and not a monster language", len(g) > 1 and sorted(g[1]["names"]) == sorted(set(loaded) - set(types["standard"]) - hidden), g[1:2])
+    check("Draconic and the other Exotic rows are in the GM approval list (2014 rules)", len(g) > 1 and set(types["exotic"]) <= set(g[1]["names"]), g[1:2])
+    check("no secret or monster language is offered (the baked data holds the 2 secret ones and more than 10 monster ones)",
+          bool(offered) and not (offered & hidden) and set(types["secret"]) <= set(loaded) and len(set(loaded) & set(types["monster"])) > 10, sorted(offered & hidden))
+    keep = await page.evaluate(r"""() => ["Druidic", "Gith", "Elvish"].map(n => { const d = document.createElement("select"); d.innerHTML = langOptionsHTML({kind:"any"}, n); return [d.value, [...d.options].filter(o => o.value === n).length]; })""")
+    check("a character who has a language the lists do not offer keeps it in the picker", keep == [["Druidic", 1], ["Gith", 1], ["Elvish", 1]], keep)
+    prev = await get_prev(); await prev.evaluate(JS_BUILD, ["Fighter", 1, ""]); p = await prev.evaluate(JS_BG, "Sage")
+    check("control: 2.176.0 has more than two lists and offers the secret and the monster languages", bool(p) and len(p[0]["groups"]) > 2 and {"Druidic", "Gnoll"} <= set(p[0]["all"]), p and [x["label"] for x in p[0]["groups"]])
     for bg, other in facts["other"].items():
         d = json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"]
         frm = [x for x in [b for b in d if b["name"] == bg and not is_2024(b)][0]["languageProficiencies"][0]["choose"]["from"]]
@@ -394,7 +430,7 @@ async def run_migrate(page, base):
     cleric = json.loads(await old("Cleric", 1, "Life Domain"))
     check("old cleric carries 10 prepared marks and no revision", len(cleric["preparedByInst"][0]) == 10 and "grantRev" not in cleric, list(cleric["preparedByInst"][0]))
     r = await page.evaluate("(d) => { applyAll(d); $('score-wis').value = 16; compute(); updatePrepState(0); return {marks: Object.keys(preparedByInst[0]), count: (sEl(0,'prepcount')||{}).innerText, rev: collect().grantRev, always: [...alwaysPreparedNames('Cleric')]}; }", cleric)
-    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == 1 and len(r["always"]) == 2, r)
+    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == 2 and len(r["always"]) == 2, r)   # revision 2 since 2.177.0 (the fixed class-feature grants)
     soul = json.loads(await old("Sorcerer", 1, "Divine Soul"))
     r = await page.evaluate("(d) => { applyAll(d); const SE = spellEntriesOf(0); return {l1: (SE[1]||[]).filter(x => x.name).map(x => x.name), pend: pendingFor(charClasses).map(p => p.label)}; }", soul)
     aff = sum(option_spells("class-sorcerer.json", "Sorcerer", "Divine Soul", ("known",)).values(), [])
@@ -418,12 +454,19 @@ async def main(which):
         base_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:index.html"], check=True, capture_output=True).stdout)
         async with async_playwright() as pw:
             b = await pw.chromium.launch()
-            page = await boot(b, ROOT / "index.html"); base = await boot(b, base_path)
+            page = await boot(b, ROOT / "index.html"); base = await boot(b, base_path); prev = []
+            async def get_prev():   # the 2.176.0 build, loaded only for the checks that need it
+                if not prev:
+                    prev_path = OUT / "choices-prev.html"
+                    prev_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV}:index.html"], check=True, capture_output=True).stdout)
+                    prev.append(await boot(b, prev_path))
+                return prev[0]
             if "registry" in which:
                 miss = await page.evaluate("() => { const out = []; Object.keys(SUBCLASS_SPELL_GROUPS).forEach(k => { const [c, s] = k.split('|'), cls = findBy(DATA.classes, c); if(!(cls && cls.subclasses.some(x => x.name === s))) out.push(k); Object.values(SUBCLASS_SPELL_GROUPS[k].groups||{}).flat().forEach(n => { if(!spellData(n)) out.push(n); }); }); return out; }")
                 check("every subclass and spell of the table exists in the baked data", miss == [], miss)
-            for name, fn in (("genie", run_genie), ("groups", run_groups), ("optfeats", run_optfeats), ("languages", run_languages), ("migrate", run_migrate)):
+            for name, fn in (("genie", run_genie), ("groups", run_groups), ("optfeats", run_optfeats), ("migrate", run_migrate)):
                 if name in which: await fn(page, base)
+            if "languages" in which: await run_languages(page, base, get_prev)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
