@@ -7,9 +7,12 @@ Three judges, strongest first:
 4. Entry types (2.182.0): every formula entry, list item and heading that ends in its own mark in the 2014 data,
    rendered by Python and by JavaScript, against 5etools' own renderer. The control is the baker of the last release
    before the fix, read from git.
+5. Item tables (2.184.0): the text, granted spells, advantage lines, Armor Class bonuses and names of the baked items
+   against the 2014 entries of the 5etools item files, for the main data, each per-book copy and the in-page loader.
+   The control is the data and the loader of the last release before the correction, read from git.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_tags.py"""
-import asyncio, collections, glob, importlib.util, json, os, re, subprocess, sys
+Usage: python3 tests/test_tags.py [items]"""
+import asyncio, collections, difflib, glob, importlib.util, json, os, re, subprocess, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -229,8 +232,175 @@ async def entry_types(browser, oracle):
     was = sum(1 for n, p, r in judged if squash(old.entries_to_text(n)) != squash(r))
     check(f"control: the renderer of 2.181.0 differs from 5etools on {was} of these entries", was > 5000, was)
 
+# ---- item tables -----------------------------------------------------------------------------------------------------
+# 2014 rules only. Until 2.184.0 five item tables held values of the 2024 reprints: the text of 52 items (the Medallion
+# of Thoughts read 5 charges, the 2014 rule is 3), the granted spells of 14, the advantage line of 8, the Armor Class
+# bonus of the Scarab of Protection, and 22 keys of items that only the 2024 books have (or whose 2014 text gives the
+# table nothing). item_judge() takes one copy of the data and names each value that does not come from a 2014 entry of
+# the 5etools item files. The control is the data of the last release before the correction.
+PREV_ITEMS = "6369c23"   # 2.183.0
+ITEM_TABLES = ("itemText", "itemAdvText", "itemSpells", "acItems", "magicWeapons")
+def blob_of(html):
+    m = re.search(r'<script[^>]*id="source-data"[^>]*>', html)
+    return json.loads(html[m.end():html.index("</script>", m.end())])
+_items = None
+def item_source():   # ({name: [entries]}, {lowercase name: [entries]}) of the item files
+    global _items
+    if _items is None:
+        by, lc = collections.defaultdict(list), collections.defaultdict(list)
+        for fn, key in (("items-base.json", "baseitem"), ("items.json", "item")):
+            for it in json.load(open(ET / "data" / fn, encoding="utf-8")).get(key, []):
+                if it.get("name"): by[it["name"]].append(it); lc[it["name"].lower()].append(it)
+        _items = (by, lc)
+    return _items
+def item_one(fn, it):   # what one baker function writes for one source entry
+    bd.SRC_TAG = it.get("source"); return fn({"baseitem": []}, {"item": [it]}).get(it["name"])
+def _int(v):
+    try: return int(str(v).replace("+", "").strip())
+    except Exception: return None
+# Which edition is a text from? Two measures, because the tables also hold 2014 text that an older renderer wrote: it
+# dropped the heading of an inner block ("Regaining Charges.") and a word of some tags ("save 13", "a 20 chance").
+# 1. the likeness of the whole text to each entry, with and without the inner headings (Staff of Striking needs the second form);
+# 2. how many of its sentences an entry holds word for word (Wind Fan has none in either edition, so measure 1 decides it).
+_nz = lambda s: re.sub(r"[^a-z0-9]+", "", str(s or "").lower())
+def _bare(e):
+    if isinstance(e, list): return [_bare(x) for x in e]
+    if isinstance(e, dict): return {k: _bare(v) for k, v in e.items() if not (k == "name" and e.get("type") in ("entries", "section", "inset"))}
+    return e
+_forms_cache = {}
+def _forms(it):
+    if id(it) not in _forms_cache: _forms_cache[id(it)] = (bd.entries_to_text(it.get("entries", [])), bd.entries_to_text(_bare(it.get("entries", []))))
+    return _forms_cache[id(it)]
+def _like(t, cands, forms=_forms):
+    return max((difflib.SequenceMatcher(None, _nz(t)[:900], _nz(f)[:900], autojunk=False).ratio() for c in cands for f in forms(c)), default=0)
+def _held(t, cands):
+    ss = [x for x in (_nz(p) for p in re.split(r"(?<=[.!?:])\s+|\n+", str(t or ""))) if len(x) >= 20]
+    return max((sum(1 for s in ss if s in _nz(_forms(c)[0])) for c in cands), default=0)
+def text_is_2024(t, c14, c24): return _like(t, c24) > _like(t, c14) or _held(t, c24) > _held(t, c14)
+def item_judge(D):
+    """{table: {name: reason}}. `stray` = an item of the 2024 books only. For a name that both editions print, the value
+    must come from a 2014 entry."""
+    by, lc = item_source(); out = collections.defaultdict(dict)
+    e14 = lambda n, src=by: [x for x in src.get(n, []) if not bd.is_2024(x)]
+    e24 = lambda n, src=by: [x for x in src.get(n, []) if bd.is_2024(x)]
+    named = lambda tab, key: [e.get(key) for e in (D.get(tab) or []) if isinstance(e, dict)]
+    names = {t: list(D.get(t) or {}) for t in ("itemText", "itemAdvText", "itemSpells", "packs")}
+    names.update({t: list(D.get(t) or []) for t in ("attuneItems", "magicItems", "itemNames", "containers")})
+    names.update({"acItems": named("acItems", "n"), "spellBonusItems": named("spellBonusItems", "n"), "armor": named("armor", "name"), "weapons": named("weapons", "name")})
+    for tab, ns in names.items():
+        for n in ns:
+            if e24(n) and not e14(n): out[tab][n] = "stray"
+    for k in (D.get("magicWeapons") or {}):
+        if e24(k, lc) and not e14(k, lc): out["magicWeapons"][k] = "stray"
+    twin = lambda tab, n: n not in out[tab] and e24(n)
+    for n, t in (D.get("itemText") or {}).items():
+        if twin("itemText", n) and t not in [_forms(x)[0][:1600] for x in e14(n)] and text_is_2024(t, e14(n), e24(n)): out["itemText"][n] = "2024 text"
+    for n, v in (D.get("itemAdvText") or {}).items():
+        if not twin("itemAdvText", n): continue
+        v14 = [x for x in (item_one(bd.build_item_adv_text, i) for i in e14(n)) if x]; v24 = [x for x in (item_one(bd.build_item_adv_text, i) for i in e24(n)) if x]
+        one = lambda s: (s,)
+        if v not in v14 and (not v14 or _like(v, v24, one) >= _like(v, v14, one)): out["itemAdvText"][n] = "2024 text"
+    for n, v in (D.get("itemSpells") or {}).items():
+        if twin("itemSpells", n) and v not in [item_one(bd.build_item_spells, i) for i in e14(n)]: out["itemSpells"][n] = "not the 2014 list"
+    for e in (D.get("acItems") or []):
+        n = e.get("n")
+        if n != "Shield" and twin("acItems", n) and e.get("b") not in [_int(i.get("bonusAc")) for i in e14(n)]: out["acItems"][n] = "not the 2014 bonus"
+    for e in (D.get("spellBonusItems") or []):
+        n = e.get("n")
+        if twin("spellBonusItems", n) and (e.get("atk") or 0, e.get("dc") or 0) not in [(_int(i.get("bonusSpellAttack")) or 0, _int(i.get("bonusSpellSaveDc")) or 0) for i in e14(n)]: out["spellBonusItems"][n] = "not the 2014 bonus"
+    for e in (D.get("weapons") or []):
+        n = e.get("name")
+        if twin("weapons", n) and (e.get("dmg"), e.get("versatile") or "", sorted(e.get("props") or [])) not in [(i.get("dmg1", ""), i.get("dmg2", ""), sorted(bd.WPROP.get(p, p) for p in (i.get("property") or []))) for i in e14(n)]: out["weapons"][n] = "not the 2014 values"
+    for e in (D.get("armor") or []):
+        n = e.get("name"); body = lambda i: (i.get("type") or "").split("|")[0]
+        if twin("armor", n) and (e.get("ac"), e.get("type")) not in [((i.get("ac") or 0) + ((_int(i.get("bonusAc")) or 0) if body(i) in ("LA", "MA", "HA") and i.get("rarity") not in (None, "none") else 0), body(i)) for i in e14(n)]: out["armor"][n] = "not the 2014 values"
+    def pack(i): bd.SRC_TAG = i.get("source"); return bd.build_packs({"item": [i]}).get(i["name"])
+    for n, v in (D.get("packs") or {}).items():
+        if twin("packs", n) and v not in [pack(i) for i in e14(n)]: out["packs"][n] = "not the 2014 contents"
+    return {t: v for t, v in out.items() if v}
+
+LOADER_JS = """async () => { const base = "http://mirror.test"; await fetchBookCatalog(base); const b = await fetch5etoolsBook(base, "DMG"), o = {};
+    ["acItems", "spellBonusItems", "itemText", "itemAdvText", "itemSpells", "magicWeapons", "attuneItems", "magicItems", "itemNames", "armor", "weapons", "packs", "containers"].forEach(k => { o[k] = b[k]; });
+    return o; }"""
+ROWS_JS = """(pairs) => { const row = (n, t) => { if(!t) return null; const r = limitedFromText(n, t); if(!r) return null; const dc = itemFixedDC(t);
+        return {label: dc != null ? `${r.name} (save DC ${dc})` : r.name, max: String(r.max), rec: r.rec}; };
+    const same = [], other = {relabel: 0, gone: 0, equal: 0};
+    for(const n in pairs){ const a = row(n, pairs[n][0]), b = row(n, pairs[n][1]);
+        if(a && b && a.label === b.label && (a.max !== b.max || a.rec !== b.rec)) same.push([n, a.max, b.max]);
+        else if(a && !b) other.gone++; else if(a && b && a.label !== b.label) other.relabel++; else if(a && b) other.equal++; }
+    return {same, other, list: ITEM_USES_2014}; }"""
+async def item_tables(browser):
+    """2014 rules only: each item table against the 2014 entries of the 5etools item files."""
+    D = blob_of((ROOT / "index.html").read_text(encoding="utf-8"))
+    old_html = subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV_ITEMS}:index.html"], capture_output=True, check=True).stdout.decode("utf-8")
+    OLD = blob_of(old_html)
+    now, was = item_judge(D), item_judge(OLD)
+    sizes = ", ".join(f"{len(D.get(t) or [])} {label}" for t, label in (("itemText", "texts"), ("itemSpells", "spell lists"), ("itemAdvText", "advantage lines"), ("acItems", "Armor Class bonuses"), ("magicWeapons", "magic weapons")))
+    check(f"item tables: no value comes from a 2024 entry ({sizes}, and the item names, weapons, armor and packs)", not now and len(D.get("itemText") or {}) > 1000, {t: list(v.items())[:4] for t, v in now.items()})
+    counts = {t: len(v) for t, v in was.items()}
+    check("control: 2.183.0 holds 73 texts, 14 spell lists, 8 advantage lines, 1 Armor Class bonus and 1 magic weapon that are not 2014",
+          counts == {"itemText": 73, "itemSpells": 14, "itemAdvText": 8, "acItems": 1, "magicWeapons": 1}, counts)
+    raws, raws_old = D["_meta"].get("raw") or {}, OLD["_meta"].get("raw") or {}
+    bad = {bk: j for bk, d in raws.items() if (j := item_judge(d))}
+    bad_old = {bk: j for bk, d in raws_old.items() if (j := item_judge(d))}
+    check(f"item tables: the same holds for each of the {len(raws)} per-book copies", len(raws) >= 50 and not bad, list(bad.items())[:2])
+    check(f"control: {len(bad_old)} per-book copies of 2.183.0 hold 4 Armor Class entries that are not 2014",
+          len(bad_old) >= 45 and all(sorted(j) == ["acItems"] and len(j["acItems"]) == 4 for j in bad_old.values()), list(bad_old.items())[:1])
+    by, lc = item_source()
+    e14 = lambda n, src: [x for x in src.get(n, []) if not bd.is_2024(x)]
+    tab = lambda X, t: ({e["n"]: e["b"] for e in X.get(t) or []} if t == "acItems" else (X.get(t) or {}))
+    derive = {"itemText": lambda i: item_one(bd.build_item_text, i), "itemAdvText": lambda i: item_one(bd.build_item_adv_text, i),
+              "itemSpells": lambda i: item_one(bd.build_item_spells, i), "acItems": lambda i: _int(i.get("bonusAc")), "magicWeapons": lambda i: None}
+    gone = D["_meta"].get("dropped2024") or {}; other, wrong, lists, n_set, n_cut = [], [], [], 0, 0
+    for t in ITEM_TABLES:
+        a, b = tab(OLD, t), tab(D, t)
+        changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        if changed != sorted(was.get(t, {})): other.append((t, sorted(set(changed) ^ set(was.get(t, {})))[:6]))
+        for k in changed:
+            vals = [v for v in (derive[t](i) for i in e14(k, lc if t == "magicWeapons" else by)) if v]
+            if (b.get(k) not in vals) if vals else (k in b): wrong.append((t, k))
+            if k not in b and k not in (gone.get(t) or []): lists.append((t, k, "not named"))
+            n_set += k in b; n_cut += k not in b
+        lists += [(t, k, "kept") for k in (gone.get(t) or []) if k in b]
+    check("item tables: the correction changed the values that the control names, and no other", not other, other)
+    check(f"item tables: each of the {n_set} corrected values is the one the baker writes for the 2014 entry, and the {n_cut} keys with no 2014 value are gone", not wrong and n_set == 64 and n_cut == 33, (n_set, n_cut, wrong[:6]))
+    check("item tables: the removal lists name each removed key and no key that a table keeps", not lists, lists[:6])
+
+    tmp = ROOT / "tmp" / "test-out"; tmp.mkdir(parents=True, exist_ok=True); prev = tmp / f"tags-{PREV_ITEMS}.html"; prev.write_text(old_html, encoding="utf-8")
+    async def loader(path):   # the build's own loader reads the Dungeon Master's Guide from the mirror
+        ctx = await browser.new_context(); errs = []
+        async def mirror(route):
+            f = ET / "data" / route.request.url.split("/data/", 1)[-1].split("?")[0]
+            if f.is_file(): await route.fulfill(path=str(f), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"})
+            else: await route.fulfill(status=404, body="", headers={"Access-Control-Allow-Origin": "*"})
+        await ctx.route("http://mirror.test/**", mirror)
+        page = await ctx.new_page(); page.on("pageerror", lambda e: errs.append(str(e)[:200]))
+        await page.goto(path.as_uri(), wait_until="load", timeout=180000)
+        await page.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
+        return ctx, page, await page.evaluate(LOADER_JS), errs
+    ctx, page, book, errs = await loader(ROOT / "index.html")
+    j = item_judge(book)
+    check(f"loader: the Dungeon Master's Guide as this build reads it from the mirror has no 2024 value ({len(book['itemText'])} texts, {len(book['acItems'])} Armor Class bonuses, {len(book['spellBonusItems'])} spell bonus items)",
+          not j and not errs and len(book["itemText"]) > 100 and len(book["acItems"]) > 30 and len(book["spellBonusItems"]) > 30, (j, errs))
+    key = lambda l: sorted((e["n"], e["b"]) for e in l)
+    check("loader: its Armor Class list is the list the baker writes", key(book["acItems"]) == key(bd.build_ac_items()), sorted(set(key(book["acItems"])) ^ set(key(bd.build_ac_items())))[:6])
+    pairs = {n: [OLD["itemText"][n], D["itemText"].get(n)] for n in was["itemText"]}
+    rows = await page.evaluate(ROWS_JS, pairs)
+    check(f"item uses: the list in the code names each corrected item whose Limited Features row keeps its label and changes its numbers (Medallion of Thoughts, 5 charges to 3). The page corrects the other rows by itself: {rows['other']['relabel']} get a new label, {rows['other']['gone']} go, {rows['other']['equal']} do not change",
+          [x[0] for x in rows["same"]] == rows["list"] and ["Medallion of Thoughts", "5", "3"] in rows["same"], rows)
+    await ctx.close()
+    ctx, page, book_old, errs = await loader(prev)
+    j = item_judge(book_old)
+    check("control: the loader of 2.183.0 reads 4 Armor Class entries that are not 2014 from the same mirror", sorted(j) == ["acItems"] and len(j["acItems"]) == 4 and "Scarab of Protection" in j["acItems"], j)
+    await ctx.close()
+
 async def main():
     have_mirror = (ET / "js" / "render.js").is_file()
+    if sys.argv[1:] == ["items"]:   # one part alone
+        if not have_mirror: print("no 5etools mirror: skipped"); return
+        async with async_playwright() as pw:
+            b = await pw.chromium.launch(headless=True); await item_tables(b); await b.close()
+        print("\nFAILED:" if fails else "\nALL PASS", fails if fails else ""); sys.exit(1 if fails else 0)
     seen = data_tags() if have_mirror else collections.Counter()
     tags = sorted(set(seen) | set(FIXED))
     print(f"tags under test: {len(tags)}" + (f" ({sum(seen.values())} uses in the 5etools data)" if have_mirror else " (no 5etools mirror: the fixed list only)"))
@@ -279,6 +449,7 @@ async def main():
                   not wrong, {k: v[:2] for k, v in list(wrong.items())[:6]})
             await upcast_table(b, page)
             await spell_tables(b)
+            await item_tables(b)
             await entry_types(b, page)
             ctl = bd.render_tags("{@scaledamage 4d6|1-9|1d6}") == ref.get("{@scaledamage 4d6|1-9|1d6}") == "1d6"
             check("control: the oracle itself answers 1d6 for Guiding Bolt's tag", ctl, ref.get("{@scaledamage 4d6|1-9|1d6}"))

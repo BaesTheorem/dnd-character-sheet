@@ -1,7 +1,7 @@
 """Rules-text correction tests: the shipped data, and the repair of copies made before the fix.
 The "before" build is read from git (BASE, the last release with the old tag renderer), so this needs the repo's
 history. Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_textfix.py [shipped] [parity] [character] [update] [restore] [stored] [rev2]
+Usage: python3 tests/test_textfix.py [shipped] [parity] [character] [update] [restore] [stored] [rev2] [items]
 `rev2` judges the second text revision (2.182.0): formula lines, list items, markup in names, spell lists of stat
 blocks. Its "before" build is PREV, the last release at revision 1.
 Two more run only by name, because they need the network or a file of yours:
@@ -18,7 +18,8 @@ OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/
 BASE = "c41768e"   # 2.171.0
 LOST = "eccde6f"   # 2.171.1
 PREV = "9c82296"   # 2.181.0, the last release at text revision 1
-REV = 2            # the text revision of this build (TEXT_REV in index.html)
+PREV_ITEMS = "6369c23"   # 2.183.0, the last release with 2024 values in the item tables
+REV = 3            # the text revision of this build (TEXT_REV in index.html)
 ET_DATA = Path(os.path.expanduser(os.environ.get("FIVETOOLS_DATA", "~/My Drive/5etools/data")))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}   # the same list as tests/test_choices.py
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -44,8 +45,18 @@ def old_html(rev=BASE):
 WEIGHT_TABLES = ("itemWeights", "itemVariantAffixes")   # grown by data in 2.174.2, not by the text repair (tests/test_weights.py judges them)
 CLASS_LISTS = "classSpells"   # the main lists grew by seven entries in 2.178.0; they hold names and levels, no text (tests/test_features.py compares each list with the source data)
 VARIANT_BG = set()   # the `_copy` backgrounds: empty shells in the old build, filled by data in 2.180.0 (tests/test_choices.py compares each one with the source data). main() reads the names from the old build
+ITEM_FIX = {}   # {table: names}: the item values that 2.184.0 corrected by data (tests/test_tags.py judges each one). main() reads the names from the two builds
+def no_item_fix(d):   # the same data without those values, in the main tables and in each per-book copy
+    for src in [d] + [v for v in ((d.get("_meta") or {}).get("raw") or {}).values() if isinstance(v, dict)]:
+        for t, names in ITEM_FIX.items():
+            v = src.get(t)
+            if isinstance(v, dict):
+                for n in names: v.pop(n, None)
+            elif isinstance(v, list): src[t] = [e for e in v if (e.get("n") if isinstance(e, dict) else e) not in names]
+    if isinstance(d.get("_meta"), dict): d["_meta"].pop("dropped2024", None)
+    return d
 def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds
-    d = dict(d); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
+    d = no_item_fix(dict(d)); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
     solid = lambda bgs: [b for b in bgs if b["name"] not in VARIANT_BG]
     d["backgrounds"] = solid(d["backgrounds"])
@@ -407,7 +418,7 @@ async def t_rev2(pw, new, old):
         await page.evaluate("dismissIntro()")
         # 2. the data of the last revision 1 build, repaired in the page
         res = await page.evaluate(HEAL, blob_of(prev)); healed = json.loads(res["out"]); want = json.loads(blob_of(new))
-        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None)
+        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d)   # the item tables changed by data in 2.184.0
         diff = [k for k in want if healed.get(k) != want[k]]
         check(f"rev 2 repair: the 2.181.0 data, repaired in the page, equals the shipped data in every field; a second pass changes nothing; one pass took {res['ms']:.0f} ms", healed == want and res["again"] and res["ms"] < 1500, (diff, res["ms"]))
         # 3. every stat block as a companion: the old build's companion, repaired, against a companion made now
@@ -469,7 +480,7 @@ async def t_rev2(pw, new, old):
             return { ver: APP_SEMVER, rev: DATA._meta.textRev, raw: JSON.stringify(DATA._meta.raw || {}), features: document.getElementById("features").value, gen: genFeatures, name: document.getElementById("charname").value,
                      comp: companions.map(c => F.map(k => c[k])), want: companions.map(c => fresh(c.monster)), names: companions.map(c => c.monster), crev: charTextRev, saved: JSON.parse(csGet(KEY) || "{}").textRev }; }""")
         after = marks(json.loads(r["raw"])); card = f"Pact Magic (Warlock {pm_new['level']}). {pm_new['text']}"
-        check("rev 2 update: the new file opens at revision 2 with its per-book copies repaired", r["rev"] == REV and after == {"markup": 0, "object": 0, "backslash": 0} and not up.errs, (r["rev"], after, up.errs))
+        check(f"rev 2 update: the new file opens at revision {REV} with its per-book copies repaired", r["rev"] == REV and after == {"markup": 0, "object": 0, "backslash": 0} and not up.errs, (r["rev"], after, up.errs))
         check("rev 2 update: the character's Pact Magic card has its two formula lines, its four companions equal fresh ones, and the repair is saved",
               r["name"] == "Revision One Hero" and r["features"] == card and r["gen"] == [card] and "Spell save DC = 8 + your proficiency bonus + your Charisma modifier" in card and "\nSpell\nSpell\n" in block
               and r["names"] == ["Knight", "Mage", "Vampire", "Adult Red Dragon"] and r["comp"] == r["want"] and r["crev"] == REV and r["saved"] == REV,
@@ -478,12 +489,99 @@ async def t_rev2(pw, new, old):
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
-TESTS = {"shipped": t_shipped, "parity": t_parity, "character": t_character, "update": t_update, "restore": t_restore, "stored": t_stored, "rev2": t_rev2}
+# ---- item tables (2.184.0) -----------------------------------------------------------------------------------------------
+# Until 2.184.0 five item tables held values of the 2024 reprints (tests/test_tags.py names each one against the 5etools
+# item files). Here: what a player who holds an older copy gets, through the copy's own Update and from stored data.
+# The "before" build is PREV_ITEMS.
+HELD = ["Medallion of Thoughts", "Wand of Web", "Cube of Force", "Scarab of Protection", "Wand of Fear", "Periapt of Health", "Enspelled Staff (Level 1)", "Chime of Opening"]
+AC_2024 = ("Scarab of Protection", "Repulsion Shield", "Shield of the Cavalier", "Quarterstaff of the Acrobat")
+SEED_ITEMS = """(items) => { const el = id => document.getElementById(id), set = (id, v) => { const e = el(id); e.value = v; e.dispatchEvent(new Event('input', {bubbles:true})); };
+    set('charname', 'Item Holder'); set('classlevel', 'Fighter 4');
+    items.forEach(n => addInvItem(n)); compute();   // the inventory is one list that grows a row at a time
+    for(let i = 0; i < NINV; i++){ const nm = el('invname-' + i), cb = el('invequip-' + i); if(nm && cb && items.includes(nm.value)){ cb.checked = true; cb.dispatchEvent(new Event('change', {bubbles:true})); } }
+    ["Scarab of Protection", "Medallion of Thoughts", "Wand of Fear"].forEach((n, k) => { const s = el('attune-' + k); if(![...s.options].some(o => o.value === n)) s.add(new Option(n, n)); s.value = n; s.dispatchEvent(new Event('change', {bubbles:true})); });
+    compute(); refreshLimitedFeatures(); flushSave(); }"""
+STATE_ITEMS = """() => { const el = id => document.getElementById(id), rows = {};
+    for(let i = 0; i < NLIMITED; i++){ const e = el('lfname-' + i), n = ((e && e.value) || '').trim(); if(n) rows[n] = el('lfmax-' + i).value + ' / ' + el('lfrec-' + i).value; }
+    const raw = DATA._meta.raw || {}, T = DATA.itemText || {}, bad = /^(Scarab of Protection|Repulsion Shield|Shield of the Cavalier|Quarterstaff of the Acrobat)$/;
+    return { rows, ac: acItemsState().bonus, spells: grantedSpellRows().filter(r => r.kind === "Item").map(r => r.source + ": " + r.spell + (r.use ? " (" + r.use + ")" : "")).sort(),
+             equipped: [...document.querySelectorAll('.invequip')].filter(c => c.checked).map(c => el('invname-' + c.dataset.r).value).sort(),
+             med: (T["Medallion of Thoughts"] || "").slice(0, 28), staff: "Enspelled Staff (Level 1)" in T, adv: ["Periapt of Health", "Talisman of Pure Good"].filter(n => n in (DATA.itemAdvText || {})),
+             topAc: (DATA.acItems || []).filter(e => bad.test(e.n)).length, rawAc: Object.values(raw).reduce((n, d) => n + (d.acItems || []).filter(e => bad.test(e.n)).length, 0),
+             own: T["Zz Player's Own Item"] || null, rev: DATA._meta.textRev, crev: charTextRev, saved: JSON.parse(csGet(KEY) || "{}").textRev, code: TEXT_REV, name: el('charname').value }; }"""
+async def t_items(pw, new, old):
+    prev = old_html(PREV_ITEMS); P = json.loads(blob_of(prev))
+    work = OUT / "textfix-items"; work.mkdir(exist_ok=True); (work / "prev.html").write_text(prev, encoding="utf-8")
+    server = None
+    try:
+        b = await pw.chromium.launch(headless=True); before = {}
+        # 1. a 2.183.0 copy with a character who holds the items updates itself (its own merge code writes the new file)
+        async def seed(pg):
+            await pg.evaluate(SEED_ITEMS, HELD); await pg.wait_for_timeout(1200)
+            before.update(await pg.evaluate(STATE_ITEMS)); await pg.evaluate("flushSave()")
+        await press_update(b, work / "prev.html", work / "updated.html", build=(ROOT / "index.html").read_bytes(), prep=seed)
+        rb = before.get("rows", {})
+        check("items (control): the character of 2.183.0 has 5 charges on the Medallion of Thoughts, save DC 13 on the Wand of Web, 10 charges and a save DC on the Cube of Force, a row for a 2024 staff, +1 Armor Class from the Scarab of Protection, and the Fear and Knock spells",
+              rb.get("Medallion of Thoughts (save DC 13)") == "5 / Dawn" and rb.get("Wand of Web (save DC 13)") == "7 / Dawn" and rb.get("Cube of Force (save DC 17)") == "10 / Dawn" and "Enspelled Staff (Level 1)" in rb
+              and before["ac"] == 1 and "Wand of Fear: Fear (3 charges)" in before["spells"] and "Chime of Opening: Knock" in before["spells"] and before["adv"] == ["Periapt of Health", "Talisman of Pure Good"], before)
+        made = json.loads(blob_of((work / "updated.html").read_text(encoding="utf-8")))
+        raw_ac = sum(1 for d in (made["_meta"].get("raw") or {}).values() for e in d.get("acItems", []) if e["n"] in AC_2024)
+        check("items update (control): the 2.183.0 build's merge takes the corrected main tables and removes the keys of the removal lists, and it leaves its per-book copies and its revision as they were",
+              made["_meta"].get("textRev") == 2 and raw_ac >= 180 and made["itemText"]["Medallion of Thoughts"].startswith("The medallion has 3 charges") and "Enspelled Staff (Level 1)" not in made["itemText"]
+              and not any(e["n"] in AC_2024 for e in made["acItems"]) and "Chime of Opening" not in made["itemSpells"] and "niko's mace" not in made["magicWeapons"] and "Periapt of Health" not in made["itemAdvText"],
+              (made["_meta"].get("textRev"), raw_ac, made["itemText"].get("Medallion of Thoughts", "")[:40]))
+        up = await boot(await b.new_context(user_agent=UA), (work / "updated.html").as_uri())
+        r = await up.evaluate(STATE_ITEMS); ra = r["rows"]
+        check(f"items update: the new file runs this build's code (text revision {REV}, the old copy ran {before.get('code')}), its data is at revision {REV}, and no per-book copy holds a 2024 Armor Class entry",
+              r["code"] == REV and before.get("code") == REV - 1 and r["rev"] == REV and r["rawAc"] == 0 and r["topAc"] == 0 and not up.errs, (r["code"], before.get("code"), r["rev"], r["rawAc"], up.errs))
+        check("items update: the character's rows follow the 2014 text (3 charges on the Medallion of Thoughts, save DC 15 on the Wand of Web, 36 charges and no save DC on the Cube of Force, no row for the 2024 staff), and the repair is saved",
+              r["name"] == "Item Holder" and ra.get("Medallion of Thoughts (save DC 13)") == "3 / Dawn" and ra.get("Wand of Web (save DC 15)") == "7 / Dawn" and "Wand of Web (save DC 13)" not in ra
+              and ra.get("Cube of Force") == "36 / Dawn" and "Cube of Force (save DC 17)" not in ra and "Enspelled Staff (Level 1)" not in ra and r["crev"] == REV and r["saved"] == REV, (ra, r["crev"], r["saved"]))
+        check("items update: the Scarab of Protection adds no Armor Class, the Wand of Fear casts Command and no Fear spell, the Chime of Opening and the Cube of Force cast no spell, and the Periapt of Health has no advantage line",
+              r["ac"] == 0 and "Wand of Fear: Command (1 charge)" in r["spells"] and not any(s.startswith(("Wand of Fear: Fear", "Chime of Opening", "Cube of Force")) for s in r["spells"]) and r["adv"] == [], (r["ac"], r["spells"], r["adv"]))
+        # 2. a browser that stored the 2.183.0 data (same data version, so the stored copy wins at boot)
+        lean = {k: v for k, v in P.items() if k != "monsters"}; lean["_meta"] = {k: v for k, v in P["_meta"].items() if k != "raw"}
+        lean["itemText"] = dict(lean["itemText"], **{"Zz Player's Own Item": "Mine. It has 2 charges and regains them at dawn."})
+        raw = {bk: {"acItems": d["acItems"]} for bk, d in list(P["_meta"]["raw"].items())[:3] if d.get("acItems")}
+        payload = json.dumps(lean, ensure_ascii=False, separators=(",", ":"))
+        with socket.socket() as k:
+            k.settimeout(0.5); live = k.connect_ex(("127.0.0.1", PORT)) == 0
+        if not live:
+            server = subprocess.Popen([sys.executable, str(ROOT / "tests" / "serve.py"), "--root", str(ROOT), "--port", str(PORT)]); time.sleep(1.5)
+        ctx = await b.new_context(service_workers="block"); page = await ctx.new_page(); await page.goto(f"http://127.0.0.1:{PORT}/version.json")
+        fit = await page.evaluate("([p, r]) => { try { localStorage.setItem('dnd-sheet-sources', p); localStorage.setItem('dnd-sheet-sources-raw', r); return true; } catch (e) { return String(e.name); } }", [payload, json.dumps(raw)])
+        if fit is not True: print(f"SKIP items stored: the old data ({len(payload):,} chars) does not fit this browser's storage ({fit})")
+        else:
+            page = await boot(ctx, f"http://127.0.0.1:{PORT}/?web")
+            s = await page.evaluate("""() => { const st = JSON.parse(localStorage.getItem('dnd-sheet-sources') || 'null'), sr = JSON.parse(localStorage.getItem('dnd-sheet-sources-raw') || 'null') || {};
+                const bad = /^(Scarab of Protection|Repulsion Shield|Shield of the Cavalier|Quarterstaff of the Acrobat)$/, base = JSON.parse(document.getElementById('source-data').textContent);
+                const same = t => Object.keys(base[t]).filter(n => n in DATA[t] && JSON.stringify(DATA[t][n]) !== JSON.stringify(base[t][n])).length;
+                return { stored: DATA === undefined ? null : (DATA._meta.books || []).length, diff: [same("itemText"), same("itemAdvText"), same("itemSpells")], own: DATA.itemText["Zz Player's Own Item"] || null,
+                         gone: ["Enspelled Staff (Level 1)", "Wave", "Dread Helm"].filter(n => n in DATA.itemText).concat(["Chime of Opening"].filter(n => n in DATA.itemSpells), ["Periapt of Health"].filter(n => n in DATA.itemAdvText), Object.keys(DATA.magicWeapons).filter(n => n === "niko's mace")),
+                         topAc: DATA.acItems.filter(e => bad.test(e.n)).length, rawBooks: Object.keys(DATA._meta.raw || {}).length, rawAc: Object.values(DATA._meta.raw || {}).reduce((n, d) => n + (d.acItems || []).filter(e => bad.test(e.n)).length, 0),
+                         rev: DATA._meta.textRev, st: st && [st._meta.textRev, (st.itemText["Medallion of Thoughts"] || "").slice(0, 28), "Enspelled Staff (Level 1)" in st.itemText, st.acItems.filter(e => bad.test(e.n)).length, st.itemText["Zz Player's Own Item"] ? 1 : 0],
+                         sr: Object.values(sr).reduce((n, d) => n + (d.acItems || []).filter(e => bad.test(e.n)).length, 0) }; }""")
+            check("items stored: the stored data takes the build's value for each item that both have, loses the removed keys in the main tables and in its per-book copies, and keeps the player's own entry",
+                  s["diff"] == [0, 0, 0] and s["own"] and s["gone"] == [] and s["topAc"] == 0 and s["rawBooks"] == 3 and s["rawAc"] == 0 and s["rev"] == REV and not page.errs, (s, page.errs))
+            check("items stored: the corrected copy is written back, so this runs once (control: the stored data held 5 charges, the 2024 staff and 4 Armor Class entries in each per-book copy)",
+                  s["st"] == [REV, "The medallion has 3 charges.", False, 0, 1] and s["sr"] == 0 and P["itemText"]["Medallion of Thoughts"].startswith("The medallion has 5 charges") and "Enspelled Staff (Level 1)" in P["itemText"]
+                  and sum(1 for d in raw.values() for e in d["acItems"] if e["n"] in AC_2024) == 12, s)
+        await b.close()
+    finally:
+        if server: server.terminate()
+        shutil.rmtree(work, ignore_errors=True)
+
+TESTS = {"shipped": t_shipped, "parity": t_parity, "character": t_character, "update": t_update, "restore": t_restore, "stored": t_stored, "rev2": t_rev2, "items": t_items}
 BY_NAME = {"live": t_live, "copy": t_copy}   # need the network, or a file of yours
 
 async def main():
     names = sys.argv[1:] or list(TESTS); TESTS.update(BY_NAME)
     new = (ROOT / "index.html").read_text(encoding="utf-8"); old = old_html()
+    was, now = json.loads(blob_of(old_html(PREV_ITEMS))), json.loads(blob_of(new))
+    for t in ("itemText", "itemAdvText", "itemSpells", "acItems", "magicWeapons"):
+        flat = lambda v: {e["n"]: e["b"] for e in v} if isinstance(v, list) else (v or {})
+        pairs = [(was.get(t), now.get(t))] + [(d.get(t), (now["_meta"]["raw"].get(bk) or {}).get(t)) for bk, d in was["_meta"]["raw"].items()]
+        ITEM_FIX[t] = {n for a, b in pairs for n in set(flat(a)) | set(flat(b)) if flat(a).get(n) != flat(b).get(n)}
     VARIANT_BG.update(b["name"] for b in json.loads(blob_of(old))["backgrounds"] if not (b.get("feature") or {}).get("name") and b["name"] != "Custom Background")
     async with async_playwright() as pw:
         for n in names:
