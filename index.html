@@ -1005,6 +1005,11 @@
   .pick-desc{font-size:11px; color:var(--muted); line-height:1.55; white-space:pre-line; padding:3px 0 4px 14px}
   .feat-list{border:1px solid var(--line); padding:4px 10px; max-height:300px; overflow:auto; margin-top:4px}
   #wiz-pending{margin-top:14px}
+  .wiz-pend-head.wiz-made-head, body.dark .wiz-pend-head.wiz-made-head{ color:var(--muted); margin-top:12px }
+  .wiz-pend-row.wiz-made-row, body.dark .wiz-pend-row.wiz-made-row{ background:transparent; border-color:var(--line) }
+  #wiz-optfeats:not(:empty){ margin-top:14px }
+  .pick-locked input{ opacity:.55 }
+  .pick-why{ font-weight:400; font-size:.82em; color:var(--muted); margin-left:4px }
   .wiz-pend-head{font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#9a3412; margin:0 0 6px}
   .wiz-pend-row{display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid #fed7aa; background:#fff7ed; margin:5px 0; font-size:13px}
   .wiz-pend-row .lbl2{flex:1; font-weight:600; margin:0}
@@ -1163,7 +1168,7 @@
   .inf-picklist, .of-picklist{margin-bottom:4px}
   .inf-up, .of-up{display:flex; gap:8px; align-items:flex-start; padding:5px 2px; border-bottom:1px solid var(--line)}
   .inf-up.chosen, .of-up.chosen{background:color-mix(in srgb, var(--accent) 8%, transparent)}
-  .inf-pick, .of-take{flex:0 0 auto; width:24px; height:24px; border:1px solid var(--line); background:var(--card); cursor:pointer; font-size:13px; line-height:1}
+  .inf-pick, .of-take{flex:0 0 auto; width:24px; height:24px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; font-size:13px; line-height:1}
   .inf-up.chosen .inf-pick, .of-up.chosen .of-take{background:var(--accent); color:#fff; border-color:var(--accent)}
   .inf-up.locked, .of-up.locked{opacity:.5}
   .inf-up.locked .inf-pick, .of-up.locked .of-take{cursor:not-allowed; color:var(--muted)}
@@ -2500,7 +2505,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.175.0", date:"2026-12-01", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.176.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3461,6 +3466,7 @@
           <div id="wiz-hp"></div>
           <div id="wiz-levelmethod"></div>
           <div id="wiz-spells"></div>
+          <div id="wiz-optfeats"></div>
           <div id="wiz-pending"></div>
         </div>
         <div class="wiz-step" data-step="3" hidden="">
@@ -3746,11 +3752,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v659 (2026-12-01)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v660 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.175.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.176.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3758,6 +3764,17 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v660", semver:"2.176.0", items:[
+      "The Genie: the builder asks for your patron's kind. The spell picker and the Spells page then offer that kind's spells only, and at 6th level the Defenses chips show the resistance Elemental Gift gives that kind. Before, a Genie warlock got the spells of all four kinds.",
+      "Circle of the Land, Divine Soul, Path of the Giant and Arcane Archer ask for their choice the same way (land, affinity, cantrip). Each one got every option before: a Land druid had the spells of all eight lands prepared. A Divine Soul sorcerer can now pick from the cleric list.",
+      "Eldritch Invocations, Metamagic, Maneuvers, Arcane Shots and Runes are in the builder's Class step, and each pick you still have is a pending decision there. The Features tab keeps the same lists. The class-decision flag on the sheet now names what is open.",
+      "The builder shows the choices you made (subclass, subclass options, fighting style, pact boon, favored enemy or terrain) under Choices made. Change one there. You no longer have to remove the class.",
+      "Language pickers are grouped: Standard languages, then Exotic and secret languages marked as needing your DM's permission, then the languages of each other book. In the loaded 2014 books, every background's language of your choice is a standard language.",
+      "A background that picks from its own list has a picker for it now (Golgari Agent: Elvish, Giant or Kraul; Haunted One; Feylost and five more), and the text \"choose 1 (…)\" no longer lands on the Languages line. Clan Crafter gives its free language only to a character who already speaks Dwarvish. A race's \"Other\" language has its name (Kalashtar: Quori).",
+      "The builder's spell picker offers the spells your subclass, background and race add while you build, with a tag that says where each one comes from. Spells the subclass gives outright show as locked. A spell from outside the class list lands in the row of its own level (Fireball went to level 1).",
+      "Subclass spells that are always prepared no longer count against the prepared limit before you reach their level. A 1st-level Life cleric showed 8 prepared spells it did not have, which filled the limit. Characters you already have are corrected when you open them. A sorcerer's subclass spells (Aberrant Mind) arrive at the right level, in the row of their spell level.",
+      "A blank or single-character export no longer carries the builder's panels. In dark mode the + buttons of the invocation and infusion lists are visible. A subclass no longer gets an empty feature card at 3rd level.",
+    ]},
     {v:"v659", semver:"2.175.0", items:[
       "On an iPhone or iPad the welcome guide no longer explains the HTML file. In a Safari tab it shows how to add the sheet to your Home Screen, with the steps for your iOS version, and offers to save the characters already in the tab first. In an in-app browser it says to open the page in Safari. In the Home Screen app it says how to back up with Save.",
       "The iOS tip under the toolbar has a Show me how button that opens those steps. It no longer says to tap Share, which on iOS 26 and later sits behind Safari's page menu.",
@@ -5205,6 +5222,10 @@
     { const runes = (typeof optFeats !== "undefined" ? optFeats : []).filter(x => x.type === "Rune").map(x => (x.name||"").toLowerCase());   // Rune Knight rune passives
       if(runes.includes("hill rune")){ add("Resistance: poison", "Hill Rune"); add("Adv. on saves vs. being poisoned", "Hill Rune"); }
       if(runes.includes("storm rune")) add("Can't be surprised (while not incapacitated)", "Storm Rune"); }
+    (charClasses||[]).forEach(w => { const pick = subSpellPick(w), sub = pick && subOf(w); if(!sub) return;   // a "choose one" subclass whose feature names a damage type per option (The Genie's Elemental Gift)
+      (sub.features||[]).forEach(f => { if((f.level||1) > w.level || !/\bresistance to\b/i.test(f.text||"")) return;
+        const m = new RegExp("\\b([a-z]+) \\(" + pick.replace(/[^a-z ]/gi, "") + "\\)", "i").exec(f.text||"");
+        if(m) add("Resistance: " + m[1].toLowerCase(), f.name); }); });
     const txt = (DATA && DATA.itemAdvText) || {}, aset = attuneSet(), attd = attunedNames();
     for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = ($("invname-"+i).value||"").trim();
       if(!cb || !cb.checked || !nm) continue; const lc = nm.toLowerCase();
@@ -5716,11 +5737,11 @@
   // Companion flag for the OTHER overdue level decisions the builder tracks (subclass + subclass options).
   function updateDecisionsFlag(){
     const flag = $("decisions-flag"); if(!flag) return;
-    const n = (DATA && charClasses.length) ? pendingFor(charClasses).length : 0;
+    const pend = (DATA && charClasses.length) ? pendingFor(charClasses) : [], n = pend.length;
     if(n > 0){
       flag.style.display = "";
       flag.innerHTML = "⚠ " + n + " class decision" + (n>1?"s":"") + " to make" +
-        "<span class=\"sub\">Subclass / subclass options still unchosen. Click to open the class builder.</span>";
+        "<span class=\"sub\">" + esc(pend.slice(0, 2).map(p => p.label).join(" · ") + (n > 2 ? " · " + (n - 2) + " more" : "")) + ". Click to open the class builder.</span>";
     } else flag.style.display = "none";
   }
   function abilityOptions(sel){
@@ -7632,7 +7653,8 @@
   function scrubCharacterDom(root){
     root.querySelectorAll(".ta-print").forEach(m => { m.textContent = ""; });
     ["#feat-cards", "#companion-list", "#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl",   // rendered from character data,
-     "#action-econ", "#ac-items-auto", "#search-results"].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // all rebuilt on open
+     "#action-econ", "#ac-items-auto", "#search-results",
+     "#optfeat-inner", "#wiz-chosen", "#wiz-hp", "#wiz-spells", "#wiz-optfeats", "#wiz-pending", "#wiz-bg-lang"   /* the builder's panels and the optional-feature card: the class build, spell picks, invocations */].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // all rebuilt on open
     const ah = root.querySelector("#armor-hint"); if(ah){ ah.textContent = ""; ah.style.display = "none"; }
     root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });   // the Mini cut-outs paint the portrait as a background
     root.querySelectorAll(".sheet input[value]").forEach(i => { if(!/^(checkbox|radio|button|submit)$/i.test(i.type || "")) i.removeAttribute("value"); });
@@ -7846,24 +7868,64 @@
     "Heart Weaver's Primer":"Wizard", "Libram of Souls and Flesh":"Wizard", "Planecaller's Codex":"Wizard",
     "Protective Verses":"Wizard", "Grimoire Infinitus":"Wizard",
   };
-  function characterExpandedSpells(forClass){
+  // ---- "Choose ONE" subclass spell sets ----
+  // The source data gives a subclass several spell blocks when the player takes one of them: The Genie's kind, a Land
+  // druid's land, Divine Soul's affinity. The baked subclass holds the union of the blocks, so this table says which
+  // spells go with which option. It holds names and levels only. tests/test_choices.py generates it from the source data
+  // and compares it again on each run. groups[x] lists only the spells that some options lack. "also" names a class
+  // whose whole list the subclass adds. The pick lives in w.subOpts[label], beside the subclass's other options.
+  const SUBCLASS_SPELL_GROUPS = /*@GEN*/{"Barbarian|Path of the Giant":{"label":"Giant Power cantrip","level":3,"groups":{"Druidcraft":["Druidcraft"],"Thaumaturgy":["Thaumaturgy"]}},"Druid|Circle of the Land":{"label":"Land","level":3,"groups":{"Arctic":["Commune with Nature","Cone of Cold","Freedom of Movement","Hold Person","Ice Storm","Sleet Storm","Slow","Spike Growth"],"Coast":["Conjure Elemental","Control Water","Freedom of Movement","Mirror Image","Misty Step","Scrying","Water Breathing","Water Walk"],"Desert":["Blight","Blur","Create Food and Water","Hallucinatory Terrain","Insect Plague","Protection from Energy","Silence","Wall of Stone"],"Forest":["Barkskin","Call Lightning","Commune with Nature","Divination","Freedom of Movement","Plant Growth","Spider Climb","Tree Stride"],"Grassland":["Daylight","Divination","Dream","Freedom of Movement","Haste","Insect Plague","Invisibility","Pass without Trace"],"Mountain":["Lightning Bolt","Meld into Stone","Passwall","Spider Climb","Spike Growth","Stone Shape","Stoneskin","Wall of Stone"],"Swamp":["Darkness","Freedom of Movement","Insect Plague","Locate Creature","Melf's Acid Arrow","Scrying","Stinking Cloud","Water Walk"],"Underdark":["Cloudkill","Gaseous Form","Greater Invisibility","Insect Plague","Spider Climb","Stinking Cloud","Stone Shape","Web"]}},"Fighter|Arcane Archer":{"label":"Arcane Archer Lore cantrip","level":3,"groups":{"Prestidigitation":["Prestidigitation"],"Druidcraft":["Druidcraft"]}},"Sorcerer|Divine Soul":{"label":"Divine Magic affinity","level":1,"groups":{"Good":["Cure Wounds"],"Evil":["Inflict Wounds"],"Law":["Bless"],"Chaos":["Bane"],"Neutrality":["Protection from Evil and Good"]},"also":"Cleric"},"Warlock|The Genie":{"label":"Genie Kind","level":1,"groups":{"Dao":["Meld into Stone","Sanctuary","Spike Growth","Stone Shape","Wall of Stone"],"Djinni":["Greater Invisibility","Gust of Wind","Seeming","Thunderwave","Wind Wall"],"Efreeti":["Burning Hands","Fire Shield","Fireball","Flame Strike","Scorching Ray"],"Marid":["Blur","Cone of Cold","Control Water","Fog Cloud","Sleet Storm"]}}}/*@END*/;
+  function subSpellEntry(w){ return (w && w.sub && SUBCLASS_SPELL_GROUPS[w.name + "|" + w.sub]) || null; }
+  function subSpellGroup(w){ const g = subSpellEntry(w); return (g && g.groups) ? g : null; }   // null when the subclass has no "choose one" spell set
+  function subSpellPick(w){ const g = subSpellGroup(w), v = g && (w.subOpts||{})[g.label]; return (v && g.groups[v]) ? v : ""; }
+  function subSpellOk(w, name){   // false for a spell of an option this character did not take, or has not chosen yet
+    const g = subSpellGroup(w); if(!g) return true;
+    const k = String(name||"").toLowerCase(), pick = subSpellPick(w); let grouped = false, mine = false;
+    Object.keys(g.groups).forEach(o => { if(g.groups[o].some(n => n.toLowerCase() === k)){ grouped = true; if(o === pick) mine = true; } });
+    return !grouped || mine;
+  }
+  function spellCanon(n){ const d = spellData(n); return (d && d.name) || n; }   // the baked subclass lists title-case every word ("Wall Of Stone")
+  function subOf(w){ const c = w && DATA && findBy(DATA.classes, w.name); return (w && w.sub && c && (c.subclasses||[]).find(s => s.name === w.sub)) || null; }
+  function casterKeyOf(w){ const k = w.sub ? `${w.name} (${w.sub})` : null; return (k && CASTERS[k]) ? k : (CASTERS[w.name] ? w.name : null); }
+  // What a subclass gives this character NOW: the level it reached and the option it took. prepared[].l is the real spell
+  // level (the baked list stores the class level that grants the spell). expanded = spells added to the class list.
+  function subSpellGrants(w, sub){
+    const out = {cantrips:[], prepared:[], expanded:[]};
+    if(!w || !sub) return out;
+    (sub.spells||[]).forEach(sp => { if(!subSpellOk(w, sp.n)) return;
+      if(!((sp.l||0) > 0)){ out.cantrips.push(spellCanon(sp.n)); return; }
+      if(w.level != null && w.level < sp.l) return;
+      const d = spellData(sp.n); out.prepared.push({n:spellCanon(sp.n), l:(d && typeof d.level === "number") ? d.level : 1}); });
+    (sub.expanded||[]).forEach(sp => { if(subSpellOk(w, sp.n)) out.expanded.push({n:spellCanon(sp.n), l:sp.l||0}); });
+    const g = subSpellEntry(w);
+    if(g && g.also && (w.level == null || w.level >= (g.level||1))) ((DATA.classSpells && DATA.classSpells[g.also])||[]).forEach(sp => out.expanded.push({n:sp.n, l:sp.l||0}));
+    return out;
+  }
+  // Lower-case names the subclass behind caster `key` gives outright: never a pick, never counted against a limit.
+  function subAlwaysFor(key, classes){
+    const out = {cantrips:new Set(), spells:new Set()};
+    (classes || charClasses || []).forEach(w => { if(!(w.name === key || `${w.name} (${w.sub})` === key)) return;
+      const gr = subSpellGrants(w, subOf(w)); gr.cantrips.forEach(n => out.cantrips.add(n.toLowerCase())); gr.prepared.forEach(sp => out.spells.add(sp.n.toLowerCase())); });
+    return out;
+  }
+  function characterExpandedSpells(forClass, ctx){   // ctx = the builder's state {classes, bg, race} while a character is still being built (the sheet holds none of it yet)
     if(!DATA) return [];
     const out = [], seen = new Set(), add = sp => { const k = (sp.n||"").toLowerCase(); if(sp.n && !seen.has(k)){ seen.add(k); out.push({n:sp.n, l:sp.l||0}); } };
-    (charClasses||[]).forEach(w => {                              // a subclass's spell grants belong to THAT subclass's class
+    ((ctx && ctx.classes) || charClasses || []).forEach(w => {     // a subclass's spell grants belong to THAT subclass's class
       const c = findBy(DATA.classes, w.name);
       const sub = w.sub && c && (c.subclasses||[]).find(s => s.name === w.sub);
       if(!sub) return;
       const mine = !forClass || forClass === w.name || String(forClass).startsWith(w.name + " (") || `${w.name} (${w.sub})` === forClass;
       if(!mine) return;
-      (sub.expanded||[]).forEach(add);                            // Warlock-patron style "added to your spell list" options
+      const gr = subSpellGrants(w, sub);                          // only the levels reached and, for a "choose one" subclass, the option taken
+      gr.expanded.forEach(add);                                   // Warlock-patron style "added to your spell list" options
       // Always-prepared subclass spells (Cleric domain, Paladin oath, Artificer specialist) join the list so they render as
-      // checkable rows. Their stored level is the ACQUISITION level, so resolve the real spell level from the spell data and
-      // only include the ones you've reached.
-      (sub.spells||[]).forEach(sp => { if((sp.l||0) > 0 && (w.level == null || w.level >= sp.l)){ const d = spellData(sp.n); add({n:sp.n, l:(d && typeof d.level === "number") ? d.level : 1}); } });
+      // checkable rows.
+      gr.prepared.forEach(add);
     });
-    const bg = findBy(DATA.backgrounds, (($("background")||{}).value)||"");   // background / subrace "added to your spell list" → any class you can cast with
+    const bg = findBy(DATA.backgrounds, (ctx && ctx.bg) || (($("background")||{}).value)||"");   // background / subrace "added to your spell list" → any class you can cast with
     if(bg && bg.expanded) bg.expanded.forEach(add);
-    const rc = findBy(DATA.races, (($("race")||{}).value)||"");
+    const rc = findBy(DATA.races, (ctx && ctx.race) || (($("race")||{}).value)||"");
     if(rc && rc.expanded) rc.expanded.forEach(add);
     featGrantedSpells().forEach(n => { const d = spellData(n); add({n, l:(d && typeof d.level === "number") ? d.level : 1}); });   // "you learn ..." feats add their spells to your list
     const isp = (DATA && DATA.itemSpells) || {};                  // equipped spellbook items add their list to the matching class
@@ -7884,11 +7946,11 @@
     return extra.length ? base.concat(extra) : base;   // new array — never mutate the shared DATA list
   }
   // Names of every spell available to a class at a given level (for the per-row dropdown); null if the class has no list.
-  function classSpellNamesAt(cls, l){
+  function classSpellNamesAt(cls, l, ctx){
     const src = SPELL_LIST_FROM[cls] || cls;       // EK/AT borrow the wizard list
     const list = (DATA && DATA.classSpells && DATA.classSpells[src]) || null;
     let names = (list && list.length) ? list.filter(sp => (sp.l||0) === l).map(sp => sp.n) : null;
-    const ex = characterExpandedSpells(cls).filter(sp => (sp.l||0) === l).map(sp => sp.n);   // expanded spells (guild/patron) become selectable options at their level
+    const ex = characterExpandedSpells(cls, ctx).filter(sp => (sp.l||0) === l).map(sp => sp.n);   // expanded spells (guild/patron) become selectable options at their level
     if(ex.length){ names = names || []; const have = new Set(names.map(n => n.toLowerCase()));
       ex.forEach(n => { if(!have.has(n.toLowerCase())){ have.add(n.toLowerCase()); names.push(n); } }); }
     return names;
@@ -9734,15 +9796,12 @@
     return Math.max(1, m + (half ? Math.floor(slvl/2) : slvl));   // Wizard/Cleric/Druid: mod + level; Paladin/Artificer: mod + ½ level
   }
   // Subclass spells that are ALWAYS prepared (domain/oath/specialist) — they're free, so they don't count against the cap.
-  function alwaysPreparedNames(cls){
+  function alwaysPreparedNames(cls, classes){   // classes = the builder's list while it is open (default: the saved build)
     const out = new Set();
     if(!DATA) return out;
-    (charClasses||[]).forEach(w => {
+    (classes || charClasses || []).forEach(w => {
       if(cls && !(w.name === cls || `${w.name} (${w.sub})` === cls)) return;   // only this sheet's caster class
-      const c = findBy(DATA.classes, w.name);
-      const sub = w.sub && c && (c.subclasses||[]).find(s => s.name === w.sub);
-      if(!sub) return;
-      (sub.spells||[]).forEach(sp => { if((sp.l||0) > 0 && (w.level == null || w.level >= (sp.l||0))) out.add((sp.n||"").toLowerCase()); });
+      subSpellGrants(w, subOf(w)).prepared.forEach(sp => out.add(sp.n.toLowerCase()));   // the levels reached, and one option of a "choose one" subclass
     });
     return out;
   }
@@ -9757,7 +9816,8 @@
     const cls = sEl(inst,"spellclass").value, info = CASTERS[cls], always = alwaysPreparedNames(cls), F = freeOf(inst);
     const isFree = name => always.has((name||"").toLowerCase()) || !!F[name];   // granted/always-prepared → free of the cap
     let cur = 0, freeCount = 0;   // cur = prepared spells that COUNT; freeCount = prepared-but-granted
-    if(info.fullList){ const P = preparedOf(inst); Object.keys(P).forEach(n => { if(!P[n]) return; if(isFree(n)) freeCount++; else cur++; }); }
+    if(info.fullList){ const P = preparedOf(inst), top = spellMaxByInst[inst];   // count the rows the table shows: a mark on a spell that is off the list, or above the top slot level, is not a prepared spell
+      (classSpellList(cls)||[]).forEach(sp => { if(!((sp.l||0) > 0 && sp.l <= top)) return; if(isFree(sp.n)) freeCount++; else if(P[sp.n]) cur++; }); }
     else { const SE = spellEntriesByInst[inst] || {}; for(let l=1;l<=9;l++) (SE[l]||[]).forEach(r => {
       if(!(r.name||"").trim()) return; const free = r.free || always.has((r.name||"").toLowerCase());
       if(!(r.prep || free)) return; if(free) freeCount++; else cur++; }); }
@@ -10958,6 +11018,7 @@
     const prunedCustom = {}; Object.keys(customSpells).forEach(k => { if(usedSpellNames.has(k)) prunedCustom[k] = customSpells[k]; });
     data.customSpells = prunedCustom;
     data.preparedByInst = preparedByInst;
+    data.grantRev = charGrantRev;   // subclass spell marks cleaned (migrateSubSpellGrants)
     data.freeByInst = freeByInst;
     data.spellMaxByInst = spellMaxByInst;
     data.spellEntries = spellEntriesByInst[0];            // backward-compat: an older reader still sees sheet 0
@@ -11085,6 +11146,7 @@
     hitDieFaces = (data && typeof data.hitDieFaces === "number") ? data.hitDieFaces : null;
     if(hitDieFaces == null && data){ const m = String(data.hitdice||"").match(/d(\d+)/); if(m) hitDieFaces = +m[1]; }   // legacy "5d8" → 8
     charClasses = (data && Array.isArray(data.charClasses)) ? data.charClasses : [];
+    charGrantRev = data ? (data.grantRev || 0) : SPELLGRANT_REV;   // a new sheet has nothing to clean
     charCustomBg = (data && data.charCustomBg && typeof data.charCustomBg === "object") ? data.charCustomBg : null;
     charBgChoices = (data && data.charBgChoices && typeof data.charBgChoices === "object") ? data.charBgChoices : null;
     charRaceChoices = (data && data.charRaceChoices && typeof data.charRaceChoices === "object") ? data.charRaceChoices : null;
@@ -11200,6 +11262,7 @@
     lgSetBase(); renderCombatBar();   // Session Log: XP/level changes count from the character as loaded   // "10 darts" (starting-gear text of builds before 2.172.3) → Dart ×10
     if(migrateRaceSpeed()){ compute(); save(); }   // re-derive race speeds a stale/unresolved race left wrong (recompute so the Speed box picks it up), then persist
     if(migrateStaleToolProse()) save();   // repair pre-2.122.1 garbled class tool-prof text, then persist the cleanup
+    if(migrateSubSpellGrants()) save();   // subclass spells an older build marked as prepared for every level and every option
     if(promoteDefNotes()) save();   // promote any player-typed defense lines already in the notes box into badges (migrates existing characters)
   }
   let saveTimer = null;
@@ -12181,7 +12244,7 @@
     $("classlevel").value = buildClassLevelStr(wizClasses);
     syncAsiSlots(); updateAsiFlag();
   }
-  function renderBuilder(){ renderClassList(); renderClassDetail(wizFocus); renderChosenClasses(); renderHpPanel(); renderWizLevelMethod(); renderSpellPicker(); renderWizPending(); }
+  function renderBuilder(){ renderClassList(); renderClassDetail(wizFocus); renderChosenClasses(); renderHpPanel(); renderWizLevelMethod(); renderSpellPicker(); renderWizOptFeats(); renderWizPending(); }
   function renderWizLevelMethod(){   // ask XP vs Milestone leveling during creation
     const box = $("wiz-levelmethod"); if(!box) return;
     if(!wizClasses.length){ box.innerHTML = ""; return; }
@@ -12222,24 +12285,32 @@
     const casters = wizCasters(), keys = new Set(casters.map(c => c.key));
     Object.keys(wizSpells).forEach(k => { if(!keys.has(k)) delete wizSpells[k]; });   // drop picks for classes no longer in the build
     if(!casters.length){ box.innerHTML = ""; return; }
-    const cb = (key, kind, n, l, on, maxed) => {
+    const cb = (key, kind, n, l, on, maxed, tag) => {   // tag = where a spell off the class list comes from
       return `<div class="pick-item${(maxed&&!on)?' maxed':''}"><input type="checkbox" class="sp-pick-cb" data-caster="${esc(key)}" data-kind="${kind}" data-l="${l}" value="${esc(n)}"${on?' checked':''}${(maxed&&!on)?' disabled':''}>`+
-        `<details class="pick-det"><summary>${esc(n)}${classRitual(key) ? ritualBadge(spellData(n)) : ""}</summary>${spellPickInfo(n)}</details></div>`; };
+        `<details class="pick-det"><summary>${esc(n)}${classRitual(key) ? ritualBadge(spellData(n)) : ""}${tag ? ` <span class="pick-why">${esc(tag)}</span>` : ""}</summary>${spellPickInfo(n)}</details></div>`; };
+    const locked = (n, why) => `<div class="pick-item pick-locked"><input type="checkbox" checked disabled title="${why}">`+   // the subclass gives this spell: not a pick, not counted
+      `<details class="pick-det"><summary>${esc(n)} <span class="pick-why">${why}</span></summary>${spellPickInfo(n)}</details></div>`;
+    const ctx = wizSpellCtx(), lc = s => String(s).toLowerCase();
     let html = `<label class="lbl">Spells <span class="wiz-hint" style="font-weight:400; display:inline">— each class picks only from its own spell list; click a spell to read it. The first spellcasting class chosen is listed first.</span></label>`;
     casters.forEach((c, idx) => {
       const plan = spellPlan(c.key, c.level); if(!plan) return;
       const picks = wizSpells[c.key] || (wizSpells[c.key] = {cantrips:[], spells:[]});
-      const maxL = maxSpellLevel(c.key, c.level), cantripNames = classSpellNamesAt(c.key, 0) || [], leveled = [];
-      for(let l=1;l<=maxL;l++){ const ns = classSpellNamesAt(c.key, l); if(ns && ns.length) leveled.push({l, names:ns}); }
+      const maxL = maxSpellLevel(c.key, c.level), cantripNames = classSpellNamesAt(c.key, 0, ctx) || [], leveled = [];
+      for(let l=1;l<=maxL;l++){ const ns = classSpellNamesAt(c.key, l, ctx); if(ns && ns.length) leveled.push({l, names:alpha(ns)}); }   // one alphabetical list: the added spells sit among the class's own
+      const always = subAlwaysFor(c.key, wizClasses), whyL = plan.mode === "prepare" ? "always prepared" : "always known";
+      picks.cantrips = picks.cantrips.filter(n => !always.cantrips.has(lc(n))); picks.spells = picks.spells.filter(n => !always.spells.has(lc(n)));
+      const baseSet = new Set((((DATA.classSpells||{})[plan.listFrom])||[]).map(sp => lc(sp.n))), wOf = wizClasses.find(w => casterKeyOf(w) === c.key);
+      const subAdds = new Set(wOf ? subSpellGrants(wOf, subOf(wOf)).expanded.map(sp => lc(sp.n)) : []);
+      const from = n => baseSet.has(lc(n)) ? "" : (subAdds.has(lc(n)) ? wOf.sub : "added to your list");
       const cset = new Set(picks.cantrips), sset = new Set(picks.spells), sCap = spellCap(plan);
       const cMax = cset.size >= plan.nCantrips, sMax = sset.size >= sCap, openBook = sCap === Infinity;
       let body = "";
       if(!cantripNames.length && !leveled.length){ body = `<p class="wiz-hint" style="margin:0">No spell list loaded for ${esc(c.key)} — load its spells sourcebook.</p>`; }
       else {
         if(plan.nCantrips && cantripNames.length) body += `<p class="sp-pick-grp">Cantrips — <span class="sp-pick-count${cset.size>plan.nCantrips?' over':''}" data-caster="${esc(c.key)}" data-kind="cantrip">${cset.size}/${plan.nCantrips}</span></p>`+
-          `<div class="sp-pick-list">`+ cantripNames.map(n => cb(c.key, "cantrip", n, 0, cset.has(n), cMax)).join("") +`</div>`;
+          `<div class="sp-pick-list">`+ cantripNames.map(n => always.cantrips.has(lc(n)) ? locked(n, "always known") : cb(c.key, "cantrip", n, 0, cset.has(n), cMax, from(n))).join("") +`</div>`;
         if(plan.nSpells && leveled.length){ const verb = plan.mode==="prepare" ? "Prepare" : plan.mode==="spellbook" ? "Spellbook" : "Spells known"; let inner = "";
-          leveled.forEach(g => { inner += `<div class="sp-lvl">Level ${g.l}</div>` + g.names.map(n => cb(c.key, "spell", n, g.l, sset.has(n), sMax)).join(""); });
+          leveled.forEach(g => { inner += `<div class="sp-lvl">Level ${g.l}</div>` + g.names.map(n => always.spells.has(lc(n)) ? locked(n, whyL) : cb(c.key, "spell", n, g.l, sset.has(n), sMax, from(n))).join(""); });
           const countTxt = openBook ? `${sset.size} <span style="font-weight:400; color:var(--muted)">in spellbook · +2/level</span>` : `${sset.size}/${plan.nSpells}`;
           body += `<p class="sp-pick-grp">${verb} — <span class="sp-pick-count${(!openBook && sset.size>plan.nSpells)?' over':''}" data-caster="${esc(c.key)}" data-kind="spell">${countTxt}</span></p>`+
             `<div class="sp-pick-list">${inner}</div>`; }
@@ -12260,6 +12331,50 @@
       });
     });
   }
+  function wizSpellCtx(){ return {classes:wizClasses, bg:(($("wiz-bg")||{}).value)||"", race:(($("wiz-race")||{}).value)||""}; }   // the build as it stands in the builder
+  function pruneGroupedPicks(){   // a pick from a spell set the build no longer has (the Genie's kind changed) leaves the build
+    wizClasses.forEach(w => { const key = casterKeyOf(w), picks = key && wizSpells[key]; if(!picks || !subSpellGroup(w)) return;
+      const base = new Set((((DATA.classSpells||{})[SPELL_LIST_FROM[key] || key])||[]).map(sp => (sp.n||"").toLowerCase()));
+      const keep = n => subSpellOk(w, n) || base.has(String(n).toLowerCase());
+      picks.cantrips = picks.cantrips.filter(keep); picks.spells = picks.spells.filter(keep); });
+  }
+  // Put what each subclass gives outright on its caster's spell sheet. Runs after the builder's picks (which clear their
+  // own earlier rows first) and one time for each older character (migrateSubSpellGrants). A full-list caster needs no
+  // write: alwaysPreparedNames() locks those rows. A row of a known caster carries prep:true, the mark of this function.
+  function writeSubSpells(list){
+    const lc = s => String(s||"").trim().toLowerCase(), primary = (sEl(0,"spellclass").value||"");
+    (list||[]).forEach(w => { const sub = subOf(w); if(!(sub && (sub.spells||[]).length)) return;
+      const key = casterKeyOf(w), info = key && CASTERS[key], inst = (!key || key === primary) ? 0 : findSheetForClass(key);
+      if(inst < 0) return;
+      const SE = spellEntriesOf(inst), gr = subSpellGrants(w, sub);
+      const all0 = new Set(sub.spells.filter(sp => !((sp.l||0) > 0)).map(sp => lc(sp.n))), allL = new Set(sub.spells.filter(sp => (sp.l||0) > 0).map(sp => lc(sp.n)));
+      const has0 = new Set(gr.cantrips.map(lc)), picked = new Set((key && wizSpells[key]) ? wizSpells[key].cantrips.map(lc) : []);
+      if(subSpellGroup(w)) (SE[0]||[]).forEach(r => { const k = lc(r.name); if(all0.has(k) && !has0.has(k) && !picked.has(k)) r.name = ""; });   // the cantrip of an option the character did not take
+      gr.cantrips.forEach(n => { const arr = (SE[0] = SE[0] || []);   // a granted cantrip lands in the cantrip rows for ANY caster type (sheet 0 for a class that casts nothing else)
+        if(arr.some(r => lc(r.name) === lc(n))) return;
+        let slot = arr.find(r => !(r.name||"").trim()); if(!slot){ slot = {name:"", prep:false}; arr.push(slot); } slot.name = n; });
+      if(!info || info.fullList || info.fixed) return;
+      if(!info.prepares) for(let l=1;l<=9;l++) if(SE[l]) SE[l] = SE[l].filter(r => !(r.prep && allL.has(lc(r.name))));   // take back the earlier rows: an older build wrote every option, in the row of the class level
+      gr.prepared.forEach(sp => { const l = Math.min(9, Math.max(1, sp.l)), arr = (SE[l] = SE[l] || []);
+        if(!arr.some(r => lc(r.name) === lc(sp.n))) arr.push({name:sp.n, prep:true}); });
+    });
+  }
+  // Before 2.176.0 a build marked EVERY leveled spell of the subclass as prepared: the levels the character did not have
+  // and, for a "choose one" subclass, every option. The marks counted against the prepared limit. This runs one time for
+  // each character (data.grantRev), removes the marks, and writes the spells the subclass gives now.
+  const SPELLGRANT_REV = 1; let charGrantRev = SPELLGRANT_REV;
+  function migrateSubSpellGrants(){
+    if(charGrantRev >= SPELLGRANT_REV || !DATA) return false;
+    charGrantRev = SPELLGRANT_REV;
+    if(!(charClasses||[]).some(w => { const s = subOf(w); return s && (s.spells||[]).length; })) return true;
+    const primary = (sEl(0,"spellclass").value||""), P = preparedOf(0);
+    charClasses.forEach(w => { const sub = subOf(w), key = casterKeyOf(w); if(!sub || key !== primary || !(CASTERS[key]||{}).fullList) return;
+      const names = new Set((sub.spells||[]).filter(sp => (sp.l||0) > 0).map(sp => (sp.n||"").toLowerCase()));
+      Object.keys(P).forEach(k => { if(names.has(k.toLowerCase())) delete P[k]; }); });
+    writeSubSpells(charClasses);
+    renderAllSpellSheets(false);
+    return true;
+  }
   function applyPicksToSheet(inst, plan, picks, prev){   // write one caster's picks to a spell sheet (idempotent; removes its prior writes)
     const ce = spellEntriesOf(inst), prepared = preparedOf(inst); prev = prev || {cantrips:[], rows:[], prepared:[]};
     if((prev.cantrips||[]).length && ce[0]) ce[0].forEach(r => { if(prev.cantrips.includes(r.name)) r.name = ""; });
@@ -12271,7 +12386,7 @@
     (picks.cantrips||[]).forEach(n => { ce[0] = ce[0] || []; let slot = ce[0].find(r => !(r.name||"").trim()); if(!slot){ slot = {name:"", prep:false}; ce[0].push(slot); } slot.name = n; rec.cantrips.push(n); });
     (picks.spells||[]).forEach(n => {
       if(plan.mode === "prepare"){ prepared[n] = true; rec.prepared.push(n); }
-      else { const l = lvlOf[n.toLowerCase()] || 1, a = (ce[l] = ce[l] || []);
+      else { const l = lvlOf[n.toLowerCase()] || (spellData(n)||{}).level || 1, a = (ce[l] = ce[l] || []);   // a spell from the subclass's own list is not on the class list
         if(!a.some(r => (r.name||"").toLowerCase() === n.toLowerCase())){ let slot = a.find(r => !(r.name||"").trim()); if(!slot){ slot = {name:"", prep:false}; a.push(slot); } slot.name = n; }   // reuse a row we just cleared instead of stacking a fresh blank beneath it
         touched.add(l); rec.rows.push({l, name:n}); }
     });
@@ -12403,7 +12518,10 @@
       if(w.sub){ const sub = (c.subclasses||[]).find(x => x.name === w.sub);
         ((sub && sub.featChoices) || []).forEach(g => {
           if(w.level >= Math.min.apply(null, g.levels||[1]) && !(w.subOpts||{})[g.label])
-            out.push({kind:"option", i, label:`${w.sub}: choose ${g.label}`, group:g}); }); }
+            out.push({kind:"option", i, label:`${w.sub}: choose ${g.label}`, group:g}); });
+        const sg = sub && subSpellGroup(w);                                                   // a "choose one" spell set (The Genie's kind, a druid's land)
+        if(sg && w.level >= (sg.level||1) && !subSpellPick(w))
+          out.push({kind:"option", i, label:`${w.sub}: choose ${sg.label}`, group:{label:sg.label, options:Object.keys(sg.groups)}}); }
       const fsDue = fsPicksDue(w), fsHave = (w.fightingStyles||[]).filter(Boolean).length;   // Fighting Style picks still owed
       for(let k = fsHave; k < fsDue; k++)
         out.push({kind:"fstyle", i, slot:k, label:`${w.name}: choose Fighting Style`, cls:c});
@@ -12416,6 +12534,23 @@
       barbarianChoicesFor(w).forEach(ch => {                                                  // Primal Knowledge skill (TCE) at 3 and again at 10
         if(w.level >= ch.level && !(w.classChoices||{})[ch.id])
           out.push({kind:"classChoice", i, label:`${w.name}: ${ch.prompt}`, choice:ch}); });
+      optfeatDueFor(w).forEach(d => out.push({kind:"optfeat", i, label:`${w.name}: ${d.t.label} (${d.n} to choose)`, type:d.t.type}));   // invocations, metamagic, maneuvers, arcane shots, runes
+    });
+    return out;
+  }
+  function madeFor(list){    // decisions already taken: the builder keeps them in view so the player can change one
+    const out = [];
+    (list||[]).forEach((w,i) => {
+      const c = findBy(DATA.classes, w.name); if(!c) return;
+      if(w.sub && (c.subclasses||[]).length) out.push({cls:"wiz-pend-sub", i, label:`${w.name}: ${c.subclassTitle||"subclass"}`, value:w.sub, options:byName(c.subclasses).map(s => s.name), attrs:""});
+      const sub = subOf(w);
+      ((sub && sub.featChoices) || []).forEach(g => { const v = (w.subOpts||{})[g.label];
+        if(v) out.push({cls:"wiz-pend-opt", i, label:`${w.sub}: ${g.label}`, value:v, options:g.options, attrs:` data-group="${esc(g.label)}"`}); });
+      const sg = sub && subSpellGroup(w), pick = sg && subSpellPick(w);
+      if(pick) out.push({cls:"wiz-pend-opt", i, label:`${w.sub}: ${sg.label}`, value:pick, options:Object.keys(sg.groups), attrs:` data-group="${esc(sg.label)}"`});
+      (w.fightingStyles||[]).forEach((v,k) => { if(v) out.push({cls:"wiz-pend-fs", i, label:`${w.name}: Fighting Style`, value:v, options:fsOptionsFor(w.name), attrs:` data-slot="${k}"`}); });
+      rangerChoicesFor(w).concat(pactChoicesFor(w)).forEach(ch => { const v = (w.classChoices||{})[ch.id];   // not the skill picks: a change there does not take the first skill back
+        if(v && (ch.kind === "feature" || ch.kind === "note")) out.push({cls:"wiz-pend-cc", i, label:`${w.name}: ${ch.prompt.replace(/^choose /i, "")}`, value:v, options:ch.options, attrs:` data-id="${esc(ch.id)}"`}); });
     });
     return out;
   }
@@ -12449,6 +12584,8 @@
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>`+
           `<select class="wiz-pend-cc" data-i="${p.i}" data-id="${esc(p.choice.id)}"><option value="">Choose…</option>`+
           p.choice.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")+`</select></div>`);
+      } else if(p.kind === "optfeat"){
+        rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p><button type="button" class="btn wiz-pend-of" data-type="${esc(p.type)}">Choose…</button></div>`);
       }
     });
     // Class tool-proficiency picks (artisan's tools / musical instrument "of your choice"). Kept out of pendingFor so
@@ -12464,13 +12601,17 @@
     });
     // (spell selection is handled by the Spells picker above; secondary multiclass casters can still be filled on the Spells page)
     let html = rows.length ? `<p class="wiz-pend-head">Pending decisions</p>` + rows.join("") : "";
+    const made = madeFor(wizClasses); let madeHtml = "";
+    if(made.length) madeHtml = `<p class="wiz-pend-head wiz-made-head">Choices made <span class="wiz-hint" style="font-weight:400; display:inline; text-transform:none; letter-spacing:0">(change one here)</span></p>` + made.map(m =>
+      `<div class="wiz-pend-row wiz-made-row"><p class="lbl2">${esc(m.label)}</p><select class="${m.cls}" data-i="${m.i}"${m.attrs}>`+
+      (m.options.includes(m.value) ? m.options : [m.value].concat(m.options)).map(o => `<option value="${esc(o)}"${o === m.value ? " selected" : ""}>${esc(o)}</option>`).join("")+`</select></div>`).join("");
     const asiTotal = asiChoices.length, pendingAsi = asiChoices.filter(s => !asiSlotComplete(s)).length;
     if(asiTotal){   // always offer the ASI / feat editor here (not only when one is unassigned) so already-made feat + spell picks can be changed
       const status = pendingAsi ? `${pendingAsi} of ${asiTotal} still to choose` : `all ${asiTotal} assigned ✓`;
       html += `<div class="wiz-pend-row"><p class="lbl2">Ability Score Improvements &amp; Feats <span class="wiz-hint" style="font-weight:400; display:inline">— ${status}</span></p>`+
         `<button type="button" class="btn wiz-pend-asi">${pendingAsi ? "Assign…" : "Edit…"}</button></div>`;
     }
-    box.innerHTML = html;
+    box.innerHTML = html + madeHtml;
     refreshToolPickers();   // grey out any tool already owned (other class slot, race, prior pick) so it can't be double-chosen
   }
   function setNote(s){ const el=$("wiz-note"); if(el) el.textContent = s||""; }
@@ -12694,6 +12835,7 @@
         }
       });
       let prof = r.prof ? Object.assign({}, r.prof) : {};   // race skills/weapons/armor/tools/languages → their homes
+      if(Array.isArray(prof.languages)) prof.languages = prof.languages.map(s => /^other$/i.test(s) ? (raceOtherLang(r) || s) : s);   // the data's "Other" is a named language (Kalashtar → Quori)
       if(opts){
         if(r.variableSkillDarkvision) delete prof.skillChoose;          // resolved by the skill-or-darkvision pick
         if(Array.isArray(prof.languages)){                              // swap "choose a language" placeholders for the picked ones
@@ -12753,12 +12895,12 @@
       let prof = b.prof;
       if(opts && prof && Array.isArray(prof.languages)){   // swap "N languages of your choice" placeholders for the picked languages
         prof = Object.assign({}, b.prof);
-        prof.languages = prof.languages.filter(s => !/of your choice/i.test(s)).concat(opts.languages || []);
+        prof.languages = prof.languages.filter(s => !LANG_GRANT_RE.test(s)).concat(opts.languages || []);   // also a "choose 1 (Elvish, Giant, Other)" list: the builder asks for it
       }
       applyProficiencies(prof, name);                // skills (checkboxes) + tools & languages → Proficiencies box
       if(opts){                                       // drop any leftover "… of your choice" placeholder from the Languages line (incl. legacy saves)
         const pe = $("proficiencies"), lines = pe ? pe.value.split("\n") : [], idx = lines.findIndex(l => /^\s*Languages:/i.test(l));
-        if(idx >= 0){ const langs = lines[idx].replace(/^\s*Languages:\s*/i,"").split(",").map(s => s.trim()).filter(s => s && !/of your choice/i.test(s));
+        if(idx >= 0){ const langs = lines[idx].replace(/^\s*Languages:\s*/i,"").replace(/choose \d+ \([^)]*\)/gi, "").split(",").map(s => s.trim()).filter(s => s && !/of your choice/i.test(s));
           lines[idx] = "Languages: " + langs.join(", "); pe.value = lines.join("\n"); autoGrow(pe); }
       }
       if(b.feature && b.feature.name){
@@ -13139,8 +13281,15 @@
   function optfeatList(type){ return OPTIONAL_FEATURES.filter(o => o.type === type).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(_withOFText); }
   function optfeatClassLevel(name){ const s=($("classlevel")||{}).value||""; const m=s.match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\D*(\\d+)","i")); return m?parseInt(m[1],10):0; }
   function optfeatHasSub(name){
-    try{ if((typeof charClasses!=="undefined") && charClasses.some(w => (w.sub||"").toLowerCase() === name.toLowerCase())) return true; }catch(e){}
+    try{ const live = (wizardOpen() && wizClasses.length) ? wizClasses : charClasses;   // the builder's own list while it is open
+      if(live.some(w => (w.sub||"").toLowerCase() === name.toLowerCase())) return true; if(live === wizClasses) return false; }catch(e){}
     return new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i").test(($("features")||{}).value||"");
+  }
+  function wizardOpen(){ const w = $("wizard"); return !!(w && w.classList.contains("open")); }
+  function optfeatDueFor(w){   // optional-feature picks one class entry of a build still owes: [{t, n}]
+    return OPTFEAT_TYPES.filter(t => t.cls === w.name && w.level >= t.gate && (!t.sub || w.sub === t.sub)).map(t => {
+      const known = t.known[Math.max(0, Math.min(20, w.level))] || 0, have = optFeats.filter(x => x.type === t.type && x.name).length;
+      return {t, n: known - have}; }).filter(d => d.n > 0);
   }
   function optfeatActiveTypes(){
     return OPTFEAT_TYPES.filter(t => { const lv=optfeatClassLevel(t.cls); return t.sub ? (lv>=t.gate && optfeatHasSub(t.sub)) : lv>=t.gate; });
@@ -13181,6 +13330,19 @@
       `<p class="wiz-hint" style="margin-top:0">Pick from your class's optional-feature lists (invocations, metamagic, maneuvers). Click a name to read what it does before you take it; the + button takes it. ⚠ marks an option whose level prerequisite you don't meet yet. You can swap selections when you level up, per each feature's rules.</p>`+
       all.map(section).join("");
   }
+  // The same lists inside the character builder (Class step): an invocation is a build decision, not a card to find
+  // on the Features tab after the build. Picks are live character state (optFeats), as on that tab.
+  function renderWizOptFeats(){
+    const box = $("wiz-optfeats"); if(!box) return;
+    const types = optfeatActiveTypes().filter(t => optfeatKnown(t) > 0 || optFeats.some(x => x.type === t.type));
+    if(!types.length){ box.innerHTML = ""; return; }
+    const openNow = new Set([...box.querySelectorAll("details.of-wiz[open]")].map(d => d.dataset.type));
+    box.innerHTML = `<label class="lbl">Class options <span class="wiz-hint" style="font-weight:400; display:inline">Click a name to read it. The + button takes it. The Features tab keeps the same lists after the build.</span></label>`+
+      types.map(t => { const known = optfeatKnown(t), chosen = optFeats.filter(x => x.type === t.type && x.name).length;
+        return `<details class="sp-caster of-wiz" data-type="${esc(t.type)}"${openNow.has(t.type) ? " open" : ""}><summary class="sp-caster-head">${esc(t.label)} `+
+          `<span class="wiz-hint" style="font-weight:400; display:inline"><span class="sp-pick-count${chosen > known ? " over" : ""}">${chosen}/${known}</span> chosen</span></summary>`+
+          `<div class="sp-caster-body"><div class="of-picklist">${optfeatPickList(t)}</div></div></details>`; }).join("");
+  }
   // Browsable pick-list for one optional-feature type — the same expand-in-place model as the infusion and
   // Ancestral Weapon lists, so you can read an invocation's rules before choosing it.
   function optfeatPickList(t){
@@ -13205,8 +13367,9 @@
     }).join("");
   }
   function setupOptFeats(){
-    const card=$("optfeat-inner"); if(!card) return;
-    card.addEventListener("click", e => {
+    [$("optfeat-inner"), $("wiz-optfeats")].forEach(card => { if(card) card.addEventListener("click", onOptFeatClick); });   // the Features tab card and the builder's copy
+  }
+  function onOptFeatClick(e){
       const take=e.target.closest(".of-take");
       if(take){                                                   // take / drop this option
         const {type, name} = take.dataset;
@@ -13217,7 +13380,7 @@
           if(known > 0 && have >= known) return;   // at the known limit — guard the DATA too, not just the button
           optFeats.push({type, name});
         }
-        renderOptFeats(); save(); compute(); return;
+        renderOptFeats(); if(wizardOpen()){ renderWizOptFeats(); renderWizPending(); } save(); compute(); return;
       }
       const tog=e.target.closest(".of-up-toggle");
       if(tog){                                                    // expand/collapse IN PLACE — re-rendering a long list would jump the scroll
@@ -13233,7 +13396,6 @@
         if(all.dataset.act === "open") names.forEach(n => _ofUpOpen.add(n)); else names.forEach(n => _ofUpOpen.delete(n));
         renderOptFeats(); return;
       }
-    });
   }
   function renderInfusions(){
     const card = $("infusions-inner"); if(!card) return;
@@ -13931,7 +14093,7 @@
       const P = preparedByInst[inst] || {};
       for(const k in P){ if(P[k] && String(k).toLowerCase() === q) return true; }
     }
-    return false;
+    return alwaysPreparedNames().has(q);   // an always-prepared subclass spell holds no mark and no row on a full-list caster
   }
   function refreshEquippedPickers(){   // Armor + Attunement dropdowns list only equipped qualifying items from inventory
     const aset = attuneSet();
@@ -14931,10 +15093,69 @@
     box.querySelectorAll(".rc-skill-cb:checked").forEach(cb => s.add(cb.value));   // the race's own "choose N skills" picks
     return s;
   }
+  // ---- Language groups ----
+  // The 2014 Player's Handbook gives two tables. A character picks from the Standard table. A pick from the Exotic
+  // table, or a secret language, needs the DM's permission. Names only, generated from the source data and compared
+  // with it again by tests/test_choices.py. BG_LANGUAGE_FACTS holds what the flat grant strings of a background lose:
+  // the language its list calls "Other", a background whose list is its one language, and "X, or one of your choice
+  // if you already speak X".
+  const LANGUAGE_TYPES = /*@GEN*/{"standard":["Common","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Orc"],"exotic":["Abyssal","Celestial","Deep Speech","Draconic","Infernal","Primordial","Sylvan","Undercommon"],"secret":["Druidic","Thieves' Cant"]}/*@END*/;
+  const BG_LANGUAGE_FACTS = /*@GEN*/{"other":{"Boros Legionnaire":"Minotaur","Golgari Agent":"Kraul","Izzet Engineer":"Vedalken","Selesnya Initiate":"Loxodon"},"single":["Feylost"],"either":{"Clan Crafter":"Dwarvish"}}/*@END*/;
+  const LANG_GRANT_RE = /of your choice|^\s*choose \d+ \(/i;   // a language the player still has to pick (never a language name)
+  const LANG_HINT = "Standard languages come first. An exotic or a secret language needs your DM's permission.";
+  function langGroups(){   // [{label, names}] every loaded language in reading order: Standard, Exotic, secret, then each other book's own
+    const by = {}; ((DATA && DATA.languages) || []).forEach(n => { by[String(n).toLowerCase()] = n; });
+    const used = new Set(), out = [];
+    const grp = (label, names) => { const ns = alpha([...new Set((names||[]).map(n => by[String(n).toLowerCase()]).filter(n => n && !used.has(n)))]);
+      ns.forEach(n => used.add(n)); if(ns.length) out.push({label, names:ns}); };
+    grp("Standard languages", LANGUAGE_TYPES.standard);
+    grp("Exotic languages (DM's permission)", LANGUAGE_TYPES.exotic);
+    grp("Secret languages (DM's permission)", LANGUAGE_TYPES.secret);
+    const raw = (DATA && DATA._meta && DATA._meta.raw) || {};
+    Object.keys(raw).sort().forEach(book => grp(book, raw[book] && raw[book].languages));   // a setting book's or a monster book's own languages
+    grp("Other languages", Object.values(by));
+    return out;
+  }
+  // One entry for each language the player picks, from the grant strings of a background or a race:
+  // {kind:"standard"|"exotic"|"any"} or {kind:"list", names, open}. open = the list has an "Other" the data does not name.
+  function langSlots(strings, otherName, label){
+    const out = [];
+    (strings||[]).forEach(s => { s = String(s); let m;
+      if((m = /^\s*choose (\d+) \(([^)]*)\)/i.exec(s))){
+        const raw = m[2].split(",").map(x => x.trim()).filter(Boolean), hasOther = raw.some(x => /^other$/i.test(x));
+        const names = raw.map(x => /^other$/i.test(x) ? (otherName || "") : x).filter(Boolean);
+        for(let i=0;i<+m[1];i++) out.push(names.length ? {kind:"list", names, open:hasOther && !otherName, label} : {kind:"any"}); }
+      else if(/of your choice/i.test(s)){ const n = +((s.match(/(\d+)/)||[])[1] || 1), kind = /standard/i.test(s) ? "standard" : /exotic/i.test(s) ? "exotic" : "any";
+        for(let i=0;i<n;i++) out.push({kind}); } });
+    return out;
+  }
+  function bgLangSlots(b){
+    let slots = langSlots(b && b.prof && b.prof.languages, b && BG_LANGUAGE_FACTS.other[b.name], "This background's languages");
+    if(b && BG_LANGUAGE_FACTS.single.includes(b.name) && slots.some(s => s.kind === "list")) slots = slots.filter(s => s.kind === "list");
+    const either = b && BG_LANGUAGE_FACTS.either[b.name];   // "Dwarvish, or one of your choice if you already speak Dwarvish": the free pick is for a character who has the language
+    if(either && !knownLanguages().has(either.toLowerCase())) slots = slots.filter(s => s.kind === "list");
+    return slots;
+  }
+  function raceOtherLang(r){   // the language a race's data calls "Other": its Languages trait names it ("Common, Quori, and one other language")
+    const ls = (r && r.prof && r.prof.languages) || []; if(!ls.some(s => /\bother\b/i.test(s))) return "";
+    const t = (r.traits||[]).find(x => /^languages?$/i.test((x.name||"").trim())), text = (t && t.text) || "";
+    const fixed = new Set(ls.join(", ").toLowerCase().split(/[^a-z' ]+/).map(s => s.trim()).filter(Boolean));
+    const cands = ((DATA && DATA.languages) || []).filter(n => !fixed.has(String(n).toLowerCase()) && new RegExp("\\b" + String(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(text));
+    return cands.length === 1 ? cands[0] : "";
+  }
+  function raceLangSlots(r){ return langSlots(r && r.prof && r.prof.languages, raceOtherLang(r), "This race's languages"); }
+  function langOptionsHTML(scope, sel){   // the <option>s of one language slot: a "list" slot offers its own names, any other slot offers every group
+    const opt = l => `<option value="${esc(l)}"${l === sel ? " selected" : ""}>${esc(l)}</option>`;
+    const grp = (label, names) => names.length ? `<optgroup label="${esc(label)}">${names.map(opt).join("")}</optgroup>` : "";
+    const listed = (scope && scope.kind === "list") ? scope.names : null;
+    let h = `<option value=""></option>`;
+    if(listed){ h += grp(scope.label || "This choice", listed); if(!scope.open && (!sel || listed.includes(sel))) return h; }
+    langGroups().forEach(g => { h += grp(g.label, listed ? g.names.filter(n => !listed.includes(n)) : g.names); });
+    return h;
+  }
   function populateCustomBgTL(){
-    const langs = (DATA && DATA.languages) || [], tools = (DATA && DATA.tools) || [];
-    const opts = `<option value=""></option>`
-      + (langs.length ? `<optgroup label="Languages">` + alpha(langs).map(l => optTag(l, l)).join("") + `</optgroup>` : "")
+    const tools = (DATA && DATA.tools) || [];
+    const opts = langOptionsHTML({kind:"any"}, "")   // the language groups, then the tools
       + (tools.length ? `<optgroup label="Tools">` + alpha(tools).map(t => optTag(t, t)).join("") + `</optgroup>` : "");
     document.querySelectorAll(".cbg-tl").forEach(s => { if(!s.children.length) s.innerHTML = opts; });
   }
@@ -14954,7 +15175,7 @@
       if(line) line.replace(/^\s*Languages:\s*/i,"").split(",").forEach(x => { x = x.trim(); if(x && !/of your choice|choose/i.test(x)) known.add(x.toLowerCase()); }); }
     const r = DATA && wizRace();
     if(r && r.prof && Array.isArray(r.prof.languages))
-      r.prof.languages.forEach(l => { const v = String(l).toLowerCase(); if(LS.has(v)) known.add(v); });
+      r.prof.languages.forEach(l => { const v = String(/^other$/i.test(l) ? raceOtherLang(r) : l).toLowerCase(); if(LS.has(v)) known.add(v); });
     document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl").forEach(s => {   // a language already chosen in another slot
       if(s !== exceptSel && s.value && LS.has(s.value.toLowerCase())) known.add(s.value.toLowerCase()); });
     return known;
@@ -15029,9 +15250,8 @@
       if(opt){ sel.value = opt.value; used.add(opt.value.toLowerCase()); }
     });
   }
-  function bgLangChoose(b){   // how many "languages of your choice" a standard background grants
-    let n = 0;
-    ((b && b.prof && b.prof.languages) || []).forEach(s => { if(/of your choice/i.test(s)){ const m = String(s).match(/(\d+)/); n += m ? +m[1] : 1; } });
+  function bgLangChoose(b){   // how many languages a standard background lets the player pick (free picks and picks from its own list)
+    const n = bgLangSlots(b).length;
     return n;
   }
   function renderBgLangChoices(){   // language pickers for a standard background's "N languages of your choice" (Sage, Acolyte, …)
@@ -15039,13 +15259,12 @@
     const b = DATA && findBy(DATA.backgrounds, $("wiz-bg").value);
     const n = (b && !isCustomBg()) ? bgLangChoose(b) : 0;   // Custom Background handles its own tools+languages panel
     if(!n){ box.innerHTML = ""; return; }
-    const opts = `<option value=""></option>` + alpha(DATA.languages).map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join("");   // alphabetize here, not just in the data: a book merged after the bake appends its languages to the end of the list
+    const slots = bgLangSlots(b), prev = (characterCreated && $("wiz-bg").value === wizOrigBg && charBgChoices) ? (charBgChoices.languages || []) : [];   // editing the same background → re-show the chosen languages
     let h = `<label class="lbl">Language${n>1?"s":""} of your choice</label>`;
-    for(let i=0;i<n;i++) h += `<select class="bg-lang" data-i="${i}">${opts}</select> `;
-    box.innerHTML = `<div class="wiz-racechoice">${h}</div>`;
-    if(characterCreated && $("wiz-bg").value === wizOrigBg && charBgChoices){   // editing the same background → re-show the chosen languages
-      const langs = charBgChoices.languages || [];
-      [...box.querySelectorAll(".bg-lang")].forEach((s,i) => { if(langs[i] != null) s.value = langs[i]; });
+    slots.forEach((sc, i) => { h += `<select class="bg-lang" data-i="${i}">${langOptionsHTML(sc, prev[i] || "")}</select> `; });
+    box.innerHTML = `<div class="wiz-racechoice">${h}<p class="wiz-hint" style="margin:4px 0 0">${LANG_HINT}</p></div>`;
+    if(prev.length){
+      [...box.querySelectorAll(".bg-lang")].forEach((s,i) => { if(prev[i] != null && s.value !== prev[i]) s.value = prev[i]; });
     }
     refreshLangPickers();
     refreshToolPickers();
@@ -15100,10 +15319,10 @@
       const featSet = new Set(featGrantedSpells().map(n => n.toLowerCase()));   // feat-granted spells are managed separately — don't import them as class picks
       wizCasters().forEach((c, idx) => { const pl = spellPlan(c.key, c.level); if(!pl) return;
         const inst = idx === 0 ? 0 : findSheetForClass(c.key); if(inst < 0) return;
-        const picks = {cantrips:[], spells:[]};
-        ((spellEntriesByInst[inst]||{})[0]||[]).forEach(r => { if((r.name||"").trim() && !featSet.has(r.name.toLowerCase())) picks.cantrips.push(r.name); });
-        if(pl.mode === "prepare") Object.keys(preparedByInst[inst]||{}).forEach(n => { if(preparedByInst[inst][n] && !featSet.has(n.toLowerCase())) picks.spells.push(n); });
-        else for(let l=1;l<=9;l++) ((spellEntriesByInst[inst]||{})[l]||[]).forEach(r => { if((r.name||"").trim() && !featSet.has(r.name.toLowerCase())) picks.spells.push(r.name); });
+        const picks = {cantrips:[], spells:[]}, always = subAlwaysFor(c.key, wizClasses);   // what the subclass gives outright is never a pick
+        ((spellEntriesByInst[inst]||{})[0]||[]).forEach(r => { if((r.name||"").trim() && !featSet.has(r.name.toLowerCase()) && !always.cantrips.has(r.name.trim().toLowerCase())) picks.cantrips.push(r.name); });
+        if(pl.mode === "prepare") Object.keys(preparedByInst[inst]||{}).forEach(n => { if(preparedByInst[inst][n] && !featSet.has(n.toLowerCase()) && !always.spells.has(n.toLowerCase())) picks.spells.push(n); });
+        else for(let l=1;l<=9;l++) ((spellEntriesByInst[inst]||{})[l]||[]).forEach(r => { if((r.name||"").trim() && !featSet.has(r.name.toLowerCase()) && !always.spells.has(r.name.trim().toLowerCase())) picks.spells.push(r.name); });
         wizSpells[c.key] = picks;
       });
     }
@@ -15300,11 +15519,13 @@
     const swapLangs = customLang ? ((r.prof && r.prof.languages) || []).filter(l => !/choose|of your choice/i.test(l) && !/^common$/i.test(l)) : [];
     const nLang = (r.langChoose || 0) + swapLangs.length;
     if(nLang){
-      const langOpt = sel => `<option value=""></option>` + alpha(DATA.languages).map(l => `<option value="${esc(l)}"${l===sel?" selected":""}>${esc(l)}</option>`).join("");
+      const rSlots = raceLangSlots(r), other = raceOtherLang(r);
       let lh = `<label class="lbl">Language${nLang>1?"s":""} of your choice${swapLangs.length?" (Tasha's — swap your racial languages)":""}</label>`;
-      swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}">${langOpt(orig)}</select> `);   // swap slots default to the original language
-      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-i="${swapLangs.length+i}">${langOpt("")}</select> `;
-      html += `<div class="wiz-racechoice">${lh}</div>`;
+      swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}">${langOptionsHTML({kind:"any"}, /^other$/i.test(orig) ? other : orig)}</select> `);   // swap slots default to the original language
+      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-i="${swapLangs.length+i}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
+      html += `<div class="wiz-racechoice">${lh}<p class="wiz-hint" style="margin:4px 0 0">${LANG_HINT}</p></div>`;
+    }
+    if(r.featGrants){
     }
     if(r.featGrants){   // Variant Human / Custom Lineage grant a feat — same browsable picker as the ASI & Feats wizard
       const feats = (DATA && DATA.feats) ? DATA.feats.slice().sort((a,b)=>a.name.localeCompare(b.name)) : [];
@@ -16008,24 +16229,17 @@
         const subObj = w.sub ? (c.subclasses||[]).find(x => x.name === w.sub) : null;
         if(subObj){
           const opts = new Set(Object.values(w.subOpts||{}).filter(Boolean));     // chosen "choose one" options (e.g. Totem Spirit → Bear)
-          const sf = (subObj.features||[]).filter(f => (f.level||1) <= w.level && (!f.opt || opts.has(f.opt)));
+          const sf = (subObj.features||[]).filter(f => (f.level||1) <= w.level && (!f.opt || opts.has(f.opt)) && (f.text||"").trim());   // a record with no text is a stub of the 2024 class: no card
           sf.forEach(f => featLines.push(`${f.opt ? (f.optGroup ? f.optGroup+": " : "")+f.name : f.name} (${w.sub} ${f.level}). ${f.text}`));
           sf.forEach(f => { const s = FEATURE_SENSES[(f.name||"").toLowerCase()]; if(s) addSense(s); });
           sf.forEach(f => { const pr = scanFeatureProf(f.text); if(pr) applyProficiencies(pr, w.sub); });   // subclass-granted armor/weapon/tool profs (e.g. Armorer → heavy armor + smith's tools)
-          if(subObj.spells && subObj.spells.length){
-            const subCantrips = subObj.spells.filter(sp => (sp.l||0) === 0);   // granted cantrips (e.g. Star Map's Guidance) — always known, don't count against cantrips known
-            const subLeveled  = subObj.spells.filter(sp => (sp.l||0) > 0);     // always-prepared leveled spells (e.g. Star Map's Guiding Bolt)
-            if(subLeveled.length)  featLines.push(`${w.sub} spells (always prepared): ${subLeveled.map(sp => sp.n).join(", ")}.`);
-            if(subCantrips.length) featLines.push(`${w.sub} cantrips (always known): ${subCantrips.map(sp => sp.n).join(", ")}.`);
-            subCantrips.forEach(sp => { const arr = (spellEntriesOf(0)[0] = spellEntriesOf(0)[0] || []);   // a granted cantrip lands in the cantrip rows for ANY caster type (full-list or known)
-              if(arr.some(r => (r.name||"").toLowerCase() === sp.n.toLowerCase())) return;
-              let slot = arr.find(r => !(r.name||"").trim()); if(!slot){ slot = {name:"", prep:false}; arr.push(slot); } slot.name = sp.n; });
-            if(sInfo && sInfo.fullList) subLeveled.forEach(sp => { preparedByInst[0][sp.n] = true; });
-            else if(sInfo) subLeveled.forEach(sp => { const l = Math.min(9, Math.max(1, sp.l||1)), arr = (spellEntriesOf(0)[l] = spellEntriesOf(0)[l] || []);
-              if(!arr.some(r => (r.name||"").toLowerCase() === sp.n.toLowerCase())) arr.push({name:sp.n, prep:true}); });
-          }
-          if(subObj.expanded && subObj.expanded.length)
-            featLines.push(`${w.sub} expanded spells (added to your spell list): ${[...new Set(subObj.expanded.map(sp => sp.n))].join(", ")}.`);
+          { const gr = subSpellGrants(w, subObj), sg = subSpellGroup(w), pick = subSpellPick(w);   // what the subclass gives at this level, for the option taken (writeSubSpells puts it on the spell sheet)
+            if(sg && pick) featLines.push(`${sg.label}: ${pick} (${w.sub} ${sg.level||1}).`);
+            if(gr.prepared.length) featLines.push(`${w.sub} spells (always prepared): ${gr.prepared.map(sp => sp.n).join(", ")}.`);
+            if(gr.cantrips.length) featLines.push(`${w.sub} cantrips (always known): ${gr.cantrips.join(", ")}.`);
+            const exp = [...new Set((subObj.expanded||[]).filter(sp => subSpellOk(w, sp.n)).map(sp => spellCanon(sp.n)))];
+            if(exp.length) featLines.push(`${w.sub} expanded spells (added to your spell list): ${exp.join(", ")}.`);
+            const se = subSpellEntry(w); if(se && se.also && w.level >= (se.level||1)) featLines.push(`${w.sub}: the ${se.also} spell list is added to your spell list.`); }
         }
         (w.fightingStyles||[]).filter(Boolean).forEach(fsName => {                 // Fighting Style picks → a recorded line the AC/attack engines read
           const txt = optfeatText(fsName);   // de-baked: fighting-style text from the DATA layer (optionalfeatures.json FS:*), not app code
@@ -16064,7 +16278,9 @@
         fillLimitedFeatures(w.name, w.level, featMap);                            // Rage / Ki / Sorcery Points / Channel Divinity → Limited Features card
       });
       if(featLines.length){ const t = $("features"); const block = featLines.join("\n\n"); t.value = t.value.trim() ? t.value+"\n\n"+block : block; autoGrow(t); }
-      if(primary){ applyWizSpells(); syncFeatSpells(); renderSpellStyle(false, 0); }   // write the builder's spell picks + always-prepared subclass spells + "you learn ..." feat spells
+      if(primary) applyWizSpells();
+      writeSubSpells(list);   // after the picks: applyWizSpells clears its earlier rows first
+      if(primary){ syncFeatSpells(); renderSpellStyle(false, 0); } else renderSpellStyle(false, 0);   // write the builder's spell picks + always-prepared subclass spells + "you learn ..." feat spells
       if(!editing){                                                               // starting gear/gold is a one-time level-1 grant — never re-add on Edit
         const eq = (c0 && c0.equip) || {};                                        // comes from the INITIAL class only
         if(wizEquip === "gold"){ const g = goldAverage(eq.gold); if(g != null) $("gp").value = g; }
@@ -17318,12 +17534,16 @@
       const sub = e.target.closest(".wiz-pend-sub"), opt = e.target.closest(".wiz-pend-opt"),
             fs = e.target.closest(".wiz-pend-fs"), cc = e.target.closest(".wiz-pend-cc"), tl = e.target.closest(".wiz-pend-tool");
       if(sub){ const i = +sub.dataset.i; if(wizClasses[i]){ wizClasses[i].sub = sub.value; wizClasses[i].subOpts = {}; syncBuildToSheet(); renderBuilder(); } }
-      else if(opt){ const i = +opt.dataset.i; if(wizClasses[i]){ (wizClasses[i].subOpts = wizClasses[i].subOpts || {})[opt.dataset.group] = opt.value; renderWizPending(); } }
+      else if(opt){ const i = +opt.dataset.i, w = wizClasses[i]; if(w){ (w.subOpts = w.subOpts || {})[opt.dataset.group] = opt.value;
+        const sg = subSpellGroup(w); if(sg && sg.label === opt.dataset.group){ pruneGroupedPicks(); renderSpellPicker(); }   // the option decides which spells the picker offers
+        renderWizPending(); } }
       else if(fs){ const i = +fs.dataset.i, slot = +fs.dataset.slot; if(wizClasses[i]){ (wizClasses[i].fightingStyles = wizClasses[i].fightingStyles || [])[slot] = fs.value; renderWizPending(); } }
       else if(cc){ const i = +cc.dataset.i; if(wizClasses[i]){ (wizClasses[i].classChoices = wizClasses[i].classChoices || {})[cc.dataset.id] = cc.value; renderWizPending(); } }
       else if(tl){ const i = +tl.dataset.i; if(wizClasses[i]){ (wizClasses[i].classChoices = wizClasses[i].classChoices || {})[tl.dataset.key] = tl.value; renderWizPending(); } }
     });
-    $("wiz-pending").addEventListener("click", e => { if(e.target.closest(".wiz-pend-asi")) openAsiModal(); });
+    $("wiz-pending").addEventListener("click", e => { if(e.target.closest(".wiz-pend-asi")) openAsiModal();
+      const of = e.target.closest(".wiz-pend-of");   // an optional-feature decision: open its list in the builder
+      if(of){ const d = [...document.querySelectorAll("#wiz-optfeats details.of-wiz")].find(x => x.dataset.type === of.dataset.type); if(d){ d.open = true; d.scrollIntoView({block:"nearest"}); } } });
     $("wiz-bg").addEventListener("change", updateCustomBgVisibility);
     $("wiz-cbg-skills").addEventListener("change", updateCustomBgLimit);
     $("wiz-cbg-featpick").addEventListener("change", e => {   // fill name/desc from a chosen existing feature
