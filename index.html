@@ -2505,7 +2505,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.180.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.181.0", date:"2026-12-05", mb:16 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3753,11 +3753,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v664 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v665 (2026-12-05)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.180.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.181.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3765,6 +3765,16 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v665", semver:"2.181.0", items:[
+      "The feat dialog asks for the languages of a feat. Linguist gives three language picks and Prodigy gives one, and the sheet gets the languages you pick. Before this version the Languages line got the text \"3 of your choice\".",
+      "Prodigy also asks for its tool. Prodigy and Skill Expert ask which skill gets Expertise, from the skills you are proficient in.",
+      "Skilled lets each of its three picks be a skill or a tool.",
+      "Weapon Master asks for its four weapons.",
+      "A pick that you change takes its old result off the sheet. This is also true when you put another feat in the slot.",
+      "A feat with a skill pick left a \"Skills: choose 1\" line on the sheet. The line is gone for a new feat, and it goes from an older character at your next pick in the dialog.",
+      "A feat lost its skill picks when the character loaded again, and the feat then showed as \"still to choose\". The picks stay now.",
+      "A character from an older version keeps its text. Its Linguist or Prodigy becomes an open decision only after you make a first pick in the dialog.",
+    ]},
     {v:"v664", semver:"2.180.0", items:[
       "House Agent: the Background step asks for your house, and the sheet gets the tools of that house. Before this version the sheet got the tools of all 13 houses. To correct a House Agent you already have, open Edit Character, go to Background and choose the house.",
       "A background that lets you choose a skill asks for it on the Background step and ticks it: Cloistered Scholar, Faction Agent, Inheritor, Knight of the Order, Urban Bounty Hunter, Haunted One and Investigator.",
@@ -5523,6 +5533,7 @@
       }
       const fk = FEAT_SKILLS[s.feat];
       if(fk && (s.featSkills||[]).filter(Boolean).length < fk.count) return false;   // skill-granting feat: must pick all its skills
+      if(s.askPicks && featPicksMissing(s)) return false;                             // the languages, tools, weapons and Expertise of the feat (FEAT_CHOICES)
       return true;
     }
     return false;
@@ -5589,7 +5600,7 @@
   }
   // Plain ASI picks feed the "ASI" column; half-feat ability increases feed their own "Feat" column (clearer
   // record-keeping). Both are recomputed from the chosen slots every time a pick changes.
-  function applyAsiBonuses(){
+  function applyAsiBonuses(atLoad){   // atLoad: the saved fields are not on the page yet, so only the bonus columns are right to set
     bonusVals.asi = zeroAb(); bonusVals.feat = zeroAb();
     const featOf = name => (DATA && DATA.feats) ? DATA.feats.find(x => x.name === name) : null;
     asiChoices.forEach(s => {
@@ -5626,10 +5637,12 @@
         const t = $("features");
         if(t && !(t.value||"").includes("Feat: " + s.feat)){ t.value = t.value.trim() ? t.value + "\n\n" + line : line; autoGrow(t); }
         if(FEAT_SENSES[s.feat]) addSense(FEAT_SENSES[s.feat]);   // sense-affecting feats (Observant, Alert) also land in the Senses box
-        if(f) applyProficiencies(f.prof, s.feat);              // feat skill/tool/language/weapon/armor proficiencies
+        if(f) applyProficiencies(featFixedProf(f), s.feat);    // feat skill/tool/language/weapon/armor proficiencies. The parts the dialog asks for follow the picks (applyFeatPicks)
+        if(!atLoad) s.askPicks = 1;                            // this build applied the feat: the dialog has its picks, and the slot owes them
         asiFeatsAdded[s.feat] = true;
       }
     });
+    if(!atLoad) applyFeatPicks();
   }
   // Feats that contribute a line to the Senses box.
   const FEAT_SENSES = { "Observant": "Observant (+5 passive Perception & Investigation)",
@@ -5639,15 +5652,69 @@
   // Feats that add a flat bonus to walking speed. Mobile is the only feat in the whole catalogue that does this
   // (verified against feats.json), but it's a registry so a homebrew/UA one can be added without touching compute.
   const FEAT_SPEED = { "Mobile": 10 };
-  // skillstxt: feats that grant a player-chosen skill proficiency (count, and an optional restricted list).
-  // The chosen skills are checked on the skill section by applyAsiBonuses (idempotent). Tools/languages/expertise
-  // those feats also grant are out of scope here — this covers the skill-proficiency choice.
-  const FEAT_SKILLS = {
-    "Skilled": {count:3},
-    "Skill Expert": {count:1},
-    "Prodigy": {count:1},
-    "Squat Nimbleness": {count:1, from:["Acrobatics","Athletics"]}
-  };
+  // skillstxt: feats that grant a player-chosen skill proficiency (count, and an optional restricted list). tools = a
+  // pick can be a tool (Skilled). The chosen skills are checked on the skill section by applyAsiBonuses (idempotent).
+  // FEAT_CHOICES = the other picks of a feat: how many languages, tools, weapons, and skills that get Expertise. Names
+  // and counts only, generated from feats.json and compared with it again by tests/test_choices.py.
+  const FEAT_SKILLS = /*@GEN*/{"Prodigy":{"count":1},"Skill Expert":{"count":1},"Skilled":{"count":3,"tools":true},"Squat Nimbleness":{"count":1,"from":["Acrobatics","Athletics"]}}/*@END*/;
+  const FEAT_CHOICES = /*@GEN*/{"Linguist":{"languages":3},"Prodigy":{"expertise":1,"languages":1,"tools":1},"Skill Expert":{"expertise":1},"Weapon Master":{"weapons":4}}/*@END*/;
+  const FEAT_PICK_FIELDS = {languages:"featLangs", tools:"featTools", weapons:"featWeapons", expertise:"featExp"};   // where a slot of asiChoices keeps each kind of pick
+  const TOOL_VEHICLES = ["Vehicles (land)", "Vehicles (water)"];   // the two kinds of vehicle of the Tools table: a tool pick can be one
+  const featPicksOf = (s, kind) => ((s && s[FEAT_PICK_FIELDS[kind]]) || []).filter(Boolean);
+  const isSkillKey = v => SKILLS.some(([k]) => k === v);
+  function featToolPicks(s){   // the tools a feat slot picked: its tool picks, and a skill pick that is a tool (Skilled)
+    if(!s || s.type !== "feat" || !s.feat) return [];
+    const ch = FEAT_CHOICES[s.feat] || {}, fk = FEAT_SKILLS[s.feat] || {};
+    return (ch.tools ? featPicksOf(s, "tools") : []).concat(fk.tools ? (s.featSkills||[]).filter(v => v && !isSkillKey(v)) : []);
+  }
+  function featPicksMissing(s){   // how many picks of FEAT_CHOICES the slot still owes
+    const ch = FEAT_CHOICES[s.feat]; let n = 0;
+    if(ch) Object.keys(FEAT_PICK_FIELDS).forEach(k => { if(ch[k]) n += Math.max(0, ch[k] - featPicksOf(s, k).length); });
+    return n;
+  }
+  function featFixedProf(f){   // a feat's proficiencies without the parts the feat dialog asks for
+    const p = f && f.prof; if(!p) return p;
+    const ch = FEAT_CHOICES[f.name] || {}, out = Object.assign({}, p);
+    const drop = (k, re) => { if(out[k]){ out[k] = out[k].filter(x => !re.test(x)); if(!out[k].length) delete out[k]; } };
+    if(FEAT_SKILLS[f.name]){ delete out.skillChoose; drop("other", /^choose \d+ \(/i); }
+    if(ch.languages) drop("languages", LANG_GRANT_RE);
+    if(ch.tools) drop("tools", /^\d+ of your choice$/i);
+    if(ch.weapons) drop("weapons", /^choose \d+$/i);
+    return out;
+  }
+  function featOldLines(f){   // the lines an older build wrote for those parts: {skills: the "choose N" line of a skill pick, picks: the others}
+    const keep = new Set(profLines(featFixedProf(f), f.name)), old = profLines(f.prof, f.name).filter(l => !keep.has(l)), sk = l => /^(Skills|Proficiencies):/.test(l);
+    return {skills: old.filter(sk), picks: old.filter(l => !sk(l))};
+  }
+  // The sheet follows the picks of a feat (FEAT_CHOICES, and a tool pick of Skilled). s.gave holds what the slot put on
+  // the sheet, so a pick that changes, or a feat that goes, takes its result back. A feat that an older build applied
+  // has text for these picks on the sheet ("3 of your choice", "Tools: 1 of your choice (Prodigy)"). That text goes when
+  // the dialog has the picks (s.askPicks). The "choose N" line of a skill pick always goes: the dialog asks for the skill.
+  function applyFeatPicks(){
+    const p = $("proficiencies"); if(!p) return;
+    asiChoices.forEach(s => {
+      const on = s.type === "feat" && !!s.feat, ch = (on && FEAT_CHOICES[s.feat]) || {}, gave = s.gave || {}, now = {};
+      const f = (on && DATA && DATA.feats && (FEAT_SKILLS[s.feat] || FEAT_CHOICES[s.feat])) ? DATA.feats.find(x => x.name === s.feat) : null;
+      if(f){ const old = featOldLines(f);
+        if(FEAT_SKILLS[s.feat]) _removeLines("proficiencies", old.skills);
+        if(s.askPicks){ _removeLines("proficiencies", old.picks); removeLanguages(((f.prof||{}).languages||[]).filter(x => LANG_GRANT_RE.test(x))); } }
+      const langs = ch.languages ? featPicksOf(s, "languages") : [], gaveL = gave.langs || [];
+      removeLanguages(gaveL.filter(l => !langs.includes(l)));
+      const have = new Set(sheetLanguages().map(l => l.toLowerCase())), addL = langs.filter(l => !have.has(l.toLowerCase()));
+      if(addL.length) addLanguages(addL);
+      now.langs = [...new Set(gaveL.filter(l => langs.includes(l)).concat(addL))];
+      [["tools", "Tools", featToolPicks(s)], ["weapons", "Weapons", ch.weapons ? featPicksOf(s, "weapons") : []]].forEach(([k, head, names]) => {   // one line for the tools, one for the weapons
+        const want = names.length ? `${head}: ${names.join(", ")} (${s.feat})` : "";
+        if(gave[k] && gave[k] !== want) _removeLines("proficiencies", [gave[k]]);
+        if(want && !p.value.split("\n").includes(want)){ p.value = p.value.trim() ? p.value + "\n" + want : want; autoGrow(p); }
+        now[k] = want;
+      });
+      const exp = ch.expertise ? featPicksOf(s, "expertise") : [], gaveE = gave.exp || [];
+      gaveE.filter(k => !exp.includes(k)).forEach(k => { const b = $("ske-"+k); if(b) b.checked = false; });
+      now.exp = exp.filter(k => { const b = $("ske-"+k); if(!b || (b.checked && !gaveE.includes(k))) return false; b.checked = true; return true; });   // a box another source ticked is not this slot's
+      if(now.langs.length || now.tools || now.weapons || now.exp.length) s.gave = now; else delete s.gave;
+    });
+  }
   // Spell-granting feats (5etools has no app-ready field for these; mirrors feats.json additionalSpells). A feat may grant:
   //   • `spells` — always-granted, each with its recovery (rec: "LR" = once/long rest free, "SR" = short rest,
   //     "atwill" = cantrip/unlimited, "ritual" = cast only as a ritual; only LR/SR become Limited-Features rows).
@@ -5813,7 +5880,7 @@
             const dupe = s.feat !== f.name && taken.has((f.name||"").toLowerCase());
             return `<div class="pick-item${dupe?" taken":""}"><input type="radio" name="asi-feat-${i}" class="asi-feat-radio" data-i="${i}" value="${esc(f.name)}"${s.feat===f.name?" checked":""}${dupe?" disabled":""}>`+
             `<details class="pick-det"${s.feat===f.name?" open":""}><summary>${esc(f.name)}</summary>${featDescHtml(f)}</details></div>`; }).join("") +`</div></div>`+
-          featAbilPicker(s, i) + featSpellPicker(s, i) + featSkillPicker(s, i)
+          featAbilPicker(s, i) + featSpellPicker(s, i) + featSkillPicker(s, i) + featChoicePicker(s, i)
         : `<div class="asi-body"><span class="wiz-hint" style="margin:0">Load a sourcebook to list feats.</span></div>`;
       if(s.source === "race"){                       // racial feat — feat only, no ASI option
         raceIdx++;
@@ -5836,6 +5903,8 @@
         `</div>${body}</div>`;
     }).join("") || `<p class="wiz-hint">No Ability Score Improvements or racial feats yet — set your Race and Class &amp; Level first.</p>`;
     $("asi-list").innerHTML = scoresStrip + slotsHtml;
+    $("asi-list").querySelectorAll("select[data-val]").forEach(x => { if(x.dataset.val) setPick(x, x.dataset.val); });   // the saved tool and weapon picks
+    refreshFeatPickers();
     const pending = asiChoices.filter(s => !asiSlotComplete(s)).length;
     $("asi-summary").textContent = asiChoices.length
       ? (pending ? pending + " of " + asiChoices.length + " still to choose" : "All " + asiChoices.length + " assigned ✓")
@@ -5897,15 +5966,61 @@
   function featSkillPicker(s, i){
     const fk = FEAT_SKILLS[s.feat]; if(!fk) return "";
     if(!Array.isArray(s.featSkills)) s.featSkills = [];
-    const list = fk.from ? fk.from.map(n => ({key: SKILL_KEY[n] || n.toLowerCase(), label:n}))
+    const list = fk.from ? fk.from.map(n => ({key: SKILL_KEY[n.toLowerCase()] || n.toLowerCase(), label:n}))
                          : SKILLS.map(([k,label]) => ({key:k, label}));
     let sels = "";
     for(let j=0;j<fk.count;j++){
       const cur = s.featSkills[j] || "";
-      sels += `<select class="asi-featskill" data-i="${i}" data-j="${j}"><option value=""></option>`+
-        list.map(o => `<option value="${o.key}"${cur===o.key?" selected":""}>${esc(o.label)}</option>`).join("")+`</select> `;
+      const skills = list.map(o => `<option value="${o.key}"${cur===o.key?" selected":""}>${esc(o.label)}</option>`).join("");
+      sels += fk.tools   // Skilled: a pick is a skill or a tool. The value of a tool is its name
+        ? `<select class="asi-featskill asi-feattool" data-i="${i}" data-j="${j}" data-val="${esc(cur)}"><option value=""></option><optgroup label="Skills">${skills}</optgroup>${anyToolOptions()}</select> `
+        : `<select class="asi-featskill" data-i="${i}" data-j="${j}"><option value=""></option>${skills}</select> `;
     }
-    return `<div class="asi-body"><label>Skill proficienc${fk.count>1?"ies":"y"} (choose ${fk.count})</label>${sels}</div>`;
+    return `<div class="asi-body"><label>${fk.tools ? "Skill or tool proficiencies" : "Skill proficienc" + (fk.count>1?"ies":"y")} (choose ${fk.count})</label>${sels}</div>`;
+  }
+  function anyToolOptions(){   // each tool the data holds, by kind, and the two kinds of vehicle
+    const kinds = ["artisan", "instrument", "gaming"].filter(k => toolKindNames(k).length), inKind = new Set(kinds.flatMap(toolKindNames));
+    return _toolOptions(kinds, alpha(((DATA && DATA.tools) || []).filter(t => !inKind.has(t))).concat(TOOL_VEHICLES));
+  }
+  function featProfSkillKeys(){   // skill keys the character is proficient in: the ticked boxes, the build of the open builder, and the skill picks of the feats
+    const s = new Set();
+    SKILLS.forEach(([k]) => { const b = $("skp-"+k); if(b && b.checked) s.add(k); });
+    if($("wizard").classList.contains("open")) buildSkillKeys().forEach(k => s.add(k));
+    asiChoices.forEach(x => { if(x.type === "feat" && FEAT_SKILLS[x.feat]) (x.featSkills||[]).forEach(k => { if(isSkillKey(k)) s.add(k); }); });
+    return s;
+  }
+  function featExpTaken(s){   // skill keys that have Expertise from another source: a ticked box this slot did not tick, a class feature of the open builder, another feat
+    const mine = new Set((s.gave && s.gave.exp) || []), t = new Set();
+    SKILLS.forEach(([k]) => { const b = $("ske-"+k); if(b && b.checked && !mine.has(k)) t.add(k); });
+    if($("wizard").classList.contains("open")) fcExpertNames(wizClasses).forEach(n => { if(SKILL_KEY[n]) t.add(SKILL_KEY[n]); });
+    asiChoices.forEach(x => { if(x !== s && x.type === "feat") (x.featExp||[]).forEach(k => { if(k) t.add(k); }); });
+    return t;
+  }
+  // The other picks of a feat (FEAT_CHOICES): one select for each language, tool, weapon and Expertise skill.
+  function featChoicePicker(s, i){
+    const ch = FEAT_CHOICES[s.feat]; if(!ch) return "";
+    const cur = (k, j) => (s[FEAT_PICK_FIELDS[k]] || [])[j] || "", plural = (n, one, many) => (n > 1 ? many : one) + ` (choose ${n})`;
+    const sel = (k, j, cls, inner, val) => `<select class="asi-featpick${cls ? " " + cls : ""}" data-i="${i}" data-k="${k}" data-j="${j}"${val != null ? ` data-val="${esc(val)}"` : ""}><option value=""></option>${inner}</select> `;
+    const row = (label, n, one) => { let b = ""; for(let j = 0; j < n; j++) b += one(j); return `<div class="asi-body"><label>${label}</label>${b}</div>`; };
+    let h = "";
+    if(ch.languages) h += row(plural(ch.languages, "Language", "Languages"), ch.languages, j => sel("languages", j, "asi-featlang", langOptionsHTML({kind:"any"}, cur("languages", j)).replace(`<option value=""></option>`, "")));
+    if(ch.tools) h += row(plural(ch.tools, "Tool proficiency", "Tool proficiencies"), ch.tools, j => sel("tools", j, "asi-feattool", anyToolOptions(), cur("tools", j)));
+    if(ch.weapons){ const W = (DATA && DATA.weapons) || [];
+      const grp = (label, cat, j) => { const others = new Set(featPicksOf(s, "weapons").filter(n => n !== cur("weapons", j))), names = alpha(W.filter(w => w.cat === cat).map(w => w.name));
+        return names.length ? `<optgroup label="${label}">` + names.map(n => `<option value="${esc(n)}"${others.has(n) ? " disabled" : ""}>${esc(n)}</option>`).join("") + `</optgroup>` : ""; };
+      h += row(plural(ch.weapons, "Weapon proficiency", "Weapon proficiencies"), ch.weapons, j => sel("weapons", j, "", grp("Simple weapons", "simple", j) + grp("Martial weapons", "martial", j), cur("weapons", j))); }
+    if(ch.expertise){ const prof = featProfSkillKeys(), taken = featExpTaken(s);
+      h += row("Expertise (a skill you are proficient in)", ch.expertise, j => { const mine = cur("expertise", j);
+        return sel("expertise", j, "", SKILLS.filter(([k]) => k === mine || prof.has(k)).map(([k, label]) => { const dis = k !== mine && taken.has(k);
+          return `<option value="${k}"${k === mine ? " selected" : ""}${dis ? " disabled" : ""}>${esc(label)}${dis ? " (has Expertise)" : ""}</option>`; }).join("")); }); }
+    return h;
+  }
+  function refreshFeatPickers(){   // grey out the languages and the tools the character has, in the selects of the feat dialog
+    const wizOpen = $("wizard").classList.contains("open"), TS = toolSet();   // a closed builder can hold the picks of another character: only the sheet counts then
+    document.querySelectorAll("#asi-list .asi-featlang").forEach(sel => markKnownLangs(sel, wizOpen ? knownLanguages(sel) : new Set(sheetLanguages().map(l => l.toLowerCase()))));
+    document.querySelectorAll("#asi-list .asi-feattool").forEach(sel => { const known = wizOpen ? knownTools(sel) : ownedToolsBase(true);
+      [...sel.options].forEach(o => { if(!o.value || !TS.has(o.value.toLowerCase())) return;
+        const dis = o.value !== sel.value && known.has(o.value.toLowerCase()); o.disabled = dis; o.textContent = o.value + (dis ? " (already have)" : ""); }); });
   }
   function openAsiModal(){ renderAsiList(); $("asimodal").classList.add("open"); focusModal($("asimodal")); }
 
@@ -11202,12 +11317,15 @@
       if(data.bonusVals) BONUS_CATS.forEach(([c]) => { if(data.bonusVals[c]) bonusVals[c] = {...bonusVals[c], ...data.bonusVals[c]}; });
       else if(data.racialVals) bonusVals.racial = {...bonusVals.racial, ...data.racialVals};   // legacy: old single racial bonus
     }
+    const _arr = v => Array.isArray(v) ? v.slice() : [];
     asiChoices = (data && Array.isArray(data.asiChoices))
-      ? data.asiChoices.map(s => ({type:(s&&s.type)||"", ab1:(s&&s.ab1)||"", ab2:(s&&s.ab2)||"", feat:(s&&s.feat)||"", featAbil:(s&&s.featAbil)||"", featSpell:(s&&s.featSpell)||"", featSpells:(s&&Array.isArray(s.featSpells))?s.featSpells.slice():[], featVariant:(s&&s.featVariant)||"", source:(s&&s.source)||"class"}))
+      ? data.asiChoices.map(s => ({type:(s&&s.type)||"", ab1:(s&&s.ab1)||"", ab2:(s&&s.ab2)||"", feat:(s&&s.feat)||"", featAbil:(s&&s.featAbil)||"", featSpell:(s&&s.featSpell)||"", featSpells:(s&&Array.isArray(s.featSpells))?s.featSpells.slice():[], featVariant:(s&&s.featVariant)||"", source:(s&&s.source)||"class",
+          featSkills:_arr(s&&s.featSkills), featLangs:_arr(s&&s.featLangs), featTools:_arr(s&&s.featTools), featWeapons:_arr(s&&s.featWeapons), featExp:_arr(s&&s.featExp),   // the picks of the feat dialog
+          askPicks:(s&&s.askPicks) ? 1 : 0, gave:(s&&s.gave&&typeof s.gave === "object") ? JSON.parse(JSON.stringify(s.gave)) : undefined}))
       : [];
     asiFeatsAdded = (data && data.asiFeatsAdded) ? {...data.asiFeatsAdded} : {};
     overrides = (data && data.overrides && typeof data.overrides === "object" && !Array.isArray(data.overrides)) ? {...data.overrides} : {};   // hand-pinned values
-    if(data && data.asiChoices) applyAsiBonuses();   // ASI column derives from the picks (legacy sheets keep their manual column)
+    if(data && data.asiChoices) applyAsiBonuses(true);   // ASI column derives from the picks (legacy sheets keep their manual column)
     // ---- spell sheets (multi-sheet, with legacy single-sheet fallback) ----
     customSpells = (data && data.customSpells && typeof data.customSpells === "object") ? {...data.customSpells} : {};   // reset/load on every character switch
     const loadEntries = src => { const e = defaultSpellEntries();
@@ -12769,17 +12887,21 @@
     if(idx >= 0) lines[idx] = line; else lines.push(line);
     p.value = lines.join("\n"); autoGrow(p);
   }
-  function applyProficiencies(prof, label){
-    if(!prof) return;
-    const tag = label ? ` (${label})` : "";
-    (prof.skills||[]).forEach(s => { const box = $("skp-"+(SKILL_KEY[s]||s)); if(box) box.checked = true; });
-    const lines = [];
+  function profLines(prof, label){   // the lines one proficiency block puts in the Proficiencies box (its languages go on the shared line)
+    const tag = label ? ` (${label})` : "", lines = [];
+    if(!prof) return lines;
     if(prof.skillChoose){ const f = (prof.skillChoose.from||[]).map(_titlecase); lines.push("Skills: choose " + prof.skillChoose.count + (f.length ? " (" + f.join(", ") + ")" : "")); }
     if(prof.weapons)   lines.push("Weapons: " + prof.weapons.join(", "));
     if(prof.armor)     lines.push("Armor: " + prof.armor.join(", "));
     if(prof.tools)     lines.push("Tools: " + prof.tools.join(", "));
     if(prof.other)     lines.push("Proficiencies: " + prof.other.join(", "));
-    if(lines.length){ const p = $("proficiencies"); const block = lines.map(l => l + tag).join("\n"); p.value = p.value.trim() ? p.value + "\n" + block : block; autoGrow(p); }
+    return lines.map(l => l + tag);
+  }
+  function applyProficiencies(prof, label){
+    if(!prof) return;
+    (prof.skills||[]).forEach(s => { const box = $("skp-"+(SKILL_KEY[s]||s)); if(box) box.checked = true; });
+    const lines = profLines(prof, label);
+    if(lines.length){ const p = $("proficiencies"); const block = lines.join("\n"); p.value = p.value.trim() ? p.value + "\n" + block : block; autoGrow(p); }
     if(prof.languages) addLanguages(prof.languages);   // merge onto the shared Languages line
   }
   // ---- Unspecified "artisan's tools" / "musical instrument" grants → prompt for the specific kind ----
@@ -15380,17 +15502,17 @@
     fcLangs(wizClasses).forEach(l => known.add(String(l).toLowerCase()));   // a language a class feature of the build gives, or a pick made for one
     return known;
   }
-  function refreshLangPickers(){   // disable already-known language options across every language picker (keeps each select's own pick selectable)
+  function markKnownLangs(sel, known){   // disable the language options of one select that are in `known` (its own pick stays selectable)
     const LS = langSet();
-    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .cc-lang").forEach(sel => {
-      const known = knownLanguages(sel);
-      [...sel.options].forEach(o => {
-        if(!o.value || !LS.has(o.value.toLowerCase())) return;   // blank + tool options (in .cbg-tl) left to refreshToolPickers
-        const dis = o.value !== sel.value && known.has(o.value.toLowerCase());
-        o.disabled = dis;
-        o.textContent = o.value + (dis ? " (already known)" : "");
-      });
+    [...sel.options].forEach(o => {
+      if(!o.value || !LS.has(o.value.toLowerCase())) return;   // blank + tool options (in .cbg-tl) left to refreshToolPickers
+      const dis = o.value !== sel.value && known.has(o.value.toLowerCase());
+      o.disabled = dis;
+      o.textContent = o.value + (dis ? " (already known)" : "");
     });
+  }
+  function refreshLangPickers(){   // disable already-known language options across every language picker of the builder
+    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .cc-lang").forEach(sel => markKnownLangs(sel, knownLanguages(sel)));
   }
   // Tools the character already has — so tool pickers grey them out and lock them in, the way skill/language pickers do.
   // Sources: the sheet's "Tools:" lines (fixed race/bg/feat/class tools + prior picks), the selected race's fixed tools,
@@ -15398,7 +15520,7 @@
   // pick (a tool can't be chosen twice). Mirrors knownLanguages/refreshLangPickers. ".tool-pick" picks are added on top
   // of this base in knownTools(); ownedToolsBase() is the non-modal-picker floor used for both dedup and seeding.
   function toolSet(){ const s = new Set(); ((DATA && DATA.tools) || []).forEach(t => s.add(String(t).toLowerCase())); return s; }
-  function ownedToolsBase(){
+  function ownedToolsBase(sheetOnly){   // sheetOnly: the "Tools:" lines alone, for a picker outside the builder
     const known = new Set(), TS = toolSet();
     const add = v => { v = String(v||"").trim().toLowerCase(); if(v && TS.has(v)) known.add(v); };
     const pe = $("proficiencies");
@@ -15407,6 +15529,7 @@
         if(/of your choice|choose/i.test(x)) return;                      // unresolved generic grant — not a concrete tool yet
         add(x.trim()); add(x.replace(/\s*\([^)]*\)\s*$/,"").trim());      // raw + "(Source)"-tag-stripped form
       }));
+    if(sheetOnly) return known;
     const r = DATA && wizRace();            // race fixed tools (not in the box until create)
     if(r && r.prof && Array.isArray(r.prof.tools)) r.prof.tools.forEach(add);
     (wizClasses||[]).forEach((w,i) => {                                   // class fixed tools + already-chosen class "of your choice" picks
@@ -16226,6 +16349,7 @@
     }
     if(r.kind === "expert"){
       const have = buildSkillKeys(), took = fcExpertNames(wizClasses, key), all = SKILLS.map(s => s[1]);
+      asiChoices.forEach(x => { if(x.type === "feat") (x.featExp||[]).forEach(k2 => { const sk = SKILLS.find(q => q[0] === k2); if(sk) took.add(sk[1].toLowerCase()); }); });   // Expertise from a feat (Prodigy, Skill Expert)
       const row = n => opt(n, took.has(n.toLowerCase()) ? "has Expertise" : ""), mine = all.filter(n => have.has(SKILL_KEY[n.toLowerCase()]));
       return blank + `<optgroup label="Your proficiencies">${(r.tool ? row(r.tool) : "") + mine.map(row).join("")}</optgroup>`+
         `<optgroup label="Other skills (get the proficiency first)">${all.filter(n => !mine.includes(n)).map(row).join("")}</optgroup>`;
@@ -16692,7 +16816,8 @@
           featVariant: sb ? (sb.querySelector('.rc-featvariant')||{}).value || "" : "",
           featSpell: sb ? (sb.querySelector('.rc-featspell:not([data-pick])')||{}).value || "" : "",
           featSpells: sb ? [...sb.querySelectorAll('.rc-featspell[data-pick]')].reduce((x,s)=>{ x[+s.dataset.pick]=s.value; return x; }, []) : [] }; });
-      let _rfi = 0; asiChoices.forEach(s => { if(s.source === "race"){ const p = rcFeatPicks[_rfi++]; if(p){ if(p.feat) s.feat = p.feat; s.featAbil = p.featAbil; s.featSpell = p.featSpell; s.featSpells = p.featSpells; s.featVariant = p.featVariant; } } });
+      let _rfi = 0; asiChoices.forEach(s => { if(s.source === "race"){ const p = rcFeatPicks[_rfi++]; if(p){ if(p.feat && p.feat !== s.feat){ s.featSkills = []; s.featLangs = []; s.featTools = []; s.featWeapons = []; s.featExp = []; s.askPicks = 1; }   // another feat: its picks start empty, and the dialog owes them
+          if(p.feat) s.feat = p.feat; s.featAbil = p.featAbil; s.featSpell = p.featSpell; s.featSpells = p.featSpells; s.featVariant = p.featVariant; } } });
     }
     const _featBefore = new Set(_splitBlocks($("features").value));              // racial traits stay in the baseline (applyRace self-guards them); capture only class/subclass/bg feature blocks
     if(list.length){
@@ -17585,7 +17710,8 @@
       if(isNaN(i) || !asiChoices[i]) return;
       if(t.classList.contains("asi-type-r")){ asiChoices[i].type = t.value; }
       else if(t.classList.contains("asi-ab")){ asiChoices[i][t.dataset.which] = t.value; }
-      else if(t.classList.contains("asi-feat-radio")){ asiChoices[i].feat = t.value; asiChoices[i].featAbil = ""; asiChoices[i].featSpell = ""; asiChoices[i].featSpells = []; asiChoices[i].featVariant = ""; asiChoices[i].featSkills = []; }   // new feat → reset its ability + spell + skill picks
+      else if(t.classList.contains("asi-feat-radio")){ asiChoices[i].feat = t.value; asiChoices[i].featAbil = ""; asiChoices[i].featSpell = ""; asiChoices[i].featSpells = []; asiChoices[i].featVariant = ""; asiChoices[i].featSkills = [];
+        asiChoices[i].featLangs = []; asiChoices[i].featTools = []; asiChoices[i].featWeapons = []; asiChoices[i].featExp = []; asiChoices[i].askPicks = 1; }   // new feat → reset its ability + spell + skill picks, and the picks of FEAT_CHOICES
       else if(t.classList.contains("asi-featabil")){ asiChoices[i].featAbil = t.value; }
       else if(t.classList.contains("asi-featvariant")){ asiChoices[i].featVariant = t.value; asiChoices[i].featSpells = []; }   // multi-pick: changing the class clears its spell picks
       else if(t.classList.contains("asi-featspell")){ const pick = t.dataset.pick;
@@ -17593,6 +17719,8 @@
         else asiChoices[i].featSpell = t.value; }                                                                                  // single choose
 
       else if(t.classList.contains("asi-featskill")){ asiChoices[i].featSkills = asiChoices[i].featSkills || []; asiChoices[i].featSkills[+t.dataset.j] = t.value; }
+      else if(t.classList.contains("asi-featpick")){ const fld = FEAT_PICK_FIELDS[t.dataset.k];   // a language, tool, weapon or Expertise pick of the feat
+        if(fld){ (asiChoices[i][fld] = asiChoices[i][fld] || [])[+t.dataset.j] = t.value; asiChoices[i].askPicks = 1; } }
       applyAsiBonuses();
       renderAsiList(); renderHoodControls(); save(); compute();
       if($("wizard").classList.contains("open")) renderWizPending();   // keep the builder's "N ASIs due" row in sync as choices are made

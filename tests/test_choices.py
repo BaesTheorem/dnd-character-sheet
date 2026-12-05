@@ -10,9 +10,11 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     the Standard table, and "GM approval" for each other language a character can learn.
   * `backgrounds.json` gives the choices of a 2014 background (2.180.0): the skills it lets the player pick, the tools it
     lets the player pick, and the tool sets of a House Agent (one row of its table). BG_TOOL_SETS must equal that table.
+  * `feats.json` gives the picks of a feat (2.181.0): skills (FEAT_SKILLS), and languages, tools, weapons and Expertise
+    (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -28,6 +30,7 @@ OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/
 BASE = "48cc1ca"   # 2.175.0, the last release before the builder asked for these choices
 PREV = "7430d0a"   # 2.176.0, the control for the checks that 2.177.0 added
 PREV_BG = "49c684d"   # 2.179.0, the control for the background checks that 2.180.0 added
+PREV_FEAT = "e4efac2"   # 2.180.0, the control for the feat checks that 2.181.0 added
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -321,7 +324,10 @@ def emit():
     print("  const SUBCLASS_SPELL_GROUPS = /*@GEN*/" + dumps(expected_groups()) + "/*@END*/;")
     print("  const LANGUAGE_TYPES = /*@GEN*/" + dumps(expected_languages()) + "/*@END*/;")
     print("  const BG_LANGUAGE_FACTS = /*@GEN*/" + dumps(expected_bg_languages()) + "/*@END*/;")
-    print("  const BG_TOOL_SETS = /*@GEN*/" + dumps(expected_bg_tool_sets((ROOT / "index.html").read_text(encoding="utf-8"))) + "/*@END*/;")
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    print("  const BG_TOOL_SETS = /*@GEN*/" + dumps(expected_bg_tool_sets(html)) + "/*@END*/;")
+    print("  const FEAT_SKILLS = /*@GEN*/" + dumps(expected_feat_skills(html)) + "/*@END*/;")
+    print("  const FEAT_CHOICES = /*@GEN*/" + dumps(expected_feat_choices(html)) + "/*@END*/;")
 
 
 # ---- oracle 3: per-option spells, straight from the class files (not from the generated table) ----------------------
@@ -368,6 +374,59 @@ def bg_lang_counts():
         n = int(lp.get("anyStandard", 0)) + int(lp.get("anyExotic", 0)) + int(lp.get("any", 0)) + (int((lp["choose"]).get("count", 1)) if lp.get("choose") else 0)
         if b["name"] in facts["single"]: n -= int(lp.get("anyStandard", 0))
         if n: out.setdefault(b["name"], set()).add(n)
+    return out
+
+# ---- oracle 5: the choices of a feat ---------------------------------------------------------------------------------
+def _feats2014(html):
+    """the feats.json entry (2014 printing) of each feat the build holds"""
+    blob = json.loads(re.search(r'<script id="source-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    names = {f["name"] for f in blob["feats"]}; out = {}
+    for f in json.loads((DATA_DIR / "feats.json").read_text(encoding="utf-8"))["feat"]:
+        if f["name"] in names and not is_2024(f): out.setdefault(f["name"], f)
+    return out
+
+def expected_feat_skills(html):
+    """{feat: {count, from?, tools?}}: a feat that lets the player pick skill proficiencies. from = its list, when the
+       list is not each skill. tools = a pick can be a tool (Skilled: "any combination of three skills or tools")."""
+    out = {}
+    for name, f in _feats2014(html).items():
+        for sp in f.get("skillProficiencies") or []:
+            ch = sp.get("choose")
+            if not ch: continue
+            row = {"count": int(ch.get("count", 1))}
+            if len(ch.get("from") or []) < 18: row["from"] = [x.title() for x in ch["from"]]
+            out[name] = row
+        for st in f.get("skillToolLanguageProficiencies") or []:
+            for ch in st.get("choose") or []:
+                assert sorted(ch["from"]) == ["anySkill", "anyTool"], (name, ch)
+                out[name] = {"count": int(ch.get("count", 1)), "tools": True}
+    return dict(sorted(out.items()))
+
+def expected_feat_choices(html):
+    """{feat: {expertise, languages, tools, weapons}}: how many of each a feat lets the player pick, besides its skills.
+       A feat with a fixed language or tool and no free pick has no row."""
+    out = {}
+    for name, f in _feats2014(html).items():
+        row = {}
+        for key, field in (("languages", "languageProficiencies"), ("tools", "toolProficiencies")):
+            v = f.get(field) or []
+            if len(v) == 1 and list(v[0]) == ["any"]: row[key] = int(v[0]["any"])
+        wp = f.get("weaponProficiencies") or []
+        if len(wp) == 1 and (wp[0].get("choose") or {}).get("fromFilter"): row["weapons"] = int(wp[0]["choose"].get("count", 1))
+        ex = f.get("expertise") or []
+        if len(ex) == 1 and list(ex[0]) == ["anyProficientSkill"]: row["expertise"] = int(ex[0]["anyProficientSkill"])
+        if row: out[name] = dict(sorted(row.items()))
+    return dict(sorted(out.items()))
+
+# a baked feat with a proficiency choice that another part of the sheet asks for: the tool dialog, the save picker
+FEAT_CHOICE_ELSEWHERE = {"Artificer Initiate": "toolProficiencies", "Resilient": "savingThrowProficiencies"}
+def feat_choice_gaps(html):
+    """baked 2014 feats whose data holds a proficiency choice that no table and no other picker covers: must be []"""
+    covered = set(expected_feat_skills(html)) | set(expected_feat_choices(html)); out = []
+    for name, f in _feats2014(html).items():
+        for key in ("languageProficiencies", "toolProficiencies", "skillProficiencies", "expertise", "weaponProficiencies", "armorProficiencies", "skillToolLanguageProficiencies", "savingThrowProficiencies"):
+            s = json.dumps(f.get(key) or "")
+            if ("choose" in s or '"any' in s) and name not in covered and FEAT_CHOICE_ELSEWHERE.get(name) != key: out.append((name, key))
     return out
 
 # ---- the pages ----------------------------------------------------------------------------------------------------
@@ -697,6 +756,165 @@ async def run_migrate(page, base):
     keep = await page.evaluate("() => { createCharacter(); preparedOf(0)['Hold Person'] = true; const d = JSON.parse(JSON.stringify(collect())); applyAll(d); return !!preparedOf(0)['Hold Person']; }")
     check("a spell the player prepares later stays prepared after a reload", keep is True)
 
+# ---- the feat dialog (2.181.0) -----------------------------------------------------------------------------------------
+JS_FEATNEW = r"""([lvl, create]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};
+  if(typeof optFeats !== "undefined") optFeats = []; $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("wiz-race").value = ""; $("wiz-bg").value = "";
+  $("asimodal").classList.remove("open"); openWizard(); wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild("Fighter"); wizClasses[0].level = lvl; syncBuildToSheet(); renderBuilder();
+  document.querySelectorAll(".wiz-skill-cb, .bg-skill-cb, .rc-skill-cb, .cbg-skill-cb").forEach(c => { c.checked = false; });   // the picks of the part before this one are not this character's
+  if(create){ createCharacter(); $("toolmodal").classList.remove("open"); toolPickMatches = []; } return asiChoices.length; }"""
+JS_FEAT = r"""([slot, feat]) => { if(!$("asimodal").classList.contains("open")) openAsiModal();
+  const ty = document.querySelector(`#asi-list .asi-type-r[data-i="${slot}"][value="feat"]`); if(ty && !ty.checked){ ty.checked = true; ty.dispatchEvent(new Event("change", {bubbles:true})); }
+  const r = [...document.querySelectorAll(`#asi-list .asi-feat-radio[data-i="${slot}"]`)].find(x => x.value === feat); if(!r) return false;
+  r.checked = true; r.dispatchEvent(new Event("change", {bubbles:true})); return true; }"""
+JS_FEATPICK = r"""([slot, kind, j, value]) => { const q = kind === "skill" ? `.asi-featskill[data-i="${slot}"][data-j="${j}"]` : kind === "abil" ? `.asi-featabil[data-i="${slot}"]` : `.asi-featpick[data-i="${slot}"][data-k="${kind}"][data-j="${j}"]`;
+  const sel = document.querySelector("#asi-list " + q); if(!sel) return {ok:false, missing:true};
+  const o = [...sel.options].find(x => x.value === value); if(!o || o.disabled) return {ok:false, disabled:!!(o && o.disabled)};
+  sel.value = value; sel.dispatchEvent(new Event("change", {bubbles:true})); return {ok:true}; }"""
+JS_FEATSTATE = r"""(slot) => { const s = asiChoices[slot], q = x => [...document.querySelectorAll("#asi-list " + x)], line = ($("proficiencies").value.split("\n").find(l => /^\s*Languages:/i.test(l)) || "");
+  const one = x => ({k: x.dataset.k || "skill", j: +x.dataset.j, v: x.value, groups: [...x.querySelectorAll("optgroup")].map(g => g.label), opts: [...x.options].filter(o => o.value).map(o => o.value), off: [...x.options].filter(o => o.disabled).map(o => o.value),
+    byGroup: Object.fromEntries([...x.querySelectorAll("optgroup")].map(g => [g.label, [...g.children].map(o => o.value)]))});
+  return {complete: asiSlotComplete(s), prof: $("proficiencies").value, langs: line.replace(/^\s*Languages:\s*/i, "").split(",").map(x => x.trim()).filter(Boolean),
+    labels: q(".asi-body").map(b => (b.querySelector("label")||{}).textContent).filter(Boolean),
+    picks: q(`.asi-featpick[data-i="${slot}"]`).map(one), skills: q(`.asi-featskill[data-i="${slot}"]`).map(one),
+    ticks: SKILLS.filter(([k]) => $("skp-"+k).checked).map(([k]) => k), exp: SKILLS.filter(([k]) => $("ske-"+k).checked).map(([k]) => k),
+    slot: JSON.parse(JSON.stringify(s)), summary: $("asi-summary").textContent, pending: asiChoices.filter(x => !asiSlotComplete(x)).length}; }"""
+
+def weapon_categories():
+    """{weapon name: "simple" | "martial"} from the base items of the 2014 books"""
+    out = {}
+    for it in json.loads((DATA_DIR / "items-base.json").read_text(encoding="utf-8"))["baseitem"]:
+        if it.get("weaponCategory") in ("simple", "martial") and not is_2024(it): out.setdefault(it["name"], it["weaponCategory"])
+    return out
+
+async def run_feats(page, get_prev, html):
+    f14 = _feats2014(html); prev = await get_prev(PREV_FEAT)
+    async def start(pg, lvl=4, create=True): return await pg.evaluate(JS_FEATNEW, [lvl, create])
+    async def feat(pg, slot, name): return await pg.evaluate(JS_FEAT, [slot, name])
+    async def pick(pg, slot, kind, j, value): return await pg.evaluate(JS_FEATPICK, [slot, kind, j, value])
+    async def state(pg, slot=0): return await pg.evaluate(JS_FEATSTATE, slot)
+    of = lambda st, k: [p for p in st["picks"] if p["k"] == k]
+    no_text = lambda st: not re.search(r"of your choice|choose \d", st["prof"])
+
+    # Linguist: three languages
+    n = await start(page); await feat(page, 0, "Linguist"); st = await state(page)
+    want = f14["Linguist"]["languageProficiencies"][0]["any"]; langs = of(st, "languages")
+    check(f"Linguist: the dialog has {want} language selects with the two lists, and the slot is open until each one has a pick",
+          n == 1 and len(langs) == want == 3 and all(p["groups"] == ["Standard languages", "GM approval"] for p in langs) and st["complete"] is False and no_text(st), [n, [p["groups"] for p in langs], st["complete"], st["prof"]])
+    await pick(page, 0, "languages", 0, "Elvish"); await pick(page, 0, "languages", 1, "Dwarvish"); st = await state(page)
+    again = await pick(page, 0, "languages", 2, "Elvish")
+    check("Linguist: a language of one select is not offered again in the others", st["complete"] is False and {"Elvish", "Dwarvish"} <= set(of(st, "languages")[2]["off"]) and again == {"ok": False, "disabled": True}, [of(st, "languages")[2]["off"], again])
+    await pick(page, 0, "languages", 2, "Giant"); st = await state(page)
+    check("Linguist: the Languages line holds the three picks one time each, with no \"of your choice\" text", st["complete"] is True and sorted(st["langs"]) == ["Dwarvish", "Elvish", "Giant"] and no_text(st), [st["langs"], st["complete"]])
+    await pick(page, 0, "languages", 0, "Orc"); st = await state(page)
+    check("Linguist: a pick that changes takes the old language off the line", sorted(st["langs"]) == ["Dwarvish", "Giant", "Orc"], st["langs"])
+    await feat(page, 0, "Alert"); st = await state(page)
+    check("another feat in the slot takes the three languages back", st["langs"] == [] and st["slot"].get("gave") is None, [st["langs"], st["slot"].get("gave")])
+    await start(prev); await feat(prev, 0, "Linguist"); p = await state(prev)
+    check("control: 2.180.0 has no language select for Linguist, writes \"3 of your choice\" and calls the slot complete", p["picks"] == [] and p["langs"] == ["3 of your choice"] and p["complete"] is True, [p["picks"], p["langs"], p["complete"]])
+
+    # Prodigy: a skill, a tool, a language, and Expertise in a skill the character has
+    await start(page); await feat(page, 0, "Prodigy"); st = await state(page); src = f14["Prodigy"]
+    check("Prodigy: the dialog asks for the skill, the language, the tool and the Expertise that feats.json gives",
+          src["languageProficiencies"] == [{"any": 1}] and src["toolProficiencies"] == [{"any": 1}] and src["expertise"] == [{"anyProficientSkill": 1}]
+          and [len(of(st, k)) for k in ("languages", "tools", "expertise")] == [1, 1, 1] and len(st["skills"]) == 1 and no_text(st), [st["labels"], st["prof"]])
+    tools = of(st, "tools")[0]; all_tools = sorted(await page.evaluate("() => DATA.tools.slice()"))
+    check("Prodigy: the tool select offers each tool of the data by kind, and the two kinds of vehicle",
+          tools["groups"] == ["Tools", "Artisan's tools", "Musical instrument", "Gaming set"] and sorted(set(tools["opts"]) - {"Vehicles (land)", "Vehicles (water)"}) == all_tools and {"Vehicles (land)", "Vehicles (water)"} <= set(tools["opts"]), tools["groups"])
+    check("Prodigy: Expertise offers nothing while the character has no skill", of(st, "expertise")[0]["opts"] == [] and st["ticks"] == [], [of(st, "expertise")[0]["opts"], st["ticks"]])
+    await pick(page, 0, "skill", 0, "arcana"); await page.evaluate("() => { $('skp-stealth').checked = true; renderAsiList(); }"); st = await state(page)
+    check("Prodigy: Expertise offers the skills the character is proficient in, and no other skill", sorted(of(st, "expertise")[0]["opts"]) == sorted(st["ticks"]) == ["arcana", "stealth"], [of(st, "expertise")[0]["opts"], st["ticks"]])
+    await pick(page, 0, "tools", 0, "Lute"); await pick(page, 0, "languages", 0, "Elvish"); await pick(page, 0, "expertise", 0, "arcana"); st = await state(page)
+    check("Prodigy: the sheet gets the tool line, the language and the Expertise tick, and no \"choose\" text",
+          st["complete"] is True and "Tools: Lute (Prodigy)" in st["prof"].split("\n") and st["langs"] == ["Elvish"] and st["exp"] == ["arcana"] and no_text(st), [st["prof"], st["exp"], st["complete"]])
+    await pick(page, 0, "tools", 0, "Dice Set"); await pick(page, 0, "expertise", 0, "stealth"); st = await state(page)
+    lines = st["prof"].split("\n")
+    check("Prodigy: a new tool pick replaces the line, and a new Expertise pick moves the tick", "Tools: Dice Set (Prodigy)" in lines and not any("Lute" in l for l in lines) and st["exp"] == ["stealth"], [lines, st["exp"]])
+    await page.evaluate("() => { $('ske-arcana').checked = true; renderAsiList(); }"); st = await state(page)
+    check("Expertise that another source gave is not offered a second time", "arcana" in of(st, "expertise")[0]["off"], of(st, "expertise")[0]["off"])
+    await page.evaluate("() => { $('ske-arcana').checked = false; }")
+    await start(prev); await feat(prev, 0, "Prodigy"); p = await state(prev)
+    check("control: 2.180.0 writes \"Skills: choose 1\", \"Tools: 1 of your choice (Prodigy)\" and \"1 of your choice\" for Prodigy and has no select for them",
+          p["picks"] == [] and "Tools: 1 of your choice (Prodigy)" in p["prof"] and "Skills: choose 1 (" in p["prof"] and p["langs"] == ["1 of your choice"], [p["prof"], p["langs"]])
+
+    # Skill Expert: no stale "choose" line, and Expertise in the skill the feat gives
+    await start(page); await feat(page, 0, "Skill Expert"); await pick(page, 0, "skill", 0, "stealth"); st = await state(page)
+    check("Skill Expert: Expertise offers the skill the feat gave, and the sheet has no \"choose 1\" line", of(st, "expertise")[0]["opts"] == ["stealth"] and no_text(st) and f14["Skill Expert"]["expertise"] == [{"anyProficientSkill": 1}], [of(st, "expertise"), st["prof"]])
+    await pick(page, 0, "expertise", 0, "stealth"); await pick(page, 0, "abil", 0, "dex"); st = await state(page)
+    check("Skill Expert: the slot is complete with the ability, the skill and the Expertise", st["complete"] is True and st["exp"] == ["stealth"] and "stealth" in st["ticks"], [st["complete"], st["exp"]])
+    await start(prev); await feat(prev, 0, "Skill Expert"); p = await state(prev)
+    check("control: 2.180.0 leaves \"Skills: choose 1 (…) (Skill Expert)\" on the sheet", "(Skill Expert)" in p["prof"] and "Skills: choose 1 (" in p["prof"], p["prof"])
+
+    # Skilled: three skills or tools
+    await start(page); await feat(page, 0, "Skilled"); st = await state(page)
+    text = json.dumps(f14["Skilled"]["entries"]); veh = {"Vehicles (land)", "Vehicles (water)"}
+    check("Skilled: each of the three selects offers the skills, the tools of the data and the two kinds of vehicle its text names",
+          len(st["skills"]) == 3 and all(s["groups"] == ["Skills", "Tools", "Artisan's tools", "Musical instrument", "Gaming set"] and len(s["byGroup"]["Skills"]) == 18 and veh <= set(s["opts"]) for s in st["skills"])
+          and "vehicle (land);vehicle (water)" in text and no_text(st), [st["skills"][0]["groups"] if st["skills"] else None, st["prof"]])
+    await pick(page, 0, "skill", 0, "arcana"); await pick(page, 0, "skill", 1, "history"); await pick(page, 0, "skill", 2, "Thieves' Tools"); st = await state(page)
+    check("Skilled: two skills and a tool tick the two skills and write the tool line", st["complete"] is True and {"arcana", "history"} <= set(st["ticks"]) and "Tools: Thieves' Tools (Skilled)" in st["prof"].split("\n"), [st["ticks"], st["prof"]])
+    saved = await page.evaluate("() => { const d = JSON.parse(JSON.stringify(collect())); applyAll(d); return {skills: asiChoices[0].featSkills, complete: asiSlotComplete(asiChoices[0]), gave: asiChoices[0].gave || null}; }")
+    check("a feat keeps its picks through a save and a load", saved["skills"] == ["arcana", "history", "Thieves' Tools"] and saved["complete"] is True and (saved["gave"] or {}).get("tools") == "Tools: Thieves' Tools (Skilled)", saved)
+    await start(prev); await feat(prev, 0, "Skilled"); p = await state(prev)
+    for j, k in enumerate(["arcana", "history", "stealth"]): await pick(prev, 0, "skill", j, k)
+    pl = await prev.evaluate("() => { const before = asiSlotComplete(asiChoices[0]); const d = JSON.parse(JSON.stringify(collect())); applyAll(d); return {before, after: asiSlotComplete(asiChoices[0]), skills: asiChoices[0].featSkills || null, prof: $('proficiencies').value}; }")
+    check("control: 2.180.0 offers no tool for Skilled, keeps the \"choose 3\" line, and loses the three skill picks at load",
+          all(s["groups"] == [] and len(s["opts"]) == 18 for s in p["skills"]) and "Proficiencies: choose 3 (" in pl["prof"] and pl["before"] is True and pl["after"] is False and not pl["skills"], [pl, p["skills"][0]["groups"] if p["skills"] else None])
+
+    # Weapon Master: four weapons, each simple or martial
+    await start(page); await feat(page, 0, "Weapon Master"); st = await state(page); cats = weapon_categories(); w = of(st, "weapons")
+    count = f14["Weapon Master"]["weaponProficiencies"][0]["choose"]["count"]; nweap = await page.evaluate("() => DATA.weapons.length")
+    bad = [(nm, g) for g, names in (w[0]["byGroup"].items() if w else []) for nm in names if cats.get(nm) != {"Simple weapons": "simple", "Martial weapons": "martial"}.get(g)]
+    check(f"Weapon Master: {count} selects, and each weapon is in the list of its category in items-base.json ({len(w[0]['opts']) if w else 0} weapons)",
+          len(w) == count == 4 and w[0]["groups"] == ["Simple weapons", "Martial weapons"] and len(w[0]["opts"]) == nweap > 30 and not bad and no_text(st), [len(w), bad[:5], st["prof"]])
+    for j, nm in enumerate(["Longbow", "Rapier", "Scimitar", "Whip"]): await pick(page, 0, "weapons", j, nm)
+    twice = await pick(page, 0, "weapons", 1, "Longbow"); await pick(page, 0, "abil", 0, "dex"); st = await state(page)
+    check("Weapon Master: the sheet gets one line with the four weapons, and a weapon is not offered two times",
+          st["complete"] is True and "Weapons: Longbow, Rapier, Scimitar, Whip (Weapon Master)" in st["prof"].split("\n") and twice == {"ok": False, "disabled": True}, [st["prof"], twice, st["complete"]])
+    await start(prev); await feat(prev, 0, "Weapon Master"); p = await state(prev)
+    check("control: 2.180.0 writes \"Weapons: choose 4 (Weapon Master)\" and has no weapon select", "Weapons: choose 4 (Weapon Master)" in p["prof"] and p["picks"] == [], p["prof"])
+
+    # a character that 2.180.0 made: its text stays until the player picks in the dialog
+    await start(prev, 6); await feat(prev, 0, "Linguist"); await feat(prev, 1, "Skilled")
+    for j, k in enumerate(["arcana", "history", "stealth"]): await pick(prev, 1, "skill", j, k)
+    old = await prev.evaluate("() => { $('asimodal').classList.remove('open'); return JSON.parse(JSON.stringify(collect())); }")
+    r = await page.evaluate("""(d) => { $("asimodal").classList.remove("open"); applyAll(d); const line = ($("proficiencies").value.split("\\n").find(l => /^Languages:/.test(l)) || "");
+      return {complete: asiChoices.map(asiSlotComplete), line, skills: asiChoices[1].featSkills, stale: $("proficiencies").value.includes("Proficiencies: choose 3 ("), pend: asiChoices.filter(s => !asiSlotComplete(s)).length}; }""", old)
+    check("a character 2.180.0 made: Linguist is not an open decision, its \"3 of your choice\" stays, and the skill picks of Skilled load",
+          r["complete"] == [True, True] and "3 of your choice" in r["line"] and r["skills"] == ["arcana", "history", "stealth"] and r["stale"] is True and r["pend"] == 0, r)
+    await page.evaluate("() => openAsiModal()"); await pick(page, 0, "languages", 0, "Elvish"); st = await state(page)
+    check("that character picks one language in the dialog: the placeholder goes, the slot owes the other two, and the stale \"choose 3\" line of Skilled goes",
+          st["langs"] == ["Elvish"] and st["complete"] is False and featleft(st) == 2 and "Proficiencies: choose 3 (" not in st["prof"], [st["langs"], st["complete"], st["prof"]])
+
+    # in the builder: the picks stay through the build and through Edit Character
+    await start(page, 4, False)
+    await page.evaluate("() => { const b = document.querySelector('#wiz-pending .wiz-pend-asi'); b.click(); }")
+    await feat(page, 0, "Linguist")
+    for j, nm in enumerate(["Elvish", "Dwarvish", "Giant"]): await pick(page, 0, "languages", j, nm)
+    row = await page.evaluate("() => { $('asi-done').click(); const t = [...document.querySelectorAll('#wiz-pending .wiz-pend-row')].map(x => x.textContent).find(x => /Feats/.test(x)) || ''; createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; return t; }")
+    st = await state(page)
+    check("builder: Linguist with its three languages is \"assigned\" in the pending list, and the build keeps the languages one time each",
+          "all 1 assigned" in row and sorted(st["langs"]) == ["Dwarvish", "Elvish", "Giant"] and st["complete"] is True, [row, st["langs"]])
+    await page.evaluate("() => { openWizard(); createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; }"); st = await state(page)
+    check("builder: Edit Character keeps them, with no copy and no \"of your choice\" text", sorted(st["langs"]) == ["Dwarvish", "Elvish", "Giant"] and no_text(st) and st["complete"] is True, [st["langs"], st["prof"]])
+
+    # the feat of a race (Variant Human) owes its picks too
+    r = await page.evaluate("""() => { characterCreated = false; charClasses = []; $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = "";
+      openWizard(); wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild("Fighter"); wizClasses[0].level = 1; syncBuildToSheet(); renderBuilder();
+      $("wiz-race").value = "Human (Variant)"; wizStep = 0; renderWizStep();
+      const x = [...document.querySelectorAll(".rc-feat-radio")].find(o => o.value === "Linguist"); x.checked = true; x.dispatchEvent(new Event("change", {bubbles:true}));
+      createCharacter(); $("toolmodal").classList.remove("open"); toolPickMatches = []; const i = asiChoices.findIndex(s => s.source === "race");
+      return {i, feat: asiChoices[i].feat, complete: asiSlotComplete(asiChoices[i]), prof: $("proficiencies").value}; }""")
+    check("Variant Human with Linguist from the Race step: the slot is an open decision after the build, and the sheet has no \"3 of your choice\"", r["feat"] == "Linguist" and r["complete"] is False and "3 of your choice" not in r["prof"], r)
+    await page.evaluate("() => openAsiModal()")
+    for j, nm in enumerate(["Elvish", "Dwarvish", "Giant"]): await pick(page, r["i"], "languages", j, nm)
+    st = await state(page, r["i"])
+    check("Variant Human: the three picks in the dialog close the decision", st["complete"] is True and {"Elvish", "Dwarvish", "Giant"} <= set(st["langs"]), [st["langs"], st["complete"]])
+    await page.evaluate("() => { $('asimodal').classList.remove('open'); $('race').value = ''; $('wiz-race').value = ''; }")
+
+def featleft(st):
+    """how many language selects of the state have no pick"""
+    return sum(1 for p in st["picks"] if p["k"] == "languages" and not p["v"])
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if "registry" in which:
@@ -707,6 +925,9 @@ async def main(which):
         check("BG_TOOL_SETS = the tool table of each background with more than one tool block (House Agent: 13 houses)", js_table(html, "BG_TOOL_SETS") == sets and len(sets.get("House Agent", {}).get("sets", [])) == 13, sets)
         n, bad = baker_backgrounds(html)
         check(f"build-data.py gives each baked background of its source file the entry the page holds, the `_copy` variants too ({n} compared)", n >= 55 and not bad, bad)
+        check("FEAT_SKILLS = the skill choices of the baked feats in feats.json", js_table(html, "FEAT_SKILLS") == expected_feat_skills(html), expected_feat_skills(html))
+        check("FEAT_CHOICES = the language, tool, weapon and Expertise picks of the baked feats in feats.json", js_table(html, "FEAT_CHOICES") == expected_feat_choices(html), expected_feat_choices(html))
+        check("each baked feat with a proficiency choice has a picker: a table row, the tool dialog or the save picker", feat_choice_gaps(html) == [], feat_choice_gaps(html))
     if which:
         base_path = OUT / "choices-base.html"
         base_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:index.html"], check=True, capture_output=True).stdout)
@@ -726,6 +947,7 @@ async def main(which):
                 if name in which: await fn(page, base)
             if "languages" in which: await run_languages(page, base, get_prev)
             if "backgrounds" in which: await run_backgrounds(page, get_prev, html)
+            if "feats" in which: await run_feats(page, get_prev, html)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -733,5 +955,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))
