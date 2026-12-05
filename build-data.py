@@ -588,10 +588,41 @@ def bg_equipment(b):                                # starting items + gold a ba
                 if nm: items.append({"n": nm, "q": e.get("quantity", 1) or 1})
     return {"items": items, "gold": int(gold) if gold == int(gold) else round(gold, 2)}
 
+# 5eTools does not copy these keys from the parent of a `_copy` entry (unless `_preserve` names them).
+_COPY_SKIP = {"page", "otherSources", "srd", "srd52", "basicRules", "freeRules2024", "reprintedAs", "hasFluff", "hasFluffImages", "hasToken", "_versions"}
+def resolve_copy(e, pool, depth=0):
+    """A `_copy` entry with the fields of its parent: {(name, source) lowercased: entry} is the pool. A variant background
+    ("Variant Noble (Knight)") holds only what differs from its parent, so without this it is an empty shell: no skills,
+    no tools, no feature, no equipment. Array mods: replaceArr and insertArr (the two that backgrounds use), appendArr
+    and prependArr."""
+    c = e.get("_copy")
+    if not c or depth > 5: return e
+    parent = pool.get((str(c.get("name", "")).lower(), str(c.get("source", "")).lower()))
+    if parent is None: return e
+    parent = resolve_copy(parent, pool, depth + 1); keep = c.get("_preserve") or {}
+    out = {k: json.loads(json.dumps(v)) for k, v in parent.items() if k not in _COPY_SKIP or k in keep}
+    out.update({k: v for k, v in e.items() if k != "_copy"})
+    for prop, mods in (c.get("_mod") or {}).items():
+        for m in (mods if isinstance(mods, list) else [mods]):
+            arr = out.get(prop)
+            if not isinstance(arr, list) or not isinstance(m, dict): continue
+            items = m.get("items"); items = items if isinstance(items, list) else [items]
+            mode = m.get("mode")
+            if mode == "replaceArr":
+                r = m.get("replace")
+                i = r.get("index") if isinstance(r, dict) else next((j for j, x in enumerate(arr) if (x.get("name") if isinstance(x, dict) else x) == r), None)
+                if isinstance(i, int) and 0 <= i < len(arr): arr[i:i + 1] = items
+            elif mode == "insertArr": i = m.get("index", len(arr)); arr[i:i] = items
+            elif mode == "appendArr": arr.extend(items)
+            elif mode == "prependArr": arr[0:0] = items
+    return out
+
 def build_backgrounds(raw):
     out = []
+    pool = {(str(b.get("name", "")).lower(), str(b.get("source", "")).lower()): b for b in raw.get("background", [])}
     for b in raw.get("background", []):
         if not is_src(b): continue
+        b = resolve_copy(b, pool)
         fixed, choose = skills_from(b.get("skillProficiencies"))
         feat = next((e for e in b.get("entries", []) if isinstance(e, dict)
                      and str(e.get("name","")).startswith("Feature:")), None)

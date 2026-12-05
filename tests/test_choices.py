@@ -8,9 +8,11 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
   * `languages.json` gives the Standard and Exotic tables of the 2014 Player's Handbook, the secret languages, and the
     languages that only monsters speak. LANGUAGE_TYPES must equal them. A language picker has two lists (2.177.0):
     the Standard table, and "GM approval" for each other language a character can learn.
+  * `backgrounds.json` gives the choices of a 2014 background (2.180.0): the skills it lets the player pick, the tools it
+    lets the player pick, and the tool sets of a House Agent (one row of its table). BG_TOOL_SETS must equal that table.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -25,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/ is gitignored
 BASE = "48cc1ca"   # 2.175.0, the last release before the builder asked for these choices
 PREV = "7430d0a"   # 2.176.0, the control for the checks that 2.177.0 added
+PREV_BG = "49c684d"   # 2.179.0, the control for the background checks that 2.180.0 added
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -194,6 +197,121 @@ def expected_bg_languages():
             if lp.get("anyStandard") and re.match(r"(One of your choice|Choose one)\b", text): single.append(b["name"])
     return {"other": dict(sorted(other.items())), "single": sorted(set(single)), "either": dict(sorted(either.items()))}
 
+# ---- oracle 4: the choices of a background -------------------------------------------------------------------------
+ANY_TOOL = {"anyGamingSet": "gaming", "anyMusicalInstrument": "instrument", "anyArtisansTool": "artisan", "gaming set": "gaming", "musical instrument": "instrument"}
+ANY_TEXT = {"anyGamingSet": "gaming set of your choice", "anyMusicalInstrument": "musical instrument of your choice", "anyArtisansTool": "artisan's tools of your choice"}
+
+def _bg2014():
+    """each 2014 background, with the proficiency fields a `_copy` entry takes from its parent"""
+    all_bg = [b for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"] if not is_2024(b)]
+    by = {(b["name"], b.get("source")): b for b in all_bg}
+    def field(b, key, depth=0):
+        if key in b or "_copy" not in b or depth > 4: return b.get(key)
+        parent = by.get((b["_copy"]["name"], b["_copy"].get("source")))
+        return field(parent, key, depth + 1) if parent else None
+    return [dict(b, **{k: field(b, k) for k in ("skillProficiencies", "toolProficiencies", "languageProficiencies")}) for b in all_bg]
+
+def expected_bg_copies():
+    """{variant: [skills, tool keys, feature name]} for each 2014 background that is a `_copy` of another one. The
+       feature is the one its `_mod` puts in, or the feature of the parent."""
+    all_bg = [b for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"] if not is_2024(b)]
+    by = {(b["name"], b.get("source")): b for b in all_bg}; res = {b["name"]: b for b in _bg2014()}
+    def feature(b):
+        if "_copy" in b:
+            mods = (b["_copy"].get("_mod") or {}).get("entries") or []
+            for m in (mods if isinstance(mods, list) else [mods]):
+                it = m.get("items"); names = [x.get("name", "") for x in (it if isinstance(it, list) else [it]) if isinstance(x, dict)]
+                if any(n.startswith("Feature:") for n in names): return [n for n in names if n.startswith("Feature:")][0][len("Feature: "):]
+            return feature(by[(b["_copy"]["name"], b["_copy"].get("source"))])
+        return [e["name"] for e in b.get("entries", []) if isinstance(e, dict) and str(e.get("name", "")).startswith("Feature:")][0][len("Feature: "):]
+    out = {}
+    for b in all_bg:
+        if "_copy" not in b: continue
+        r = res[b["name"]]; sp = (r.get("skillProficiencies") or [{}])[0]; tp = (r.get("toolProficiencies") or [{}])[0]
+        out[b["name"]] = [sorted(k for k, v in sp.items() if v is True), sorted(k for k in tp if k != "choose"), feature(b)]
+    return out
+
+def expected_bg_skill_choices():
+    """{background: [number of picks, the skills of its list]} for each 2014 background that lets the player pick skills from a list"""
+    out = {}
+    for b in _bg2014():
+        c = ((b.get("skillProficiencies") or [{}])[0]).get("choose")
+        if c: out.setdefault(b["name"], [int(c.get("count", 1)), sorted(c["from"])])
+    return out
+
+def expected_bg_tool_slots():
+    """{background: [[kinds, named tools], one for each tool the player picks]} from the tool block of each 2014 background.
+       A background with more than one block (the houses of a House Agent) is not here: expected_bg_tool_sets has it."""
+    out = {}
+    for b in _bg2014():
+        tps = b.get("toolProficiencies") or []
+        if len(tps) != 1: continue
+        slots = []
+        for k, v in tps[0].items():
+            if k == "choose":
+                frm = v["from"]
+                slots += [[sorted({ANY_TOOL[x] for x in frm if x in ANY_TOOL}), sorted(x for x in frm if x not in ANY_TOOL)]] * int(v.get("count", 1))
+            elif k in ANY_TOOL: slots += [[[ANY_TOOL[k]], []]] * int(v)
+        out.setdefault(b["name"], sorted(slots))
+    return out
+
+def _row_tool_keys(text):
+    """the tool keys of one row of a "... Tool Proficiencies" table: {"alchemist's supplies", "anyGamingSet", …}"""
+    keys = set()
+    for body in re.findall(r"\{@\w+ ([^}]*)\}", text):
+        name = body.split("|")[0].strip().lower()
+        if name in ("gaming set", "musical instrument"): keys.add("anyGamingSet" if name == "gaming set" else "anyMusicalInstrument")
+        elif name == "vehicles (sea and air)": keys |= {"vehicles (water)", "vehicles (air)"}
+        else: keys.add(name)
+    return keys
+
+def expected_bg_tool_sets(html):
+    """{background: {label, sets: [[row name, tools]]}} for each baked 2014 background whose data holds more than one
+       tool block. The row names come from the printed table, and each row must match one block. The tool names are
+       written the way the sheet writes them (its tool list and its baked proficiency strings give the capitals)."""
+    blob = json.loads(re.search(r'<script id="source-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    disp = {t.lower(): t for t in blob["tools"]}
+    for b in blob["backgrounds"]:
+        for t in (b.get("prof") or {}).get("tools") or []: disp.setdefault(t.lower(), t)
+    baked = {b["name"] for b in blob["backgrounds"]}; out = {}
+    for b in _bg2014():
+        alts = b.get("toolProficiencies") or []
+        if len(alts) < 2 or b["name"] not in baked: continue
+        tables = []
+        def walk(e, found):
+            if isinstance(e, dict):
+                if e.get("type") == "table" and "tool" in str(e.get("caption", "")).lower(): found.append(e)
+                for v in e.values(): walk(v, found)
+            elif isinstance(e, list):
+                for v in e: walk(v, found)
+        walk(b.get("entries", []), tables); assert len(tables) == 1, (b["name"], len(tables))
+        sets = []
+        for row in tables[0]["rows"]:
+            alt = [a for a in alts if set(a) == _row_tool_keys(row[1])]; assert len(alt) == 1, (b["name"], row)
+            sets.append([row[0], [(f"{v} {ANY_TEXT[k]}" if k in ANY_TEXT else disp[k]) for k, v in alt[0].items()]])
+        assert len({json.dumps(s[1]) for s in sets}) == len(alts), (b["name"], "a tool block has no row")
+        out[b["name"]] = {"label": tables[0]["colLabels"][0], "sets": sets}
+    return out
+
+def baker_backgrounds(html):
+    """(number compared, names that differ): the background entries build-data.py makes from backgrounds.json, against
+       the baked ones. A second run of the baker must give the data the page ships."""
+    import importlib.util
+    argv = sys.argv; sys.argv = ["build-data.py", "PHB"]
+    try:
+        spec = importlib.util.spec_from_file_location("build_data", ROOT / "build-data.py"); bd = importlib.util.module_from_spec(spec); spec.loader.exec_module(bd)
+    finally: sys.argv = argv
+    raw = bd.load("backgrounds.json")
+    blob = json.loads(re.search(r'<script id="source-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    baked = {b["name"]: b for b in blob["backgrounds"]}; n = 0; bad = []
+    for tag in sorted({b["source"] for b in raw["background"] if not is_2024(b)}):
+        bd.SRC_TAG = tag
+        for b in bd.build_backgrounds(raw):
+            if b["name"] not in baked or b["name"] == "Custom Background": continue
+            n += 1
+            if json.dumps(b, sort_keys=True) != json.dumps(baked[b["name"]], sort_keys=True): bad.append(f"{tag}: {b['name']}")
+    return n, bad
+
 def js_table(html, name):
     m = re.search(r"const " + re.escape(name) + r" = /\*@GEN\*/(.*?)/\*@END\*/;", html, re.S)
     return json.loads(m.group(1)) if m else None
@@ -203,6 +321,7 @@ def emit():
     print("  const SUBCLASS_SPELL_GROUPS = /*@GEN*/" + dumps(expected_groups()) + "/*@END*/;")
     print("  const LANGUAGE_TYPES = /*@GEN*/" + dumps(expected_languages()) + "/*@END*/;")
     print("  const BG_LANGUAGE_FACTS = /*@GEN*/" + dumps(expected_bg_languages()) + "/*@END*/;")
+    print("  const BG_TOOL_SETS = /*@GEN*/" + dumps(expected_bg_tool_sets((ROOT / "index.html").read_text(encoding="utf-8"))) + "/*@END*/;")
 
 
 # ---- oracle 3: per-option spells, straight from the class files (not from the generated table) ----------------------
@@ -241,8 +360,10 @@ def invocations_known():
 def bg_lang_counts():
     """{name: {number of languages the player picks, one per printing}} for every 2014 background that lets the player pick one"""
     facts = expected_bg_languages(); out = {}
-    for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"]:
-        if is_2024(b) or not b.get("languageProficiencies"): continue
+    special = set(facts["other"]) | set(facts["single"]) | set(facts["either"])
+    for b in _bg2014():   # a `_copy` entry has the languages of its parent
+        assert not ("_copy" in b and b["_copy"]["name"] in special), ("a variant of a background with a language fact", b["name"])
+        if not b.get("languageProficiencies"): continue
         lp = b["languageProficiencies"][0]
         n = int(lp.get("anyStandard", 0)) + int(lp.get("anyExotic", 0)) + int(lp.get("any", 0)) + (int((lp["choose"]).get("count", 1)) if lp.get("choose") else 0)
         if b["name"] in facts["single"]: n -= int(lp.get("anyStandard", 0))
@@ -423,6 +544,139 @@ async def run_languages(page, base, get_prev):
     b = await base.evaluate(JS_BG, "Sage"); bg2 = await base.evaluate(JS_BG, "Golgari Agent")
     check("control: the BASE build has one flat list and no picker for a background's own list", bool(b) and b[0]["groups"] == [] and bg2 == [], (b[0]["groups"][:1] if b else None, len(bg2)))
 
+# ---- the choices of a background (2.180.0) ---------------------------------------------------------------------------
+JS_BGOWN = r"""(name) => { wizStep = 5; renderWizStep(); $("wiz-bg").value = name; $("wiz-bg").dispatchEvent(new Event("change", {bubbles:true}));
+  const sk = c => (SKILLS.find(s => s[0] === c.value) || [0, c.value])[1].toLowerCase();
+  return {set: $("bg-toolset") ? [...$("bg-toolset").options].map(o => o.value).filter(Boolean) : null,
+    tools: [...document.querySelectorAll(".bg-tool")].map(s => [...s.options].map(o => o.value).filter(Boolean)),
+    skills: [...document.querySelectorAll(".bg-skill-cb")].map(sk), off: [...document.querySelectorAll(".bg-skill-cb")].filter(c => c.disabled).map(sk),
+    on: [...document.querySelectorAll(".bg-skill-cb:checked")].map(sk), hint: ($("bg-skill-hint")||{}).textContent || "", langs: [...document.querySelectorAll(".bg-lang")].map(s => s.value)}; }"""
+JS_BGSET = r"""([sel, i, val]) => { const e = document.querySelectorAll(sel)[i]; if(!e) return false; if(e.type === "checkbox") e.checked = val; else e.value = val; e.dispatchEvent(new Event("change", {bubbles:true})); return true; }"""
+JS_BGTICK = r"""(names) => { names.forEach(n => { const c = [...document.querySelectorAll(".bg-skill-cb")].find(x => (SKILLS.find(s => s[0] === x.value) || [0, ""])[1].toLowerCase() === n); if(c && !c.disabled){ c.checked = true; c.dispatchEvent(new Event("change", {bubbles:true})); } }); }"""
+JS_BGSHEET = r"""() => { const open = $("toolmodal").classList.contains("open"), rows = [...document.querySelectorAll("#tool-list > div")].map(d => ({label: d.querySelector("span").textContent, opts: [...d.querySelectorAll("option")].map(o => o.value), off: [...d.querySelectorAll("option:disabled")].map(o => o.value)}));
+  const o = {tools: $("proficiencies").value.split("\n").filter(l => /^Tools:/.test(l)), skillLine: $("proficiencies").value.split("\n").filter(l => /^Skills:/.test(l)), skills: SKILLS.filter(([k]) => $("skp-" + k).checked).map(s => s[1].toLowerCase()),
+    saved: charBgChoices, open, rows: open ? rows : []}; return o; }"""
+JS_BGDONE = r"""() => { const had = $("toolmodal").classList.contains("open"); if(had) applyToolChoices(); return $("proficiencies").value.split("\n").filter(l => /^Tools:/.test(l)); }"""
+JS_BGNEW = r"""([cls, bg]) => { characterCreated = false; charClasses = []; charBgChoices = null; charRaceChoices = null; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {}; genTicks = []; genProf = [];
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("background").value = ""; $("race").value = ""; $("toolmodal").classList.remove("open");
+  document.querySelectorAll('#skills input[type="checkbox"]').forEach(c => { c.checked = false; });
+  openWizard(); wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = 1; syncBuildToSheet(); renderBuilder();
+  if(bg){ wizStep = 5; renderWizStep(); $("wiz-bg").value = bg; $("wiz-bg").dispatchEvent(new Event("change", {bubbles:true})); } }"""
+
+async def run_backgrounds(page, get_prev, html):
+    old = await get_prev(PREV_BG); kinds = await page.evaluate('() => ({gaming: FC_LISTS["@gaming"](), instrument: DATA.toolCats.instrument, artisan: DATA.toolCats.artisan})')
+    baked = await page.evaluate("() => DATA.backgrounds.map(b => b.name)")
+    items = json.loads((DATA_DIR / "items.json").read_text(encoding="utf-8"))["item"]
+    gs = sorted({i["name"] for i in items if str(i.get("type", "")).split("|")[0] == "GS" and not is_2024(i)})
+    check("the gaming sets of the builder = the 2014 gaming sets of items.json", sorted(kinds["gaming"]) == gs and len(gs) >= 4, (kinds["gaming"], gs))
+
+    # -- the tool set of a House Agent: one house, and only its tools --
+    sets = expected_bg_tool_sets(html)["House Agent"]["sets"]; named = sorted({t for _, ts in sets for t in ts if "of your choice" not in t}); bad = []
+    for house, tools in sets:
+        await page.evaluate(JS_BGNEW, ["Fighter", "House Agent"]); await page.evaluate(JS_BGSET, ["#bg-toolset", 0, house]); p = await page.evaluate(JS_BGOWN, "House Agent")
+        want_slots = [sorted(kinds["gaming" if "gaming" in t else "instrument"]) for t in tools if "of your choice" in t]
+        picks = [s[1] for s in p["tools"]]
+        for i, v in enumerate(picks): await page.evaluate(JS_BGSET, [".bg-tool", i, v])
+        r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }"); left = picks[:]
+        line = "Tools: " + ", ".join(left.pop(0) if "of your choice" in t else t for t in tools) + " (House Agent)"
+        if [sorted(s) for s in p["tools"]] != want_slots or r["tools"] != [line] or r["open"] or (r["saved"] or {}).get("toolSet") != house: bad.append((house, p["tools"], r))
+    check(f"House Agent: each of the {len(sets)} houses gives its own tools and no other tool, and a gaming set or an instrument of the house is a pick", len(sets) == 13 and not bad, bad[:2])
+    await old.evaluate(JS_BGNEW, ["Fighter", "House Agent"]); o = await old.evaluate("() => { createCharacter(); $('toolmodal').classList.remove('open'); return $('proficiencies').value; }")
+    check("control: 2.179.0 has no house picker and gives the tools of each house", sum(1 for t in named if t in o) == len(named) and len(named) >= 14 and not await old.evaluate("() => !!document.getElementById('bg-toolset')"), o)
+    await page.evaluate(JS_BGNEW, ["Fighter", "House Agent"]); r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }")
+    check("House Agent with no house: one line that says so, and no tool of a house", len(r["tools"]) == 1 and "house" in r["tools"][0].lower() and not any(t in r["tools"][0] for t in named) and not r["open"], r)
+
+    # -- a variant background has the fields of its parent --
+    copies = {n: v for n, v in expected_bg_copies().items() if n in baked}; js = "() => DATA.backgrounds.map(b => [b.name, [(b.skills||[]).slice().sort(), ((b.prof||{}).tools||[]).map(t => t.toLowerCase()), (b.feature||{}).name || '', ((b.feature||{}).text || '').length, ((b.equip||{}).items||[]).length]])"
+    new = dict(await page.evaluate(js)); was = dict(await old.evaluate(js)); bad = []
+    for name, (skills, tools, feat) in copies.items():
+        g = new[name]; named = [t for t in tools if t not in ANY_TEXT]
+        if g[0] != skills or not all(any(t == x for x in g[1]) for t in named) or sum(1 for x in g[1] if "of your choice" in x and "choose" not in x) != sum(1 for t in tools if t in ANY_TEXT) or g[2] != feat or g[3] < 80 or g[4] < 1: bad.append((name, g, [skills, tools, feat]))
+    empty = [n for n in copies if was[n][0] == [] and was[n][2] == "" and was[n][4] == 0]
+    check(f"each variant background has the skills and the tools of its parent, its own feature with text, and equipment ({len(copies)} variants); control: 2.179.0 has {len(empty)} of them with no feature and no equipment",
+          len(copies) >= 11 and not bad and len(empty) >= 10, (bad[:2], empty))
+    raw = json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))
+    js = "(raw) => { const o = {}; ['PHB', 'EGW'].forEach(src => etBackgrounds(raw, src).forEach(b => { o[b.name] = [(b.skills||[]).slice().sort(), ((b.prof||{}).tools||[]).length, (b.feature||{}).name || '', ((b.equip||{}).items||[]).length]; })); return o; }"
+    ld = await page.evaluate(js, raw); lo = await old.evaluate(js, raw)
+    lbad = [(n, ld.get(n), new[n]) for n in copies if n in ld and (ld[n][0] != new[n][0] or ld[n][1] != len(new[n][1]) or ld[n][2] != new[n][2] or ld[n][3] != new[n][4])]
+    check("the loader for a 5eTools server gives each variant the same skills, tools, feature and equipment as the baked data; control: the loader of 2.179.0 gives none",
+          sum(1 for n in copies if n in ld) >= 11 and not lbad and all(lo[n][0] == [] and lo[n][2] == "" for n in copies if n in lo and not n.startswith("Variant Guild")), lbad[:2])
+    await page.evaluate(JS_BGNEW, ["Fighter", "Variant Noble (Knight)"]); r = await page.evaluate("() => { createCharacter(); const o = (" + JS_BGSHEET + ")(); $('toolmodal').classList.remove('open'); o.feat = /Retainers \\(Variant Noble \\(Knight\\)\\)\\./.test($('features').value); return o; }")
+    await old.evaluate(JS_BGNEW, ["Fighter", "Variant Noble (Knight)"]); o = await old.evaluate("() => { createCharacter(); $('toolmodal').classList.remove('open'); return [SKILLS.filter(([k]) => $('skp-' + k).checked).length, $('proficiencies').value.split('\\n').filter(l => /^Tools:/.test(l)).length]; }")
+    check("Variant Noble (Knight) on the sheet: History and Persuasion, the gaming set of a Noble, and the Retainers feature; control: 2.179.0 gives no skill and no tool",
+          sorted(r["skills"]) == ["history", "persuasion"] and r["feat"] and len(r["tools"]) == 1 and o == [0, 0], (r, o))
+
+    # -- skills a background lets the player pick --
+    exp = expected_bg_skill_choices(); mine = {n: v for n, v in exp.items() if n in baked and n != "Custom Background"}; bad = []; obad = []
+    for name, (count, frm) in mine.items():
+        await page.evaluate(JS_BGNEW, ["Fighter", name]); p = await page.evaluate(JS_BGOWN, name)
+        await page.evaluate(JS_BGTICK, frm[:count]); p2 = await page.evaluate(JS_BGOWN, name)
+        r = await page.evaluate("() => { createCharacter(); const o = (" + JS_BGSHEET + ")(); $('toolmodal').classList.remove('open'); return o; }")
+        if (sorted(p["skills"]) != frm or p["on"] or sorted(p2["on"]) != frm[:count] or sorted(p2["off"]) != frm[count:] or f"({count}/{count} chosen)" not in p2["hint"]
+                or not set(frm[:count]) <= set(r["skills"]) or set(frm[count:]) & set(r["skills"]) or r["skillLine"] or sorted((r["saved"] or {}).get("skills") or []) != sorted(await page.evaluate("(n) => n.map(x => SKILL_KEY[x] || x)", frm[:count]))):
+            bad.append((name, p, p2, r))
+        await old.evaluate(JS_BGNEW, ["Fighter", name]); o = await old.evaluate("() => { const has = !!document.querySelector('.bg-skill-cb'); createCharacter(); $('toolmodal').classList.remove('open'); return [has, $('proficiencies').value.split('\\n').filter(l => /^Skills: choose/.test(l)).length]; }")
+        if o != [False, 1]: obad.append((name, o))
+    check(f"each background with a skill list asks for its picks, stops at the number of the data, and ticks the picks ({len(mine)} backgrounds)", len(mine) >= 7 and not bad, bad[:1])
+    check("control: 2.179.0 has no picker and leaves a \"Skills: choose N\" line", not obad, obad)
+    await page.evaluate(JS_BGNEW, ["Wizard", ""]); await page.evaluate("() => { wizStep = 3; renderWizStep(); }")
+    await page.evaluate("() => { ['arcana', 'investigation'].forEach(n => { const c = [...document.querySelectorAll('.wiz-skill-cb')].find(x => x.value === n); c.checked = true; c.dispatchEvent(new Event('change', {bubbles:true})); }); }")
+    p = await page.evaluate(JS_BGOWN, "Cloistered Scholar")
+    check("a skill the class took is not a background pick (a wizard with Arcana, Cloistered Scholar)", p["off"] == ["arcana"] and sorted(p["skills"]) == ["arcana", "nature", "religion"], p)
+    await page.evaluate(JS_BGTICK, ["religion"]); r = await page.evaluate("() => { createCharacter(); const o = (" + JS_BGSHEET + ")(); o.ticks = genTicks.slice(); return o; }")
+    check("the pick is ticked with the class skills and the fixed skill of the background", sorted(r["skills"]) == ["arcana", "history", "investigation", "religion"] and "skp-religion" in r["ticks"], r)
+    e = await page.evaluate("() => { openWizard(); wizStep = 3; renderWizStep(); const cls = [...document.querySelectorAll('.wiz-skill-cb:checked')].map(c => c.value); return cls; }"); p = await page.evaluate(JS_BGOWN, "Cloistered Scholar")
+    check("Edit Character: the pick shows on the Background step, and the class step does not count it as a class skill", "religion" not in e and p["on"] == ["religion"], (e, p))
+    await page.evaluate(JS_BGSET, [".bg-skill-cb:checked", 0, False]); await page.evaluate(JS_BGTICK, ["nature"]); r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }")
+    check("a changed pick: the old skill is not ticked, the new one is", "religion" not in r["skills"] and "nature" in r["skills"] and (r["saved"] or {}).get("skills") == ["nature"], r)
+
+    # -- tools a background lets the player pick --
+    slots = expected_bg_tool_slots(); got = await page.evaluate("() => DATA.backgrounds.filter(b => !BG_TOOL_SETS[b.name]).map(b => [b.name, bgToolGrants(b, '').map(g => [g.kinds.slice().sort(), g.names.map(n => n.toLowerCase()).sort()]).sort()])")
+    seen = [n for n, _ in got if n in slots]; bad = [(n, g, slots.get(n, [])) for n, g in got if n != "Custom Background" and json.dumps(sorted(g)) != json.dumps(slots.get(n, []))]
+    check(f"each background asks for the tools its data lets the player pick: the kinds, the named tools and the number ({len(seen)} backgrounds compared, {sum(1 for n in seen if slots[n])} with a pick)", len(seen) >= 30 and not bad, bad[:3])
+    await page.evaluate(JS_BGNEW, ["Fighter", "Far Traveler"]); p = await page.evaluate(JS_BGOWN, "Far Traveler")
+    check("Far Traveler: one pick that offers each musical instrument and each gaming set", len(p["tools"]) == 1 and sorted(p["tools"][0]) == sorted(kinds["instrument"] + kinds["gaming"]), p)
+    await page.evaluate(JS_BGSET, [".bg-tool", 0, "Dragonchess Set"]); r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }")
+    check("the sheet gets the picked tool and no \"choose 1 (…)\" text, and the dialog does not open", r["tools"] == ["Tools: Dragonchess Set (Far Traveler)"] and not r["open"], r)
+    await old.evaluate(JS_BGNEW, ["Fighter", "Far Traveler"]); o = await old.evaluate("() => { createCharacter(); const open = $('toolmodal').classList.contains('open'), rows = [...document.querySelectorAll('#tool-list span')].map(s => s.textContent); if(open) applyToolChoices(); return [open, rows, $('proficiencies').value.split('\\n').filter(l => /^Tools:/.test(l))]; }")
+    check("control: 2.179.0 asks only for an instrument and leaves \"choose 1 (…)\" on the sheet", o[0] and o[1] == ["Musical instrument"] and "choose 1 (" in o[2][0] and "Gaming Set" in o[2][0], o)
+    await page.evaluate(JS_BGNEW, ["Fighter", "Urban Bounty Hunter"]); p = await page.evaluate(JS_BGOWN, "Urban Bounty Hunter"); await page.evaluate(JS_BGSET, [".bg-tool", 0, "Lute"])
+    off = await page.evaluate("() => [...document.querySelectorAll('.bg-tool')[1].options].filter(o => o.disabled).map(o => o.value)")
+    check("Urban Bounty Hunter: two picks, and an instrument in one pick closes the instruments of the other (one of each kind)", len(p["tools"]) == 2 and sorted(off) == sorted(kinds["instrument"]), (len(p["tools"]), off[:5]))
+    r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }"); done = await page.evaluate(JS_BGDONE)
+    check("one pick of two: the sheet keeps the other one open, and the dialog after the build asks for it with the kinds that are left",
+          r["tools"] == ["Tools: Lute, choose 1 (Gaming Set, Thieves' Tools) (Urban Bounty Hunter)"] and r["open"] and len(r["rows"]) == 1 and sorted(r["rows"][0]["opts"]) == sorted(kinds["gaming"] + ["Thieves' Tools"]) and not r["rows"][0]["off"]
+          and len(done) == 1 and "choose" not in done[0] and done[0].startswith("Tools: Lute, "), (r, done))
+
+    # -- the picks stay through a step change, a save and an Edit --
+    await page.evaluate(JS_BGNEW, ["Fighter", "House Agent"]); await page.evaluate(JS_BGSET, ["#bg-toolset", 0, "Deneith"]); await page.evaluate(JS_BGSET, [".bg-tool", 0, "Dragonchess Set"])
+    p = await page.evaluate("() => { wizStep = 4; renderWizStep(); wizStep = 5; renderWizStep(); return [$('bg-toolset').value, document.querySelector('.bg-tool').value]; }")
+    check("a step change keeps the house and its tool pick", p == ["Deneith", "Dragonchess Set"], p)
+    r = await page.evaluate("() => { createCharacter(); const d = JSON.parse(JSON.stringify(collect())); applyAll(d); openWizard(); createCharacter(); return (" + JS_BGSHEET + ")(); }")
+    check("after a save, a load and an Edit with no visit to the Background step, the sheet holds the same tools", r["tools"] == ["Tools: Dragonchess Set, Vehicles (land) (House Agent)"] and (r["saved"] or {}).get("toolSet") == "Deneith" and not r["open"], r)
+    p = await page.evaluate("() => { openWizard(); wizStep = 5; renderWizStep(); return [$('bg-toolset').value, document.querySelector('.bg-tool').value]; }")
+    await page.evaluate(JS_BGSET, ["#bg-toolset", 0, "Cannith"]); r = await page.evaluate("() => { createCharacter(); return (" + JS_BGSHEET + ")(); }")
+    check("Edit Character shows the house and the pick, and a new house replaces the tools", p == ["Deneith", "Dragonchess Set"] and r["tools"] == ["Tools: Alchemist's Supplies, Tinker's Tools (House Agent)"], (p, r))
+    js = """() => { const s = [...document.querySelectorAll('.bg-lang')]; s[0].value = 'Elvish'; s[0].dispatchEvent(new Event('change', {bubbles:true})); s[1].value = 'Dwarvish'; s[1].dispatchEvent(new Event('change', {bubbles:true}));
+      wizStep = 4; renderWizStep(); wizStep = 5; renderWizStep(); return [...document.querySelectorAll('.bg-lang')].map(x => x.value); }"""
+    await page.evaluate(JS_BGNEW, ["Fighter", "Sage"]); p = await page.evaluate(js); await old.evaluate(JS_BGNEW, ["Fighter", "Sage"]); o = await old.evaluate(js)
+    check("a step change keeps the language picks of a background; control: 2.179.0 loses them", p == ["Elvish", "Dwarvish"] and o == ["", ""], (p, o))
+    await old.evaluate(JS_BGNEW, ["Fighter", "House Agent"]); hero = json.loads(await old.evaluate("() => { createCharacter(); $('toolmodal').classList.remove('open'); return JSON.stringify(collect()); }"))
+    r = await page.evaluate("(d) => { applyAll(d); openWizard(); wizStep = 5; renderWizStep(); const s = $('bg-toolset'), was = s.value; s.value = 'Sivis'; s.dispatchEvent(new Event('change', {bubbles:true})); createCharacter(); const o = (" + JS_BGSHEET + ")(); o.was = was; return o; }", hero)
+    check("a House Agent of 2.179.0, loaded and edited: the house is asked, and its two tools replace the long list", r["was"] == "" and r["tools"] == ["Tools: Calligrapher's Supplies, Forgery Kit (House Agent)"], r)
+
+    # -- the same scan serves the dialog after the build: a race's list, and a class pick that is not complete --
+    dwarf = [x for x in json.loads((DATA_DIR / "races.json").read_text(encoding="utf-8"))["race"] if x["name"] == "Dwarf" and not is_2024(x)][0]["toolProficiencies"][0]["choose"]["from"]
+    await page.evaluate(JS_BGNEW, ["Fighter", ""]); r = await page.evaluate("() => { $('wiz-race').value = 'Dwarf (Hill)'; wizStep = 0; renderWizStep(); createCharacter(); return (" + JS_BGSHEET + ")(); }"); done = await page.evaluate(JS_BGDONE)
+    check("a hill dwarf: the dialog offers the three tools of the race, none closed, and the sheet gets one of them",
+          r["open"] and len(r["rows"]) == 1 and sorted(x.lower() for x in r["rows"][0]["opts"]) == sorted(dwarf) and not r["rows"][0]["off"] and len(done) == 1 and "choose" not in done[0] and done[0].split(": ")[1].split(" (")[0].lower() in dwarf, (r, done))
+    js = """() => { const s = document.querySelectorAll('.wiz-pend-tool'), n = s.length; s[0].value = 'Lute'; s[0].dispatchEvent(new Event('change', {bubbles:true})); createCharacter();
+      const open = $('toolmodal').classList.contains('open'), rows = document.querySelectorAll('#tool-list select').length; if(open) applyToolChoices(); return [n, open, rows, $('proficiencies').value.split('\\n').filter(l => /^Tools:/.test(l))]; }"""
+    await page.evaluate(JS_BGNEW, ["Bard", ""]); r = await page.evaluate(js); await old.evaluate(JS_BGNEW, ["Bard", ""]); o = await old.evaluate(js)
+    check("a bard with one instrument of three picked: the dialog asks for the other two; control: 2.179.0 gives one instrument",
+          r[0] == 3 and r[1] and r[2] == 2 and len(r[3]) == 1 and len(r[3][0].split(",")) == 3 and "of your choice" not in r[3][0] and o[1] is False and o[3] == ["Tools: Lute (Bard)"], (r, o))
+    await page.evaluate("() => { $('toolmodal').classList.remove('open'); closeWizard(); }")
+
 async def run_migrate(page, base):
     """characters saved by the BASE build, loaded by this build (applyAll): the marks an older build left are cleaned once"""
     async def old(cls, lvl, sub):
@@ -449,24 +703,29 @@ async def main(which):
         check("SUBCLASS_SPELL_GROUPS = the table computed from the class files", js_table(html, "SUBCLASS_SPELL_GROUPS") == expected_groups())
         check("LANGUAGE_TYPES = the PHB rows of languages.json", js_table(html, "LANGUAGE_TYPES") == expected_languages())
         check("BG_LANGUAGE_FACTS = the printed Languages lines of backgrounds.json", js_table(html, "BG_LANGUAGE_FACTS") == expected_bg_languages())
+        sets = expected_bg_tool_sets(html)
+        check("BG_TOOL_SETS = the tool table of each background with more than one tool block (House Agent: 13 houses)", js_table(html, "BG_TOOL_SETS") == sets and len(sets.get("House Agent", {}).get("sets", [])) == 13, sets)
+        n, bad = baker_backgrounds(html)
+        check(f"build-data.py gives each baked background of its source file the entry the page holds, the `_copy` variants too ({n} compared)", n >= 55 and not bad, bad)
     if which:
         base_path = OUT / "choices-base.html"
         base_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:index.html"], check=True, capture_output=True).stdout)
         async with async_playwright() as pw:
             b = await pw.chromium.launch()
-            page = await boot(b, ROOT / "index.html"); base = await boot(b, base_path); prev = []
-            async def get_prev():   # the 2.176.0 build, loaded only for the checks that need it
-                if not prev:
-                    prev_path = OUT / "choices-prev.html"
-                    prev_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV}:index.html"], check=True, capture_output=True).stdout)
-                    prev.append(await boot(b, prev_path))
-                return prev[0]
+            page = await boot(b, ROOT / "index.html"); base = await boot(b, base_path); prev = {}
+            async def get_prev(rev=PREV):   # an older build (default 2.176.0), loaded only for the checks that need it
+                if rev not in prev:
+                    prev_path = OUT / f"choices-{rev}.html"
+                    prev_path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:index.html"], check=True, capture_output=True).stdout)
+                    prev[rev] = await boot(b, prev_path)
+                return prev[rev]
             if "registry" in which:
                 miss = await page.evaluate("() => { const out = []; Object.keys(SUBCLASS_SPELL_GROUPS).forEach(k => { const [c, s] = k.split('|'), cls = findBy(DATA.classes, c); if(!(cls && cls.subclasses.some(x => x.name === s))) out.push(k); Object.values(SUBCLASS_SPELL_GROUPS[k].groups||{}).flat().forEach(n => { if(!spellData(n)) out.push(n); }); }); return out; }")
                 check("every subclass and spell of the table exists in the baked data", miss == [], miss)
             for name, fn in (("genie", run_genie), ("groups", run_groups), ("optfeats", run_optfeats), ("migrate", run_migrate)):
                 if name in which: await fn(page, base)
             if "languages" in which: await run_languages(page, base, get_prev)
+            if "backgrounds" in which: await run_backgrounds(page, get_prev, html)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -474,5 +733,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

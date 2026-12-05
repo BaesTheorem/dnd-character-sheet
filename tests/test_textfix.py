@@ -37,12 +37,15 @@ def old_html():
 
 WEIGHT_TABLES = ("itemWeights", "itemVariantAffixes")   # grown by data in 2.174.2, not by the text repair (tests/test_weights.py judges them)
 CLASS_LISTS = "classSpells"   # the main lists grew by seven entries in 2.178.0; they hold names and levels, no text (tests/test_features.py compares each list with the source data)
-def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists
+VARIANT_BG = set()   # the `_copy` backgrounds: empty shells in the old build, filled by data in 2.180.0 (tests/test_choices.py compares each one with the source data). main() reads the names from the old build
+def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds
     d = dict(d); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
+    solid = lambda bgs: [b for b in bgs if b["name"] not in VARIANT_BG]
+    d["backgrounds"] = solid(d["backgrounds"])
     d["_meta"] = {k: v for k, v in d["_meta"].items() if k not in ("textRev", "dropped2024")}
     if isinstance(d["_meta"].get("raw"), dict):
-        d["_meta"]["raw"] = {bk: ({k: v for k, v in bv.items() if k not in WEIGHT_TABLES} if isinstance(bv, dict) else bv) for bk, bv in d["_meta"]["raw"].items()}
+        d["_meta"]["raw"] = {bk: ({k: (solid(v) if k == "backgrounds" else v) for k, v in bv.items() if k not in WEIGHT_TABLES} if isinstance(bv, dict) else bv) for bk, bv in d["_meta"]["raw"].items()}
     d["spells"] = [{k: v for k, v in sp.items() if k != "dmg"} for sp in d["spells"]]
     return d
 
@@ -160,6 +163,13 @@ async def t_update(pw, new, old, live=False):
                  sw: [2, 3, 4].map(L => upcastAt("1d8", DATA.spellUpcast["Spiritual Weapon"], L, spellData("Spiritual Weapon"))).join(" "), features: document.getElementById("features").value, name: document.getElementById("charname").value,
                  gen: genFeatures, crev: charTextRev, saved: JSON.parse(csGet(KEY) || "{}").textRev, sharp: DATA.feats.find(x => x.name === "Sharpshooter").text }; }""")
     if live: check(f"{tag}: the file the old copy wrote is this build ({VERSION})", r["ver"] == VERSION, r["ver"])
+    shells = sum(1 for bk in (made["_meta"].get("raw") or {}).values() for x in bk.get("backgrounds", []) if not (x.get("feature") or {}).get("name") and x["name"] != "Custom Background")
+    v = await page.evaluate("""() => { const whole = b => !!(b && b.feature && b.feature.name), raw = DATA._meta.raw || {}; let shells = 0, n = 0;
+        for(const bk in raw) (raw[bk].backgrounds || []).forEach(b => { n++; if(!whole(b) && b.name !== "Custom Background") shells++; });
+        const k = DATA.backgrounds.find(b => b.name === "Variant Noble (Knight)");
+        return { top: [k.skills.join("+"), k.feature.name], shells, n, wiz: DATA.classSpells.Wizard.some(s => s.n === "Frost Fingers") }; }""")
+    check(f"{tag}: a variant background has the fields of its parent in the main data and in the per-book copy, where the older build's merge left {shells} empty ones (2.180.0); the wizard list holds Frost Fingers (2.178.0)",
+          shells >= 10 and v["top"] == ["history+persuasion", "Retainers"] and v["shells"] == 0 and v["n"] > 40 and v["wiz"], (shells, v))
     check(f"{tag}: the new file opens with the spell text right in the main data AND in the per-book copy", "increases by 1d6" in r["higher"] and r["rawGb"] and "increases by 1d6" in r["rawGb"] and r["stale"] == 0 and r["rev"] == 1, (r["higher"], r["rawGb"], r["stale"]))
     check(f"{tag}: 2014 spell damage reaches the new file through the older build's merge (Inflict Wounds 3d10, no 2024 upcast or attack flag, Spiritual Weapon per two levels)",
           r["inflict"] == "3d10" and r["hadar"] is None and r["poison"] is False and r["jim"] is True and r["sw"] == "1d8 1d8 2d8", (r["inflict"], r["hadar"], r["poison"], r["jim"], r["sw"]))
@@ -260,6 +270,12 @@ async def t_stored(pw, new, old):
         check("stored data: the build's corrections are folded in on open (text and 2014 damage) and the player's own entry stays",
               r["own"] and "increases by 1d6" in r["higher"] and r["inflict"] == "3d10" and r["hadar"] is None and r["rev"] == 1 and not page.errs, (r, page.errs))
         check("stored data: the corrected copy is written back, so this runs once", r["storedRev"] == 1 and "increases by 1d6" in (r["storedHigher"] or "") and r["storedOwn"] and r["storedInflict"] == "3d10", r)
+        v = await page.evaluate("""() => { const st = JSON.parse(localStorage.getItem('dnd-sheet-sources') || 'null'), k = DATA.backgrounds.find(b => b.name === "Variant Noble (Knight)") || {}, sk = st && st.backgrounds.find(b => b.name === "Variant Noble (Knight)");
+            return { knight: [(k.skills || []).join("+"), (k.feature || {}).name], wiz: DATA.classSpells.Wizard.some(s => s.n === "Frost Fingers"), order: DATA.classSpells.Wizard.every((s, i, a) => !i || (a[i - 1].l || 0) <= (s.l || 0)),
+                     stored: [sk && sk.feature && sk.feature.name, !!(st && st.classSpells.Wizard.some(s => s.n === "Frost Fingers"))] }; }""")
+        was = next(x for x in O["backgrounds"] if x["name"] == "Variant Noble (Knight)")
+        check("stored data: a variant background gets the fields of its parent, each class list gets the adventure spells that the library holds, and both are written back (control: the stored data had neither)",
+              v["knight"] == ["history+persuasion", "Retainers"] and v["wiz"] and v["order"] and v["stored"] == ["Retainers", True] and not was["feature"]["name"] and not any(s["n"] == "Frost Fingers" for s in O["classSpells"]["Wizard"]), v)
         await b.close()
     finally:
         if server: server.terminate()
@@ -270,6 +286,7 @@ BY_NAME = {"live": t_live, "copy": t_copy}   # need the network, or a file of yo
 async def main():
     names = sys.argv[1:] or list(TESTS); TESTS.update(BY_NAME)
     new = (ROOT / "index.html").read_text(encoding="utf-8"); old = old_html()
+    VARIANT_BG.update(b["name"] for b in json.loads(blob_of(old))["backgrounds"] if not (b.get("feature") or {}).get("name") and b["name"] != "Custom Background")
     async with async_playwright() as pw:
         for n in names:
             print(f"--- {n}")
