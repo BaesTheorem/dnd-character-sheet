@@ -36,8 +36,9 @@ def old_html():
     return subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:index.html"], capture_output=True, check=True).stdout.decode("utf-8")
 
 WEIGHT_TABLES = ("itemWeights", "itemVariantAffixes")   # grown by data in 2.174.2, not by the text repair (tests/test_weights.py judges them)
-def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables
-    d = dict(d); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None)
+CLASS_LISTS = "classSpells"   # the main lists grew by seven entries in 2.178.0; they hold names and levels, no text (tests/test_features.py compares each list with the source data)
+def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists
+    d = dict(d); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
     d["_meta"] = {k: v for k, v in d["_meta"].items() if k not in ("textRev", "dropped2024")}
     if isinstance(d["_meta"].get("raw"), dict):

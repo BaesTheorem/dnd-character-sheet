@@ -10,7 +10,12 @@ The oracle is the 5eTools data (FIVETOOLS_DATA, default ~/My Drive/5etools/data)
     NOT_IN_TABLE with the reason.
   * each row is then built in the page: the builder asks, the test picks, and the sheet must show the result.
 The control is the release before the table (PREV in test_choices.py) and MUST fail.
-Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases]"""
+
+Spell picks (2.178.0): a row of kind "spell" is a spell the player chooses one time (the bonus cantrip of a Land druid,
+Magical Secrets, Mystic Arcanum). The oracle for the rows is the additionalSpells data of the class files ("choose"
+filters) and the feature text. The oracle for the offered lists is spells/sources.json with the spell files. The
+control for these checks is 2.177.0 (PREV_SPELL).
+Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases] [spells]"""
 import asyncio
 import copy
 import glob
@@ -34,7 +39,9 @@ from test_choices import (
     is_2024,
 )
 
+PREV_SPELL = "6d7d9ea"   # 2.177.0, the release before the spell picks
 WORDS = {2: "two", 3: "three", 5: "five"}
+SCHOOLS = {"A": "Abjuration", "C": "Conjuration", "D": "Divination", "E": "Enchantment", "V": "Evocation", "I": "Illusion", "N": "Necromancy", "T": "Transmutation"}
 ABILITY = {"str": "strength", "dex": "dexterity", "con": "constitution", "int": "intelligence", "wis": "wisdom", "cha": "charisma"}
 
 def js_json(html, name):
@@ -92,10 +99,84 @@ def row_problems(key, r, idx, html):
         if (kind == "expert" or r.get("double") or g.get("expert")) and "proficien" not in t: p.append("no proficiency in the text")
         if r.get("none") and "already proficient" not in t: p.append("the text has no \"already proficient\" case")
         if kind == "note" and r.get("p", "").lower() not in t: p.append("the text does not name " + r.get("p", ""))
+        if kind == "spell":
+            lo, hi = r["sl"]
+            if hi == 0 and "cantrip" not in t: p.append("no cantrip in the text")
+            if hi > 0 and "spell" not in t: p.append("no spell in the text")
+            if lo == 0 and hi > 0 and "or a cantrip" not in t: p.append("the text does not permit a cantrip")
+            if lo == hi > 0 and (f"choose one {hi}th-level spell" if r.get("arcanum") else f"{hi}th") not in t: p.append(f"the text does not name the {hi}th level")
+            if r.get("cls") and r["cls"].lower() not in t: p.append(f"the text does not name the {r['cls']} list")
+            if not r.get("cls") and not re.search(r"from any (class|spell list)", t): p.append("the text does not say \"any class\"")
+            if r.get("school") and r["school"].lower() not in t: p.append(f"the text does not name {r['school']}")
+            if bool(r.get("count")) != ("spells known column" in t): p.append("the count flag does not agree with the text")
+            if bool(r.get("arcanum")) != ("arcanum" in t and "without expending a spell slot" in t and "long rest" in t): p.append("the arcanum flag does not agree with the text")
         for k in ("on", "off"):
             if r.get(k) and f'id:"{r[k]}"' not in html: p.append(f"no optional class feature {r[k]} in the app")
         return p
     return min((one(t) for t in texts), key=len)
+
+# ---- oracle: the spells a class or subclass lets the player choose one time (additionalSpells "choose" filters) --------
+def _choose(o, lvl, out):
+    if isinstance(o, dict):
+        if "choose" in o:
+            f = dict(p.split("=") for p in o["choose"].split("|") if p); lv = [int(x) for x in f.get("level", "0;9").split(";")]   # an empty filter = a spell of each level
+            out += [(lvl, min(lv), max(lv), f.get("class"), SCHOOLS.get(f.get("school", "")))] * o.get("count", 1)
+        else:
+            for v in o.values(): _choose(v, lvl, out)
+    elif isinstance(o, list):
+        for v in o: _choose(v, lvl, out)
+
+def spell_choices():
+    """({"Class|Subclass": [(class level, lowest spell level, highest, class list, school), …]}, keys whose alternative
+    blocks do not agree). A subclass has the choice from the level that gives the subclass."""
+    out = {}; odd = []
+    for f in sorted(glob.glob(str(DATA_DIR / "class" / "class-*.json"))):
+        d = json.loads(Path(f).read_text(encoding="utf-8"))
+        gain = {c["name"]: min((int(x["classFeature"].split("|")[3]) for x in c["classFeatures"] if isinstance(x, dict) and x.get("gainSubclassFeature")), default=0) for c in d.get("class", []) if not is_2024(c)}
+        for x in d.get("class", []) + d.get("subclass", []):
+            if is_2024(x) or not x.get("additionalSpells"): continue
+            sub = "className" in x; key = f"{x['className']}|{x['name']}" if sub else x["name"]; blocks = []
+            for b in x["additionalSpells"]:
+                got = []
+                for kind in ("known", "prepared", "innate", "expanded"):
+                    for lvl, v in (b.get(kind) or {}).items(): _choose(v, max(int(re.sub(r"\D", "", lvl) or 0), gain[x["className"]] if sub else 0), got)
+                blocks.append(sorted(got, key=str))
+            if not blocks[0]: continue
+            if any(b != blocks[0] for b in blocks): odd.append(key)
+            out[key] = blocks[0]
+    return out, odd
+
+def table_spell_rows(table):
+    """the same shape from the spell rows of the table (Mystic Arcanum is not in additionalSpells: its text is the oracle)"""
+    out = {}
+    for key, rows in table.items():
+        got = [(r["l"], r["sl"][0], r["sl"][1], r.get("cls"), r.get("school")) for r in rows if r.get("kind") == "spell" and not r.get("arcanum") for _ in range(r.get("n", 1))]
+        if got: out[key] = sorted(got, key=str)
+    return out
+
+def spell_lists():
+    """{lower-case spell name: (printed name, level, school, {class})} for the 2014 spells and the 2014 class lists"""
+    out = {}
+    for f in sorted(glob.glob(str(DATA_DIR / "spells" / "spells-*.json"))):
+        for s in json.loads(Path(f).read_text(encoding="utf-8")).get("spell", []):
+            if not is_2024(s): out.setdefault((s["name"].lower(), s["source"]), [s["name"], s["level"], SCHOOLS[s["school"]], set()])
+    for src, spells in json.loads((DATA_DIR / "spells" / "sources.json").read_text(encoding="utf-8")).items():
+        for name, v in spells.items():
+            e = out.get((name.lower(), src))
+            if e: e[3].update(c["name"] for k in ("class", "classVariant") for c in v.get(k, []) if not is_2024(c))
+    by = {}
+    for (n, _), e in out.items():
+        if n in by: by[n][3].update(e[3])
+        else: by[n] = e
+    return by
+
+def spells_known(cls, lvl):
+    """the Spells Known number of a 2014 class at a level, from the class table"""
+    d = json.loads((DATA_DIR / "class" / f"class-{cls.lower()}.json").read_text(encoding="utf-8")); c = next(x for x in d["class"] if x["name"] == cls and not is_2024(x))
+    for g in c["classTableGroups"]:
+        labels = [_strip(str(x)) for x in g.get("colLabels", [])]
+        if "Spells Known" in labels: return g["rows"][lvl - 1][labels.index("Spells Known")]
+    raise SystemExit(f"no Spells Known column for {cls}")
 
 # ---- coverage: a sentence that gives a language, a skill, a saving throw, Expertise or a tool of the player's choice --
 SCAN = re.compile(r"gains? proficiency (in|with) [^.]{0,120}(skills?\b|saving throws?|your choice)"
@@ -153,9 +234,12 @@ JS_ROW = r"""async ([cls, lvl, sub, opt, tce]) => {
   return {asked, picks, made, classSkills, rows: fcRows(charClasses[0]).map(r => Object.assign({}, r, {keys: [...Array(r.n||1)].map((_, k) => fcKey(r, k))})),
     langs: sheetLanguages(), prof: $("proficiencies").value.split("\n"), feats: $("features").value.split(/\n\n+/).filter(b => b.length < 200),
     skp: SKILLS.filter(s => $("skp-"+s[0]).checked).map(s => s[1]), ske: SKILLS.filter(s => $("ske-"+s[0]).checked).map(s => s[1]),
+    sp0: (spellEntriesOf(0)[0]||[]).map(r => r.name).filter(Boolean), spL: [1,2,3,4,5,6,7,8,9].flatMap(l => (spellEntriesOf(0)[l]||[]).filter(r => r.prep).map(r => r.name)),
+    always: [...alwaysPreparedNames(sEl(0,"spellclass").value)], granted: grantedSpellRows().map(r => [r.kind, r.source, r.spell, r.use]),
+    lim: [...Array(NLIMITED)].map((_, i) => $("lfname-"+i).value).filter(Boolean), lv: Object.fromEntries(Object.values(picks).filter(v => spellData(v)).map(v => [v, spellData(v).level])),
     saves: ABILITIES.filter(a => $("savep-"+a[0]).checked).map(a => a[1]), left: pendingFor(charClasses).filter(p => p.kind === "fc").map(p => p.label), status: ($("status")||{}).textContent || ""};
 }"""
-JS_RESET = r"""() => { document.querySelectorAll('#saves input[type="checkbox"], #skills input[type="checkbox"]').forEach(c => { c.checked = false; }); $("wiz-skills").innerHTML = ""; wizDraft = {}; $("background").value = ""; }"""
+JS_RESET = r"""() => { for(let i = 0; i < NLIMITED; i++) clearLfRow(i); genFcSpells = []; document.querySelectorAll('#saves input[type="checkbox"], #skills input[type="checkbox"]').forEach(c => { c.checked = false; }); $("wiz-skills").innerHTML = ""; wizDraft = {}; $("background").value = ""; }"""
 
 def expected(r, out, skills, langs):
     """the problems of one built row ([] = the sheet shows the row)"""
@@ -182,6 +266,12 @@ def expected(r, out, skills, langs):
         elif kind == "save":
             if v not in out["saves"]: p.append(f"no {v} save")
         elif kind == "tool" and not any(l.startswith("Tools:") and v in l and r["owner"] in l for l in out["prof"]): p.append(f"no Tools line with {v}")
+        elif kind == "spell":
+            if r.get("arcanum"):
+                if ["Class", r["f"], v, "1/Long Rest"] not in out["granted"] or f"Mystic Arcanum ({v})" not in out["lim"] or v in out["sp0"] + out["spL"]: p.append(f"{v} is not a granted spell with a Limited Features row")
+            elif out["lv"].get(v) == 0:
+                if v not in out["sp0"]: p.append(f"cantrip {v} is not in the cantrip rows")
+            elif v not in out["spL"] and v.lower() not in out["always"]: p.append(f"spell {v} is not known or prepared at all times")
     named = [v for v in picks if v != r.get("none")]   # "no other skill" leaves no line
     line = f"{r.get('p') or r['f']}: {', '.join(named)} ({r['owner']} {r['l']})."
     if named and line not in out["feats"]: p.append(f"no Features line {line!r}")
@@ -267,6 +357,91 @@ async def run_cases(page, get_prev, table):
     check("loaded: the language, both skills with Expertise and the save are there, and the 4 Expertise picks are asked", r[0] == {"langs": ["Thieves' Cant"], "nat": [True, True], "sur": [True, True], "wis": True, "rev": 2} and r[2] == 4, r)
     check("the repair runs one time: a box the player clears stays clear", r[1]["nat"] == [True, False] and r[1]["wis"] is False and r[1]["rev"] == 2, r[1])
 
+JS_SELECTS = r"""() => Object.fromEntries([...document.querySelectorAll("#wiz-pending select[data-id^='fc:']")].map(s => [s.dataset.id, {label: s.closest(".wiz-pend-row").querySelector(".lbl2").textContent.trim(),
+  spell: s.classList.contains("cc-spell"), options: [...s.options].filter(o => o.value).map(o => o.value), groups: [...s.querySelectorAll("optgroup")].map(g => g.label)}]))"""
+JS_SET = r"""(picks) => { picks.forEach(([id, v]) => { const s = document.querySelector(`#wiz-pending select[data-id="${id}"]`); s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); });
+  return {cc: Object.assign({}, wizClasses[0].classChoices), counts: [...document.querySelectorAll("#wiz-spells .sp-pick-grp")].map(e => e.textContent.trim()), locked: [...document.querySelectorAll("#wiz-spells .pick-locked summary")].map(e => e.textContent.trim())}; }"""
+JS_SHEET = r"""() => { const SE = spellEntriesOf(0), rows = {}; for(let l = 0; l <= 9; l++){ const n = (SE[l]||[]).filter(r => (r.name||"").trim()).map(r => r.name + (r.prep ? "*" : "")); if(n.length) rows[l] = n; }
+  const lim = []; for(let i = 0; i < NLIMITED; i++){ const n = ($("lfname-"+i).value||"").trim(); if(n) lim.push(n + " " + $("lfmax-"+i).value + "/" + $("lfrec-"+i).value); }
+  return {rows, n0: (SE[0]||[]).length, lim, granted: grantedSpellRows().map(r => [r.kind, r.source, r.spell, r.use]), shown: [...document.querySelectorAll("#granted-spells tr")].map(t => t.textContent.trim().slice(0, 60)),
+    always: [...alwaysPreparedNames(sEl(0,"spellclass").value)], lines: $("features").value.split(/\n\n+/).filter(b => b.length < 200), gen: collect().genFcSpells || null,
+    left: pendingFor(charClasses).filter(p => p.kind === "fc").map(p => p.label)}; }"""
+JS_EDIT = r"""(picks) => { openWizard(); wizStep = 2; renderWizStep(); picks.forEach(([id, v]) => { const s = document.querySelector(`#wiz-pending select[data-id="${id}"]`); s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); }); createCharacter(); }"""
+
+async def run_spells(page, get_prev, table):
+    old = await get_prev(PREV_SPELL); L = spell_lists(); has = set(await page.evaluate("() => DATA.spells.map(s => s.name.toLowerCase())"))
+    def want(lo, hi, cls=None, school=None):   # the 2014 spells of the baked books that a filter permits
+        return sorted(e[0] for n, e in L.items() if n in has and lo <= e[1] <= hi and (cls in e[3] if cls else e[3]) and (not school or e[2] == school))
+    async def fresh(p, cls, lvl, sub):
+        if p is page: await p.evaluate(JS_RESET)
+        await p.evaluate(JS_BUILD, [cls, lvl, sub]); return await p.evaluate(JS_SELECTS)
+    # the lists: each select offers the spells that the filter of the source data permits
+    lists = [("Druid", 2, "Circle of the Land", "fc:s:cantrip:0", (0, 0, "Druid")), ("Cleric", 1, "Nature Domain", "fc:s:cantrip:0", (0, 0, "Druid")), ("Cleric", 1, "Death Domain", "fc:s:cantrip:0", (0, 0, None, "Necromancy")),
+             ("Cleric", 17, "Arcana Domain", "fc:s:cantrip:1", (0, 0, "Wizard")), ("Cleric", 17, "Arcana Domain", "fc:s:am7:0", (7, 7, "Wizard")), ("Cleric", 17, "Arcana Domain", "fc:s:am8:0", (8, 8, "Wizard")), ("Warlock", 17, "", "fc:c:arc6:0", (6, 6, "Warlock")),
+             ("Warlock", 17, "", "fc:c:arc9:0", (9, 9, "Warlock")), ("Bard", 10, "", "fc:c:ms10:1", (0, 5)), ("Bard", 18, "", "fc:c:ms18:0", (0, 9)), ("Bard", 6, "College of Lore", "fc:s:ams:0", (0, 3))]
+    bad = []; n = 0
+    for cls, lvl, sub, sid, flt in lists:
+        new = await fresh(page, cls, lvl, sub); was = await fresh(old, cls, lvl, sub); got = sorted(new.get(sid, {}).get("options", [])); exp = want(*flt); n += len(exp)
+        if got != exp or not exp or sid in was: bad.append((cls, sub, sid, sorted(set(got) ^ set(exp))[:8], sid in was))
+    check(f"each spell pick offers the spells its 2014 filter permits ({len(lists)} picks, {n} spells); control: 2.177.0 asks for none", not bad and n > 800, bad)
+    new = await fresh(page, "Bard", 18, ""); g = new["fc:c:ms18:0"]["groups"]
+    check("a pick with more than one spell level groups its options by level", g == ["Cantrips"] + [f"Level {i}" for i in range(1, 10)] and (await fresh(page, "Warlock", 11, ""))["fc:c:arc6:0"]["groups"] == [], g)
+    check("the labels say what a pick asks for", new["fc:c:ms18:0"]["label"] == "Bard: Magical Secrets, choose a cantrip or a spell of any level (1 of 2)" and new["fc:c:ms10:0"]["label"] == "Bard: Magical Secrets, choose a cantrip or a spell of level 5 or lower (1 of 2)"
+          and (await fresh(page, "Cleric", 1, "Death Domain"))["fc:s:cantrip:0"]["label"] == "Death Domain: Reaper, choose a necromancy cantrip", [v["label"] for v in new.values() if v["spell"]])
+    # a Land druid: the cantrip is known at all times, has its own row, and "Edit Character" replaces it
+    await fresh(page, "Druid", 2, "Circle of the Land"); r = await page.evaluate(JS_SET, [["fc:s:cantrip:0", "Guidance"]])
+    await page.evaluate("() => createCharacter()"); a = await page.evaluate(JS_SHEET); await page.evaluate(JS_EDIT, [["fc:s:cantrip:0", "Druidcraft"]]); b = await page.evaluate(JS_SHEET)
+    known = await page.evaluate("() => cantripCount('Druid', 2)")
+    check("Land druid: the builder locks the cantrip, the sheet holds it in a row of its own, and the Features card names it", r["locked"] == ["Guidance always known"] and a["rows"] == {"0": ["Guidance"]} and a["n0"] == known + 1
+          and "Bonus Cantrip: Guidance (Circle of the Land 2)." in a["lines"] and a["gen"] == ["guidance"] and a["left"] == [], (r, a))
+    check("Edit Character: a changed cantrip replaces the first one", b["rows"] == {"0": ["Druidcraft"]} and b["gen"] == ["druidcraft"] and "Bonus Cantrip: Druidcraft (Circle of the Land 2)." in b["lines"] and not any("Guidance" in x for x in b["lines"]), b)
+    r = await page.evaluate("() => { const d = JSON.parse(JSON.stringify(collect())); applyAll(d); return [genFcSpells, pendingFor(charClasses).filter(p => p.kind === 'fc').length, (spellEntriesOf(0)[0]||[]).map(x => x.name)]; }")
+    check("a reload keeps the pick, its row and the record", r[0] == ["druidcraft"] and r[1] == 0 and r[2][0] == "Druidcraft" and len(r[2]) == known + 1, r)
+    await old.evaluate(JS_BUILD, ["Druid", 2, "Circle of the Land"]); o = await old.evaluate("() => { createCharacter(); return [(spellEntriesOf(0)[0]||[]).length, pendingFor(charClasses).filter(p => p.kind === 'fc').length]; }")
+    check("control: 2.177.0 gives a Land druid no row and no question for the cantrip", o == [known, 0], o)
+    # Magical Secrets are part of the Spells Known number; the picks of a Lore bard are not
+    kn = {lv: spells_known("Bard", lv) for lv in (6, 10, 14, 18)}
+    for lv, secrets in ((10, 2), (14, 4), (18, 6)):
+        await fresh(page, "Bard", lv, ""); r = await page.evaluate(JS_SET, []); await old.evaluate(JS_BUILD, ["Bard", lv, ""]); o = await old.evaluate(JS_SET, [])
+        check(f"Bard {lv}: the spell list asks for {kn[lv] - secrets} of the {kn[lv]} spells known, and the class decisions for {secrets}; control: 2.177.0 asks for {kn[lv]} from the bard list",
+              any(c.startswith(f"Spells known — 0/{kn[lv] - secrets} + {secrets} from Magical Secrets") for c in r["counts"]) and f"Spells known — 0/{kn[lv]}" in o["counts"], (r["counts"], o["counts"]))
+    await fresh(page, "Bard", 10, ""); r = await page.evaluate(JS_SET, [["fc:c:ms10:0", "Fireball"], ["fc:c:ms10:1", "Healing Word"]]); sel = await page.evaluate(JS_SELECTS)
+    await page.evaluate("() => createCharacter()"); a = await page.evaluate(JS_SHEET)
+    check("Bard 10: the two picks are known spells on the sheet, and the builder locks a pick that is on the bard list", a["rows"] == {"1": ["Healing Word*"], "3": ["Fireball*"]} and "Healing Word always known" in r["locked"]
+          and "Fireball always known" in r["locked"] and "Magical Secrets: Fireball, Healing Word (Bard 10)." in a["lines"], (r, a))
+    check("a spell that one pick took is greyed in the other picks", "Fireball" in sel["fc:c:ms10:1"]["options"] and await page.evaluate("""() => { openWizard(); wizStep = 2; renderWizStep();
+      const o = [...document.querySelector('#wiz-pending select[data-id="fc:c:ms10:1"]').options].find(x => x.value === "Fireball"); closeWizard(); return o.disabled && /already chosen/.test(o.textContent); }"""))
+    await fresh(page, "Bard", 6, "College of Lore"); r = await page.evaluate(JS_SET, [["fc:s:ams:0", "Counterspell"], ["fc:s:ams:1", "Eldritch Blast"]]); await page.evaluate("() => createCharacter()"); a = await page.evaluate(JS_SHEET)
+    check(f"Lore bard 6: the two picks do not lower the {kn[6]} spells known; a cantrip pick goes to the cantrip rows", f"Spells known — 0/{kn[6]}" in r["counts"] and a["rows"] == {"0": ["Eldritch Blast"], "3": ["Counterspell*"]}, (r["counts"], a["rows"]))
+    await page.evaluate(JS_EDIT, [["fc:s:ams:0", "Fly"]]); b = await page.evaluate(JS_SHEET)
+    check("Edit Character: a changed spell replaces the first one", b["rows"] == {"0": ["Eldritch Blast"], "3": ["Fly*"]} and sorted(b["gen"]) == ["eldritch blast", "fly"], b)
+    # Arcane Mastery: prepared at all times, on the cleric list, free of the prepared number
+    await fresh(page, "Cleric", 17, "Arcana Domain"); picks = [["fc:s:am6:0", "Chain Lightning"], ["fc:s:am7:0", "Teleport"], ["fc:s:am8:0", "Maze"], ["fc:s:am9:0", "Wish"], ["fc:s:cantrip:0", "Fire Bolt"], ["fc:s:cantrip:1", "Mage Hand"]]
+    await page.evaluate(JS_SET, picks); await page.evaluate("() => createCharacter()"); a = await page.evaluate(JS_SHEET)
+    r = await page.evaluate("""() => { const names = ["Chain Lightning", "Teleport", "Maze", "Wish"], list = (classSpellList("Cleric")||[]).map(s => s.n), t = $("spells");
+      const kv = Object.assign({}, baseVals), km = Object.assign({}, manualScores);   // the prepared number needs an ability score
+      ABILITIES.forEach(a => { baseVals[a[0]] = 10; manualScores[a[0]] = "10"; }); baseVals.wis = 20; manualScores.wis = "20"; compute();
+      const st = () => ({listed: names.every(n => list.includes(n)), locked: names.filter(n => t.querySelector(`button.sp-free.on.locked[data-sp="${n}"]`)).length, count: $("prepcount").textContent.trim()});
+      const a = st(); ABILITIES.forEach(k => { baseVals[k[0]] = kv[k[0]]; manualScores[k[0]] = km[k[0]]; }); compute(); return a; }""")
+    check("Arcana cleric 17: the four spells are on the cleric sheet, prepared at all times and free of the prepared number; the two wizard cantrips have rows", {"chain lightning", "teleport", "maze", "wish"} <= set(a["always"]) and r["listed"]
+          and r["locked"] == 4 and re.match(r"0 / 22 \+14 free", r["count"]) and a["rows"]["0"] == ["Fire Bolt", "Mage Hand"] and a["left"] == [], (a["always"], r, a["rows"]))
+    # Mystic Arcanum: not a known spell. A granted spell with one use for each long rest
+    await fresh(page, "Warlock", 13, "The Fiend"); await page.evaluate(JS_SET, [["fc:c:arc6:0", "Mass Suggestion"], ["fc:c:arc7:0", "Forcecage"]]); await page.evaluate("() => createCharacter()"); a = await page.evaluate(JS_SHEET)
+    check("Warlock 13: each arcanum is a granted spell with a Limited Features row, and no known spell", a["granted"] == [["Class", "Mystic Arcanum (6th level)", "Mass Suggestion", "1/Long Rest"], ["Class", "Mystic Arcanum (7th level)", "Forcecage", "1/Long Rest"]]
+          and [x for x in a["lim"] if "Arcanum" in x] == ["Mystic Arcanum (Mass Suggestion) 1/LR", "Mystic Arcanum (Forcecage) 1/LR"] and a["rows"] == {} and a["shown"][0] == "From Class Features"
+          and "Mystic Arcanum (6th level): Mass Suggestion (Warlock 11)." in a["lines"] and a["gen"] == [], a)
+    await page.evaluate(JS_EDIT, [["fc:c:arc6:0", "Eyebite"]]); b = await page.evaluate(JS_SHEET)
+    check("Edit Character: a changed arcanum replaces the granted spell and the Limited Features row", [g[2] for g in b["granted"]] == ["Eyebite", "Forcecage"] and sorted(x for x in b["lim"] if "Arcanum" in x) == ["Mystic Arcanum (Eyebite) 1/LR", "Mystic Arcanum (Forcecage) 1/LR"], b)
+    await old.evaluate(JS_BUILD, ["Warlock", 17, "The Fiend"]); d = json.loads(await old.evaluate("() => { createCharacter(); return JSON.stringify(collect()); }"))
+    r = await page.evaluate("(d) => { applyAll(d); refreshLimitedFeatures(); const lim = []; for(let i = 0; i < NLIMITED; i++){ const n = $('lfname-'+i).value; if(/Arcanum/.test(n)) lim.push(n + ' ' + $('lfmax-'+i).value); } return [lim, pendingFor(charClasses).filter(p => p.kind === 'fc').map(p => p.label)]; }", d)
+    check("a warlock that 2.177.0 made: one row with no number becomes four rows, and the sheet asks for the four spells", [k for k in d if k.startswith("lfname-") and d[k] == "Mystic Arcanum"] != []
+          and sorted(r[0]) == [f"Mystic Arcanum ({n}th level) 1" for n in (6, 7, 8, 9)] and len(r[1]) == 4 and all("Mystic Arcanum" in x for x in r[1]), r)
+    js = """() => { charClasses = []; for(let i = 0; i < NLIMITED; i++) clearLfRow(i); $("features").value = "Mystic Arcanum. You can cast your arcanum spell once without expending a spell slot. You must finish a long rest before you can do so again.";
+      refreshLimitedFeatures(); const o = []; for(let i = 0; i < NLIMITED; i++){ const n = $("lfname-"+i).value; if(n) o.push(n + " " + $("lfrec-"+i).value); } $("features").value = ""; for(let i = 0; i < NLIMITED; i++) clearLfRow(i); return o; }"""
+    r = await page.evaluate(js); o = await old.evaluate(js)
+    check("a sheet with no built warlock keeps the row that the feature text gives (same as 2.177.0)", r == o == ["Mystic Arcanum LR"], (r, o))
+    await page.evaluate("() => { closeWizard(); }")
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8"); table = js_json(html, "FEATURE_PICKS"); idx = features()
     if "table" in which:
@@ -278,14 +453,18 @@ async def main(which):
         check("no two rows of a class or subclass share an id", dup == [], dup)
         broken = copy.deepcopy(table); broken["Cleric|Nature Domain"][0]["from"][0] = "Arcana"; broken["Rogue"][3]["l"] = 14
         check("control: a wrong skill and a wrong level fail the row check", row_problems("Cleric|Nature Domain", broken["Cleric|Nature Domain"][0], idx, html) != [] and row_problems("Rogue", broken["Rogue"][3], idx, html) != [])
+        wrong = [dict(table["Druid|Circle of the Land"][0], cls="Wizard"), dict(table["Bard"][-1], count=False), dict(table["Warlock"][0], sl=[7, 7]), dict(table["Bard|College of Lore"][-1], arcanum=True)]
+        keys = ["Druid|Circle of the Land", "Bard", "Warlock", "Bard|College of Lore"]
+        check("control: a spell row with a wrong list, count flag, level or arcanum flag fails the row check", all(row_problems(k, r, idx, html) for k, r in zip(keys, wrong, strict=True)), [row_problems(k, r, idx, html) for k, r in zip(keys, wrong, strict=True)])
     async with async_playwright() as pw:
-        b = await pw.chromium.launch(); page = await boot(b, ROOT / "index.html"); prev = []
-        async def get_prev():
-            if not prev:
-                p = OUT / "features-prev.html"
-                p.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV}:index.html"], check=True, capture_output=True).stdout)   # noqa: ASYNC221 (one git read before the page work)
-                prev.append(await boot(b, p))
-            return prev[0]
+        b = await pw.chromium.launch(); page = await boot(b, ROOT / "index.html"); prev = {}
+        async def get_prev(rev=PREV):
+            if rev not in prev:
+                p = OUT / f"features-{rev}.html"
+                p.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:index.html"], check=True, capture_output=True).stdout)   # noqa: ASYNC221 (one git read before the page work)
+                prev[rev] = await boot(b, p)
+            return prev[rev]
+        baked = await page.evaluate("() => Object.fromEntries(DATA.classes.map(c => [c.name, (c.subclasses||[]).map(s => s.name)]))")
         if "table" in which:
             r = await page.evaluate(r"""() => { const bad = [];
               Object.keys(FEATURE_PICKS).forEach(k => { const [c, s] = k.split("|"), cls = findBy(DATA.classes, c);
@@ -298,9 +477,20 @@ async def main(which):
                   if(r.opt && !((cls.subclasses.find(x => x.name === s)||{}).featChoices||[]).some(g => g.options.includes(r.opt))) bad.push(k + ": option " + r.opt); }); });
               return {bad, gaming: FC_LISTS["@gaming"]().map(n => n.toLowerCase()).sort()}; }""")
             check("each class, subclass, skill, language, tool and option of the table exists in the baked data", r["bad"] == [], r["bad"])
+            want, odd = spell_choices(); want = {k: v for k, v in want.items() if k.partition("|")[0] in baked and (not k.partition("|")[2] or k.partition("|")[2] in baked[k.partition("|")[0]])}
+            have = table_spell_rows(table)
+            check(f"the spell rows of the table = the spell choices of the 2014 class files ({len(want)} classes and subclasses)", len(want) >= 6 and have == want and not odd, {"table only": {k: v for k, v in have.items() if want.get(k) != v}, "data only": {k: v for k, v in want.items() if have.get(k) != v}, "blocks differ": odd})
+            r2 = await page.evaluate(r"""() => { const bad = [], schools = new Set(DATA.spells.map(s => s.school));
+              Object.keys(FEATURE_PICKS).forEach(k => FEATURE_PICKS[k].forEach(r => { if(r.kind !== "spell") return;
+                if(r.cls && !(DATA.classSpells[r.cls]||[]).length) bad.push(k + ": list " + r.cls); if(r.school && !schools.has(r.school)) bad.push(k + ": school " + r.school);
+                if(!fcSpellList(r).length) bad.push(k + ": no spell for " + r.id); })); return bad; }""")
+            check("each class list and school of a spell row exists in the baked data, and each row offers a spell", r2 == [], r2)
+            L = spell_lists(); lists = await page.evaluate("() => DATA.classSpells"); has = set(await page.evaluate("() => DATA.spells.map(s => s.name.toLowerCase())"))
+            src = {c: sorted((e[0], e[1]) for n, e in L.items() if n in has and c in e[3]) for c in lists}; got = {c: sorted((x["n"], x["l"]) for x in v) for c, v in lists.items()}
+            diff = {c: sorted(set(got[c]) ^ set(src[c]))[:8] for c in lists if got[c] != src[c]}
+            check(f"each baked class spell list = the 2014 list of the source data, for the spells the sheet holds ({sum(len(v) for v in got.values())} entries)", sum(len(v) for v in got.values()) > 1300 and not diff, diff)
             gs = gaming_sets(); check("the gaming sets the app offers = the 2014 items of type GS that the sheet holds", bool(r["gaming"]) and set(r["gaming"]) <= gs, (r["gaming"], sorted(gs)))
         if "coverage" in which:
-            baked = await page.evaluate("() => Object.fromEntries(DATA.classes.map(c => [c.name, (c.subclasses||[]).map(s => s.name)]))")
             found = scan(idx, baked); held = {f"{k.partition('|')[0]}|{k.partition('|')[2]}|{r['l']}|{r['f']}" for k, rows in table.items() for r in rows}
             miss = {k: v for k, v in found.items() if k not in held and k not in NOT_IN_TABLE}
             check(f"each 2014 feature that gives a language, a skill, a saving throw, Expertise or a tool choice is in the table or has a reason ({len(found)} found, {len(held & set(found))} in the table)", len(found) >= 50 and not miss, miss)
@@ -311,11 +501,12 @@ async def main(which):
             check("the scan finds each feature of the table (it can see what the table holds)", lost == [], lost)
         if "sweep" in which: await run_sweep(page, table)
         if "cases" in which: await run_cases(page, get_prev, table)
+        if "spells" in which: await run_spells(page, get_prev, table)
         check("no page error in the new build", page.errs == [], page.errs)
         await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
     return 1 if fails else 0
 
 if __name__ == "__main__":
-    ALL = ["table", "coverage", "sweep", "cases"]
+    ALL = ["table", "coverage", "sweep", "cases", "spells"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))
