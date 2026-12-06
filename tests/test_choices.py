@@ -14,7 +14,7 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -178,13 +178,38 @@ def _lang_entry(b):
     walk(b.get("entries", []))
     return found[0] if found else ""
 
+def _tool_entry(b, by, depth=0):
+    """the printed "Tool Proficiencies" line of a background, tags removed. A `_copy` entry: the line that its `_mod`
+       puts in, or else the line of the entry it copies"""
+    found = []
+    def walk(e):
+        if isinstance(e, dict):
+            if str(e.get("name", "")).rstrip(":") in ("Tool Proficiencies", "Tool Proficiency") and "entry" in e: found.append(_strip_tags(json.dumps(e["entry"], ensure_ascii=False)).strip('"'))
+            for v in e.values(): walk(v)
+        elif isinstance(e, list):
+            for v in e: walk(v)
+    walk({k: v for k, v in b.items() if k != "fluff"})
+    if found or "_copy" not in b or depth > 4: return found[0] if found else ""
+    parent = by.get((b["_copy"]["name"], b["_copy"].get("source")))
+    return _tool_entry(parent, by, depth + 1) if parent else ""
+
 def expected_bg_languages():
     """Facts about a 2014 background's languages that the flattened proficiency strings of the sheet do not carry:
        other  = the language its list calls "other", read from the printed Languages line ({"Golgari Agent": "Kraul"}),
        single = backgrounds whose data adds a free standard language to a list the text gives as ONE language,
-       either = "X, or one of your choice if you already speak X": the data gives the two as alternatives."""
+       either = "X, or one of your choice if you already speak X": the data gives the two as alternatives,
+       toolOrLang = backgrounds whose printed Tool Proficiencies line ends with "or an additional language": the data
+                    holds the tools of the pick only (2.189.0)."""
     names = sorted({l["name"] for l in json.loads((DATA_DIR / "languages.json").read_text(encoding="utf-8"))["language"]})
-    other, single, either = {}, [], {}
+    other, single, either, tool_or_lang = {}, [], {}, []
+    every = [b for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"] if not is_2024(b)]
+    by = {(b["name"], b.get("source")): b for b in every}
+    for b in _bg2014():
+        line = _tool_entry(by[(b["name"], b.get("source"))], by)
+        if not re.search(r"language", line, re.I): continue
+        tp = b.get("toolProficiencies") or []   # the language takes the place of the one tool pick: the data must hold one pick and nothing more
+        assert re.search(r", or an additional language$", line) and len(tp) == 1 and list(tp[0]) == ["choose"] and int(tp[0]["choose"].get("count", 1)) == 1, (b["name"], line, tp)
+        tool_or_lang.append(b["name"])
     for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"]:
         if is_2024(b): continue
         alts = b.get("languageProficiencies") or []
@@ -201,7 +226,7 @@ def expected_bg_languages():
                 assert len(cands) == 1, (b["name"], text, cands)
                 other[b["name"]] = cands[0]
             if lp.get("anyStandard") and re.match(r"(One of your choice|Choose one)\b", text): single.append(b["name"])
-    return {"other": dict(sorted(other.items())), "single": sorted(set(single)), "either": dict(sorted(either.items()))}
+    return {"other": dict(sorted(other.items())), "single": sorted(set(single)), "either": dict(sorted(either.items())), "toolOrLang": sorted(set(tool_or_lang))}
 
 # ---- oracle 4: the choices of a background -------------------------------------------------------------------------
 ANY_TOOL = {"anyGamingSet": "gaming", "anyMusicalInstrument": "instrument", "anyArtisansTool": "artisan", "gaming set": "gaming", "musical instrument": "instrument"}
@@ -1149,6 +1174,159 @@ def featleft(st):
     """how many language selects of the state have no pick"""
     return sum(1 for p in st["picks"] if p["k"] == "languages" and not p["v"])
 
+# ---- origin picks (2.189.0): a language in the place of a tool, a proficiency from two sources, an Edit that takes back --
+PREV_ORIGIN = "65ca6d9"   # 2.188.0, the control for these checks
+GUILD_MERCHANT = "Variant Guild Artisan (Guild Merchant)"
+# one class entry, a race and no background in an empty builder. It runs on 2.188.0 too (typeof guards the newer state)
+JS_OSTART = r"""([race, cls]) => { characterCreated = false; charClasses = []; charRaceChoices = null; charBgChoices = null; charCustomBg = null; charLangDue = null; asiChoices = [];
+  if(typeof genOrigLangs !== "undefined") genOrigLangs = null; if(typeof charSkillPicks !== "undefined") charSkillPicks = null;
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("background").value = ""; genProf = []; genFeatures = []; genLangs = []; genTicks = []; $("toolmodal").classList.remove("open");
+  document.querySelectorAll('#skills input[type="checkbox"]').forEach(c => { c.checked = false; });
+  openWizard(); $("wiz-race").value = race || ""; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); $("wiz-bg").value = "";
+  wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = 1; syncBuildToSheet(); renderBuilder(); }"""
+JS_OSTEP = r"""(n) => { wizStep = n; renderWizStep(); }"""
+JS_OBG = r"""(name) => { wizStep = 5; renderWizStep(); const s = $("wiz-bg"); s.value = name; s.dispatchEvent(new Event("change", {bubbles:true})); }"""
+JS_OSET = r"""([sel, i, v]) => { const s = document.querySelectorAll(sel)[i]; if(!s) return null; s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); return s.value; }"""
+JS_OSKILLS = r"""(ks) => { wizStep = 3; renderWizStep(); ks.forEach(k => { const c = document.querySelector('.wiz-skill-cb[value="' + k + '"]'); if(c){ c.checked = true; c.dispatchEvent(new Event("change", {bubbles:true})); } }); }"""
+JS_OCLOSE = r"""() => { createCharacter(); const m = $("toolmodal").classList.contains("open"); $("toolmodal").classList.remove("open"); return m; }"""
+JS_OSTATE = r"""() => ({lang: ($("proficiencies").value.split("\n").find(l => /^Languages:/.test(l)) || "").replace(/^Languages:\s*/, "").split(", ").filter(Boolean),
+  tools: $("proficiencies").value.split("\n").filter(l => /^Tools:/.test(l)), skills: [...document.querySelectorAll('#skills input[id^="skp-"]:checked')].map(c => c.id.slice(4)).sort(),
+  flag: getComputedStyle($("decisions-flag")).display !== "none" ? $("decisions-flag").textContent : "", due: charLangDue, saved: charBgChoices})"""
+JS_ODUPS = r"""() => [...document.querySelectorAll(".bg-dup")].map(s => [s.dataset.kind, s.dataset.id, s.value])"""
+JS_OSLOT = r"""() => { const s = document.querySelector(".bg-tool"); return s ? {label: s.options[0].textContent, groups: [...s.querySelectorAll("optgroup")].map(g => g.label), opts: [...s.options].map(o => o.value).filter(Boolean), v: s.value} : null; }"""
+# the tools that bgDupSlots finds for each class with each background (no race), and the skills for each race with each background (a Fighter)
+JS_OTOOLMAP = r"""() => { const out = {}; DATA.classes.forEach(c => { wizClasses.length = 0; addClassToBuild(c.name); wizClasses[0].level = 1;
+  DATA.backgrounds.forEach(b => { if(BG_TOOL_SETS[b.name] || b.name === "Custom Background") return; $("wiz-bg").value = b.name; const d = bgDupSlots(b, "").filter(x => x.kind === "tool").map(x => x.id); if(d.length) out[c.name + "|" + b.name] = d.sort(); }); }); return out; }"""
+JS_OSKILLMAP = r"""(races) => { const out = {}; races.forEach(r => { $("wiz-race").value = r; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint();
+  DATA.backgrounds.forEach(b => { if(b.name === "Custom Background") return; $("wiz-bg").value = b.name; const d = bgDupSlots(b, "").filter(x => x.kind === "skill").map(x => x.id); if(d.length) out[r + "|" + b.name] = d.sort(); }); }); return out; }"""
+
+def expected_tool_dups(html):
+    """{"Class|Background": [tool, …]}: the tools that a 2014 class gives outright and a 2014 background with one tool block gives outright also"""
+    blob = json.loads(re.search(r'<script id="source-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    baked = {b["name"] for b in blob["backgrounds"]}; cls = {}
+    for f in sorted(glob.glob(str(DATA_DIR / "class" / "class-*.json"))):
+        for c in json.loads(Path(f).read_text(encoding="utf-8")).get("class", []):
+            if is_2024(c) or c["name"] not in {x["name"] for x in blob["classes"]}: continue
+            tp = (c.get("startingProficiencies") or {}).get("toolProficiencies") or []
+            cls.setdefault(c["name"], {k for t in tp for k, v in t.items() if v is True})
+    out = {}
+    for b in _bg2014():
+        tps = b.get("toolProficiencies") or []
+        if len(tps) != 1 or b["name"] not in baked: continue
+        fixed = {k for k, v in tps[0].items() if v is True}
+        for c, tools in cls.items():
+            both = sorted(fixed & tools)
+            if both: out[f'{c}|{b["name"]}'] = both
+    return out
+
+def expected_skill_dups(html):
+    """({"Race|Background": [skill key, …]}, races): the skills that a 2014 race of races.json gives outright (a race the page
+       holds under the same name, with one 2014 entry of that name in the file: the Tortle has two, and they differ) and
+       a 2014 background gives outright also"""
+    blob = json.loads(re.search(r'<script id="source-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+    baked_r = {r["name"] for r in blob["races"]}; baked_b = {b["name"] for b in blob["backgrounds"]}; key = lambda s: "sleight" if s == "sleight of hand" else ("animal" if s == "animal handling" else s)
+    races = {}; every = [r for r in json.loads((DATA_DIR / "races.json").read_text(encoding="utf-8"))["race"] if not is_2024(r)]
+    for r in every:
+        if r["name"] not in baked_r or sum(x["name"] == r["name"] for x in every) != 1: continue
+        sp = r.get("skillProficiencies") or []
+        fixed = {key(k) for k, v in (sp[0] if len(sp) == 1 else {}).items() if v is True}
+        if fixed: races[r["name"]] = fixed
+    out = {}
+    for b in _bg2014():
+        sp = b.get("skillProficiencies") or []
+        if len(sp) != 1 or b["name"] not in baked_b: continue
+        fixed = {key(k) for k, v in sp[0].items() if v is True}
+        for r, sk in races.items():
+            both = sorted(fixed & sk)
+            if both: out[f'{r}|{b["name"]}'] = both
+    return out, sorted(races)
+
+async def run_origin(page, get_prev, html):
+    old = await get_prev(PREV_ORIGIN)
+    async def flow(p, steps):
+        """run [fn, arg] steps in one page and return the result of each"""
+        return [await p.evaluate(fn, arg) if arg is not None else await p.evaluate(fn) for fn, arg in steps]
+    # -- a language in the place of the tool (Guild Merchant)
+    facts = expected_bg_languages()
+    check("origin: the source has one background with 'or an additional language' on its tool line, the Guild Merchant", facts["toolOrLang"] == [GUILD_MERCHANT], facts["toolOrLang"])
+    std = expected_languages()["standard"]
+    async def merchant(p):
+        r = {}
+        await p.evaluate(JS_OSTART, ["Human", "Fighter"]); await p.evaluate(JS_OBG, GUILD_MERCHANT); r["slot"] = await p.evaluate(JS_OSLOT)
+        r["set"] = await p.evaluate(JS_OSET, [".bg-tool", 0, "Giant"]); r["modal"] = await p.evaluate(JS_OCLOSE); r["one"] = await p.evaluate(JS_OSTATE)
+        await p.evaluate("openWizard()"); await p.evaluate(JS_OSTEP, 5); r["shown"] = (await p.evaluate(JS_OSLOT) or {}).get("v")
+        await p.evaluate(JS_OSET, [".bg-tool", 0, "Navigator's Tools"]); await p.evaluate(JS_OCLOSE); r["two"] = await p.evaluate(JS_OSTATE)
+        return r
+    m, m0 = await merchant(page), await merchant(old)
+    check("origin: the Guild Merchant's tool slot offers its tools and each language of the Standard table", m["slot"] and "Navigator's Tools" in m["slot"]["opts"] and set(std) <= set(m["slot"]["opts"]) and "language" in m["slot"]["label"], m["slot"] and m["slot"]["label"])
+    check("origin: 2.188.0 offers no language in that slot (control)", m0["slot"] and "Giant" not in m0["slot"]["opts"], m0["slot"] and m0["slot"]["label"])
+    check("origin: a language in the slot goes on the Languages line, with no Tools line of the background and no tool dialog",
+          m["set"] == "Giant" and "Giant" in m["one"]["lang"] and not any(GUILD_MERCHANT in t for t in m["one"]["tools"]) and m["modal"] is False, (m["one"]["lang"], m["one"]["tools"], m["modal"]))
+    check("origin: Edit Character shows the language in the slot. A change to a tool writes the tool and takes the language back",
+          m["shown"] == "Giant" and "Giant" not in m["two"]["lang"] and any(t == f"Tools: Navigator's Tools ({GUILD_MERCHANT})" for t in m["two"]["tools"]), (m["shown"], m["two"]["lang"], m["two"]["tools"]))
+    # -- an Edit takes back a language that the build gives no more
+    async def take(p):
+        r = {}
+        await p.evaluate(JS_OSTART, ["Human", "Fighter"]); await p.evaluate(JS_OSTEP, 0); await p.evaluate(JS_OSET, [".rc-lang", 0, "Elvish"]); await p.evaluate(JS_OBG, "Acolyte")
+        await p.evaluate(JS_OSET, [".bg-lang", 0, "Giant"]); await p.evaluate(JS_OSET, [".bg-lang", 1, "Goblin"]); await p.evaluate(JS_OCLOSE); r["first"] = (await p.evaluate(JS_OSTATE))["lang"]
+        await p.evaluate("() => { const p = $('proficiencies'); p.value = p.value.replace(/^Languages: .*/m, m => m + ', Draconic'); }")
+        await p.evaluate("openWizard()"); await p.evaluate(JS_OCLOSE); r["same"] = (await p.evaluate(JS_OSTATE))["lang"]
+        await p.evaluate("openWizard()"); await p.evaluate(JS_OSTEP, 0); await p.evaluate(JS_OSET, [".rc-lang", 0, "Dwarvish"]); await p.evaluate(JS_OSTEP, 5); await p.evaluate(JS_OSET, [".bg-lang", 1, "Orc"])
+        await p.evaluate(JS_OCLOSE); r["changed"] = (await p.evaluate(JS_OSTATE))["lang"]
+        await p.evaluate("openWizard()"); await p.evaluate(JS_OBG, "Soldier"); await p.evaluate(JS_OCLOSE); r["soldier"] = (await p.evaluate(JS_OSTATE))["lang"]
+        return r
+    t, t0 = await take(page), await take(old)
+    check("origin: an Edit with no change keeps each language, also one the player wrote", sorted(t["same"]) == sorted(t["first"] + ["Draconic"]), (t["first"], t["same"]))
+    check("origin: a race pick and a background pick that change in an Edit leave the Languages line", sorted(t["changed"]) == ["Common", "Draconic", "Dwarvish", "Giant", "Orc"], t["changed"])
+    check("origin: 2.188.0 keeps the old picks on the line (control)", {"Elvish", "Goblin"} <= set(t0["changed"]), t0["changed"])
+    check("origin: another background in an Edit takes back the languages of the first one", sorted(t["soldier"]) == ["Common", "Draconic", "Dwarvish"] and {"Giant", "Orc"} <= set(t0["soldier"]), (t["soldier"], t0["soldier"]))
+    await page.evaluate(JS_OSTART, ["Human", "Fighter"]); await page.evaluate(JS_OSTEP, 0); await page.evaluate(JS_OSET, [".rc-lang", 0, "Elvish"]); await page.evaluate(JS_OBG, "Acolyte")
+    await page.evaluate(JS_OSET, [".bg-lang", 0, "Giant"]); await page.evaluate(JS_OSET, [".bg-lang", 1, "Goblin"]); await page.evaluate(JS_OCLOSE); await page.evaluate("genOrigLangs = null")
+    await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 0); await page.evaluate(JS_OSET, [".rc-lang", 0, "Orc"]); await page.evaluate(JS_OCLOSE); o = (await page.evaluate(JS_OSTATE))["lang"]
+    check("origin: a character from an older version (no record of the last build): the saved picks stand in, and a changed pick leaves", sorted(o) == ["Common", "Giant", "Goblin", "Orc"], o)
+    # -- a proficiency from two sources: the oracle
+    await page.evaluate(JS_OSTART, ["", "Fighter"]); tools = await page.evaluate(JS_OTOOLMAP); want_t = expected_tool_dups(html)
+    check(f"origin: for each class with each background, the tool slots are the tools that the two give outright in the source ({len(want_t)} pairs, Rogue with Criminal in them)",
+          tools == want_t and want_t.get("Rogue|Criminal") == ["thieves' tools"] and len(want_t) >= 5, {k: (tools.get(k), want_t.get(k)) for k in set(tools) ^ set(want_t) or [k for k in want_t if tools.get(k) != want_t[k]]})
+    want_s, races = expected_skill_dups(html)
+    await page.evaluate(JS_OSTART, ["", "Fighter"]); skills = await page.evaluate(JS_OSKILLMAP, races)
+    check(f"origin: for each race with each background, the skill slots are the skills that the two give outright in the source ({len(races)} races with a fixed skill, {len(want_s)} pairs)",
+          skills == want_s and len(want_s) >= 10, {k: (skills.get(k), want_s.get(k)) for k in list(set(skills) ^ set(want_s))[:8]})
+    check("origin: 2.188.0 has no slot for a proficiency from two sources (control)", await old.evaluate("typeof bgDupSlots") == "undefined")
+    # -- the flow of a Rogue with the Criminal background
+    await page.evaluate(JS_OSTART, ["Human", "Rogue"]); await page.evaluate(JS_OSKILLS, ["deception", "stealth", "perception", "acrobatics"]); await page.evaluate(JS_OBG, "Criminal")
+    d = await page.evaluate(JS_ODUPS); await page.evaluate(JS_OCLOSE); s1 = await page.evaluate(JS_OSTATE)
+    check("origin: a Rogue with Deception and Stealth from the class and the Criminal background gets three slots: the two skills and thieves' tools", d == [["skill", "deception", ""], ["skill", "stealth", ""], ["tool", "thieves' tools", ""]], d)
+    check("origin: with no answer the sheet is as before and the banner shows the three", s1["skills"] == ["acrobatics", "deception", "perception", "stealth"] and (s1["due"] or {}).get("dup") == 3 and "Thieves' Tools (Criminal)" in s1["tools"][-1], (s1["skills"], s1["due"], s1["tools"]))
+    await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 5)
+    await page.evaluate(JS_OSET, ['.bg-dup[data-kind="skill"]', 0, "insight"]); await page.evaluate(JS_OSET, ['.bg-dup[data-kind="skill"]', 1, "-"]); await page.evaluate(JS_OSET, [".bg-dup-tool", 0, "Disguise Kit"]); await page.evaluate(JS_OSET, [".bg-tool", 0, "Dice Set"])
+    await page.evaluate(JS_OCLOSE); s2 = await page.evaluate(JS_OSTATE)
+    check("origin: the answers go on the sheet: the other skill is ticked, the other tool is on the line of the background, 'No other' adds nothing, and the banner entry goes",
+          s2["skills"] == ["acrobatics", "deception", "insight", "perception", "stealth"] and s2["tools"][-1] == "Tools: Dice Set, Disguise Kit (Criminal)" and not (s2["due"] or {}).get("dup") and "proficienc" not in s2["flag"], (s2["skills"], s2["tools"], s2["due"]))
+    await page.evaluate("openWizard()"); await page.evaluate(JS_OCLOSE); s3 = await page.evaluate(JS_OSTATE)
+    check("origin: an Edit with no change keeps the answers", (s3["skills"], s3["tools"]) == (s2["skills"], s2["tools"]), (s3["skills"], s3["tools"]))
+    await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 3); shown = await page.evaluate("() => [...document.querySelectorAll('.wiz-skill-cb:checked')].map(c => c.value).sort()")
+    await page.evaluate("() => { const c = document.querySelector('.wiz-skill-cb[value=\"deception\"]'); c.checked = false; c.dispatchEvent(new Event('change', {bubbles:true})); }"); await page.evaluate(JS_OCLOSE); s4 = await page.evaluate(JS_OSTATE)
+    check("origin: the Skills step of an Edit shows the four class picks, not each ticked skill", shown == ["acrobatics", "deception", "perception", "stealth"], shown)
+    check("origin: when the class gives Deception no more, the skill chosen in its place goes", "insight" not in s4["skills"] and "deception" in s4["skills"], s4["skills"])
+    # -- the other source is the race; a character from an older version
+    await page.evaluate(JS_OSTART, ["Human", "Druid"]); await page.evaluate(JS_OBG, "Hermit"); dd = await page.evaluate(JS_ODUPS)
+    check("origin: a Druid with the Hermit background gets a slot for the herbalism kit", dd == [["tool", "herbalism kit", ""]], dd)
+    await page.evaluate(JS_OSTART, ["Human", "Rogue"]); await page.evaluate(JS_OSKILLS, ["deception", "stealth", "perception", "acrobatics"]); await page.evaluate(JS_OBG, "Criminal"); await page.evaluate(JS_OCLOSE)
+    await page.evaluate("() => { charSkillPicks = null; charLangDue = null; }"); await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 5); od = await page.evaluate(JS_ODUPS); await page.evaluate(JS_OCLOSE); so = await page.evaluate(JS_OSTATE)
+    check("origin: a character from an older version (its class picks are not known) gets the tool slot only, and the banner shows it after an Edit", od == [["tool", "thieves' tools", ""]] and (so["due"] or {}).get("dup") == 1 and "1 other proficiency to choose" in so["flag"] + "".join(await page.evaluate("() => originDue().map(x => x.label)")), (od, so["due"]))
+    # -- no skill boxes of the last builder session
+    async def stale(p):
+        await p.evaluate(JS_OSTART, ["Human", "Rogue"]); await p.evaluate(JS_OSKILLS, ["deception", "stealth", "perception", "acrobatics"]); await p.evaluate(JS_OCLOSE)
+        await p.evaluate(JS_OSTART, ["Human", "Fighter"]); await p.evaluate(JS_OCLOSE); a = (await p.evaluate(JS_OSTATE))["skills"]
+        await p.evaluate(JS_OSTART, ["Human", "Rogue"]); await p.evaluate(JS_OSKILLS, ["deception", "stealth", "perception", "acrobatics"])
+        await p.evaluate("() => { wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild('Wizard'); wizClasses[0].level = 1; syncBuildToSheet(); renderBuilder(); }"); await p.evaluate(JS_OCLOSE)
+        return a, (await p.evaluate(JS_OSTATE))["skills"]
+    (f1, w1), (f0, w0) = await stale(page), await stale(old)
+    check("origin: a new Fighter built with no visit to the Skills step has no skill of the Rogue built before it; 2.188.0 gives it the four (control)", f1 == [] and len(f0) == 4, (f1, f0))
+    check("origin: a class changed after the Skills step does not keep the picks of the first class; 2.188.0 keeps them (control)", w1 == [] and len(w0) == 4, (w1, w0))
+    check("origin: no page error in the control build", old.errs == [], old.errs)
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if "registry" in which:
@@ -1185,6 +1363,7 @@ async def main(which):
             if "backgrounds" in which: await run_backgrounds(page, get_prev, html)
             if "feats" in which: await run_feats(page, get_prev, html)
             if "oldtext" in which: await run_oldtext(page, base, get_prev)
+            if "origin" in which: await run_origin(page, get_prev, html)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -1192,5 +1371,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

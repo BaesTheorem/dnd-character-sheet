@@ -793,6 +793,8 @@
   .wiz-race-lore[open] > summary::before{content:"▾ "}
   .wiz-racechoice .wiz-radio, #wiz-levelmethod .wiz-radio{display:block; font-size:14px; font-weight:600; margin:4px 0; cursor:pointer}
   .wiz-racechoice select{margin:2px 0}
+  .bg-dup-row{display:flex; align-items:center; gap:8px; margin:4px 0; font-size:13px}   /* a proficiency from two sources: its name, then the picker of the other one */
+  .bg-dup-row span{flex:0 0 150px; font-weight:600}
   .wiz-skill{display:flex; align-items:center; gap:8px; padding:5px 2px; font-size:14px; font-weight:600; cursor:pointer}
   .wiz-skill input:disabled + span{opacity:.4}
   .wiz-skill.maxed input:not(:checked){opacity:.35; cursor:default}
@@ -2524,7 +2526,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.188.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.189.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3772,11 +3774,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v674 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v675 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.188.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.189.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3784,6 +3786,14 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v675", semver:"2.189.0", items:[
+      "The builder now offers a second proficiency when your background gives a skill or tool that your race or class also gives (Player's Handbook, chapter 4). A rogue with the Criminal background, for example, can take a different tool in the place of the second thieves' tools. The pickers are on the Background step. Choose \"No other\" to keep things as they are.",
+      "A proficiency from two sources with no answer shows in the banner at the top. An older character shows it after the next Edit Character.",
+      "Guild Merchant: the tool pick can now be a language, as the background says (artisan's tools, navigator's tools, or one more language).",
+      "Fixed: a language pick of the race or the background that you changed in Edit Character stayed on the Languages line with the new one. The old pick now goes. The same applies when you change the background.",
+      "Fixed: the class skill picks of the last character could go onto a new character when you did not open the Skills step. A class that you changed after the Skills step also kept the picks of the first class.",
+      "Edit Character: the Skills step now shows the skills you picked for the class, not each skill the character has."
+    ]},
     {v:"v674", semver:"2.188.0", items:[
       "Monk: a Way of the Kensei monk chooses the kensei weapons on the Class step. A melee weapon and a ranged weapon at level 3, and one more at levels 6, 11 and 17. Each list holds only the weapons that the feature permits. The sheet records the proficiency, and a chosen weapon is a monk weapon for its attack: a longsword attacks with Dexterity when that score is higher.",
       "Wizard: Bladesinging asks for the one-handed melee weapon of Training in War and Song and records the proficiency.",
@@ -5203,10 +5213,15 @@
   let charCustomBg = null;                                  // saved Custom Background build {skills,tl,featName,featText} so "Edit Character" can re-apply it without re-entry
   let charRaceChoices = null;                               // saved race sub-choices {languages,skillDv,skill} so the Race step shows them on Edit (ability picks are re-derived from the Racial column)
   let charBgChoices = null;                                 // saved standard-background "languages of your choice" picks {languages} so the Background step shows them on Edit
+  let charSkillPicks = null;                                // {sig, picks}: the skill picks of the initial class in the last build (2.189.0), so an Edit knows them. null = not known (a character from an older version)
   let tceOff = {};                                          // Tasha's optional rules that are DISABLED (every rule is on by default; absence here = enabled)
   let genTce = [], genTceRemoved = [];                      // TCE class-feature blocks this build added / the base feature blocks it replaced — so toggling a rule (or Edit) can cleanly undo them
   let genFcSpells = [];   // lower-case names of the spells the last build wrote for spell picks of the class-feature table
   let genTicks = [], genLangs = [];   // skill boxes the class-feature table ticked, and languages it added, in the last build: "Edit Character" takes them back first
+  // genOrigLangs = {race:[…], bg:[…]}: the languages that the race and the background put on the Languages line in the last
+  // build (2.189.0). An Edit removes a name that no part of the new build gives: a pick that changed, another race, another
+  // background. null = a character from an older version: its saved picks stand in. _langLog collects the grants of one build.
+  let genOrigLangs = null, _langLog = null;
   let genFeatures = [], genProf = [], genDefenses = [];     // exact Feature blocks + Proficiency lines + Defense notes the wizard last generated, so "Edit Character" replaces them instead of duplicating
   let featOverrides = {};   // {featureNameLc: true} — generated feature cards the player hand-edited; the Edit rebuild keeps their version instead of regenerating it
   let genSpells = {};      // per-caster record of spell picks the wizard last wrote (so Edit replaces, not piles up): {casterKey:{cantrips,rows,prepared}}
@@ -5926,6 +5941,7 @@
     const d = charLangDue || {}, out = [], say = n => n + " language" + (n > 1 ? "s" : "") + " to choose";
     if(d.race > 0) out.push({label:`${$("race").value || "Race"}: ${say(d.race)}`, step:0});
     if(d.bg > 0) out.push({label:`${$("background").value || "Background"}: ${say(d.bg)}`, step:5});
+    if(d.dup > 0) out.push({label:`${$("background").value || "Background"}: ${d.dup} other proficienc${d.dup > 1 ? "ies" : "y"} to choose`, step:5});   // a proficiency from two sources (bgDupSlots)
     return out;
   }
   function updateDecisionsFlag(){
@@ -11655,11 +11671,12 @@
     data.charClasses = charClasses;
     data.charCustomBg = charCustomBg;
     data.charBgChoices = charBgChoices;
+    data.skillPicks = charSkillPicks;
     data.charRaceChoices = charRaceChoices;
     data.langDue = charLangDue;
     data.tceOff = tceOff; data.genTce = genTce; data.genTceRemoved = genTceRemoved;   // Tasha's optional-rule prefs + the feature blocks they added/replaced
     data.genFeatures = genFeatures; data.genProf = genProf; data.genDefenses = genDefenses; data.genSpells = genSpells; data.genFeatSpells = genFeatSpells;
-    data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells;
+    data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells; data.genOrigLangs = genOrigLangs;
     data.textRev = charTextRev;   // which rules-text corrections this character's own text has had (healCharacterText)
     data.featOverrides = featOverrides;   // remember generated content so Edit Character replaces it instead of duplicating
     data.levelMethod = levelMethod;
@@ -11772,6 +11789,7 @@
     charLangDue = (data && data.langDue && typeof data.langDue === "object") ? data.langDue : null;
     charCustomBg = (data && data.charCustomBg && typeof data.charCustomBg === "object") ? data.charCustomBg : null;
     charBgChoices = (data && data.charBgChoices && typeof data.charBgChoices === "object") ? data.charBgChoices : null;
+    { const sp = data && data.skillPicks; charSkillPicks = (sp && typeof sp === "object" && typeof sp.sig === "string" && Array.isArray(sp.picks)) ? sp : null; }
     charRaceChoices = (data && data.charRaceChoices && typeof data.charRaceChoices === "object") ? data.charRaceChoices : null;
     tceOff = (data && data.tceOff && typeof data.tceOff === "object") ? data.tceOff : {};
     genTce = (data && Array.isArray(data.genTce)) ? data.genTce : [];
@@ -11781,6 +11799,7 @@
     genProf = (data && Array.isArray(data.genProf)) ? data.genProf : [];
     genDefenses = (data && Array.isArray(data.genDefenses)) ? data.genDefenses : [];
     genTicks = (data && Array.isArray(data.genTicks)) ? data.genTicks : []; genLangs = (data && Array.isArray(data.genLangs)) ? data.genLangs : [];
+    { const g = data && data.genOrigLangs; genOrigLangs = (g && typeof g === "object" && Array.isArray(g.race) && Array.isArray(g.bg)) ? g : null; }
     genFcSpells = (data && Array.isArray(data.genFcSpells)) ? data.genFcSpells : [];
     genSpells = (data && data.genSpells && typeof data.genSpells === "object" && !Array.isArray(data.genSpells) && !data.genSpells.cantrips) ? data.genSpells : {};   // keyed by caster (old single-record saves reset to {})
     genFeatSpells = (data && Array.isArray(data.genFeatSpells)) ? data.genFeatSpells.filter(g => g && g.name).map(g => ({name:g.name, inst:g.inst||0, mode:g.mode==="prep"?"prep":"row"})) : [];
@@ -12834,6 +12853,7 @@
   let wizClasses = [];          // [{name, level, sub, subOpts:{label:value}}] — [0] is the initial class
   let wizFocus = "";            // class name currently shown in the detail panel
   let wizSpells = {};   // spell picks made in the builder, keyed by caster class → {cantrips:[], spells:[]}; applied to the Spells page(s) on Create
+  let wizSkillsFor = "", wizSkillsExact = false;   // the class (wizSkillSig) whose boxes the Skills step holds in this builder session, and if the boxes are the class picks alone (an Edit of a character with no saved picks shows each ticked skill of the class list)
   let wizOrigRace = "", wizOrigBg = "";   // on Edit, the race/background the character already had — so we don't re-apply (and wipe sub-choices) when they're left unchanged
   let wizCbgRestore = false;              // one-shot: restore the Custom Background panel from the saved snapshot the first time the BG step renders on an Edit
   const SUB_KNOWN = {           // spells-known per level for subclass casters (mirror of SUB_CANTRIPS; class data has none for these)
@@ -13088,7 +13108,7 @@
           else if(LANG_GRANT_RE.test(tok) && characterCreated && rStr.includes(k)){ due.race += n; changed = true; }
           else add(tok); });
         if(changed){ if(keep.length) lines[idx] = "Languages: " + keep.join(", "); else lines.splice(idx, 1); p.value = lines.join("\n"); autoGrow(p); }   // a line with none of this text stays as the player has it
-        if(due.race || due.bg){ charLangDue = {race:((charLangDue||{}).race || 0) + due.race, bg:((charLangDue||{}).bg || 0) + due.bg};
+        if(due.race || due.bg){ charLangDue = Object.assign({}, charLangDue, {race:((charLangDue||{}).race || 0) + due.race, bg:((charLangDue||{}).bg || 0) + due.bg});
           told.push((due.race + due.bg) + " language pick" + (due.race + due.bg > 1 ? "s" : "") + " to make (see the banner)"); }
       }
     }
@@ -13144,7 +13164,7 @@
     if(own.length){
       if(!charRaceChoices) charRaceChoices = {languages:[], profSkills:[], chosenSkills:[], skillDv:null, skill:"", ancestry:""};
       charRaceChoices.languages = mine.concat(own); open -= own.length; }
-    if(open){ charLangDue = {race:((charLangDue||{}).race || 0) + open, bg:(charLangDue||{}).bg || 0};
+    if(open){ charLangDue = Object.assign({}, charLangDue, {race:((charLangDue||{}).race || 0) + open, bg:(charLangDue||{}).bg || 0});
       told.push(open + " language pick" + (open > 1 ? "s" : "") + " to make for the race (see the banner)"); }
     return told;
   }
@@ -13409,6 +13429,7 @@
   function addLanguages(langs){
     langs = (Array.isArray(langs) ? langs : [langs]).map(s => String(s).trim()).filter(Boolean);
     if(!langs.length) return;
+    if(_langLog) langs.forEach(l => _langLog.add(l.toLowerCase()));
     const p = $("proficiencies"); if(!p) return;
     const lines = p.value ? p.value.split("\n") : [];
     const idx = lines.findIndex(l => /^\s*Languages:/i.test(l));
@@ -13445,9 +13466,9 @@
   const _toolKind = s => /artisan/i.test(s) ? "artisan" : /gaming/i.test(s) ? "gaming" : "instrument";
   const _TOOL_KIND_LABEL = {artisan:"Artisan's tools", instrument:"Musical instrument", gaming:"Gaming set"};
   function toolKindNames(k){ return k === "gaming" ? FC_LISTS["@gaming"]() : ((DATA && DATA.toolCats && DATA.toolCats[k]) || []); }   // the tools of one kind
-  function _toolLabel(kinds, names, any){   // "Artisan's tools" | "Artisan's tools or musical instrument" | "Disguise Kit or musical instrument" | "Any tool"
+  function _toolLabel(kinds, names, any, extra){   // extra = one more alternative that is not a tool ("a language")   // "Artisan's tools" | "Artisan's tools or musical instrument" | "Disguise Kit or musical instrument" | "Any tool"
     if(any) return "Any tool";
-    const parts = (names||[]).concat(kinds.map((k,i) => (i === 0 && !(names||[]).length) ? _TOOL_KIND_LABEL[k] : (_TOOL_KIND_LABEL[k]||k).toLowerCase()));
+    const parts = (names||[]).concat(kinds.map((k,i) => (i === 0 && !(names||[]).length) ? _TOOL_KIND_LABEL[k] : (_TOOL_KIND_LABEL[k]||k).toLowerCase())).concat(extra || []);
     return parts.length > 2 ? parts.slice(0, -1).join(", ") + " or " + parts[parts.length - 1] : parts.join(" or ");
   }
   function _toolOptions(kinds, names){   // <option>s for one kind, or <optgroup>s when the pick has more than one kind or has named tools
@@ -13536,17 +13557,20 @@
     const rest = m.parts.filter(p => { const g = p.match(TOOLLIST_KIND_RE); return g ? !usedKinds.includes(_toolKind(g[1])) : !lc.includes(p.toLowerCase()); });
     return rest.length ? [`choose ${left} (${rest.join(", ")})`] : [];
   }
-  function bakeToolPicks(tools, pickOf){   // tool grants with the picks in place. pickOf(ti, mi, c) = the pick of one slot
+  // Tool grants with the picks in place. pickOf(ti, mi, c) = the pick of one slot. gone(pick) = true: the pick uses the
+  // slot and is not a tool (a language in the place of the tool, 2.189.0). A grant that has no tool left is "".
+  function bakeToolPicks(tools, pickOf, gone){
     return tools.map((t, ti) => {
       const matches = scanToolPicks(t); if(!matches.length) return t;
-      let out = "", cursor = 0;
+      let out = "", cursor = 0, cut = false;
       matches.forEach((m, mi) => {
-        const names = [];
-        for(let cidx = 0; cidx < m.count; cidx++){ const v = pickOf(ti, mi, cidx); if(v) names.push(v); }
-        out += t.slice(cursor, m.start) + names.concat(toolPickRest(t.slice(m.start, m.end), m, names)).join(", ");   // chosen → concrete; what has no pick stays generic
+        const names = []; let n = m.count;
+        for(let cidx = 0; cidx < m.count; cidx++){ const v = pickOf(ti, mi, cidx); if(v && gone && gone(v)){ n--; cut = true; } else if(v) names.push(v); }
+        out += t.slice(cursor, m.start) + names.concat(toolPickRest(t.slice(m.start, m.end), n < m.count ? Object.assign({}, m, {count:n}) : m, names)).join(", ");   // chosen → concrete; what has no pick stays generic
         cursor = m.end;
       });
-      return out + t.slice(cursor);
+      out += t.slice(cursor);
+      return cut ? out.replace(/,\s*(?=,)/g, "").replace(/^[\s,]+|[\s,]+$/g, "") : out;
     });
   }
   function resolveClassToolTokens(w, prof){
@@ -13755,7 +13779,15 @@
           prof.languages = prof.languages.filter(s => !LANG_GRANT_RE.test(s)).concat(opts.languages || []);   // also a "choose 1 (Elvish, Giant, Other)" list: the builder asks for it
         const ts = BG_TOOL_SETS[b.name];                   // the tools of the chosen house. With no house: one line that says so, not the tools of each house
         if(ts){ const set = bgToolStrings(b, opts.toolSet); prof.tools = set.length ? set.slice() : ["the tools of " + ts.label.toLowerCase()]; }
-        if(prof.tools) prof = resolveClassToolTokens({classChoices:opts.tools || {}}, prof);   // the tools picked on the Background step. A tool with no pick stays generic: the dialog after the build asks for it
+        const dupT = (opts.dups && opts.dups.tools) || {};   // a tool chosen in the place of one that another source gives also (bgDupSlots)
+        if(prof.tools && Object.keys(dupT).length) prof.tools = prof.tools.map(t => { const v = dupT[String(t).toLowerCase()]; return (v && v !== "-") ? v : t; });
+        if(prof.tools){   // the tools picked on the Background step. A tool with no pick stays generic: the dialog after the build asks for it
+          const picks = opts.tools || {}, extra = [], LS = langSet(), TS = toolSet();
+          const isLang = bgToolLang(b) ? (v => { const k = String(v).toLowerCase(); if(!LS.has(k) || TS.has(k)) return false; extra.push(v); return true; }) : null;   // a language in the place of the tool
+          prof.tools = bakeToolPicks(prof.tools, (ti, mi, c) => picks[`tool:${ti}:${mi}:${c}`], isLang).filter(Boolean);
+          if(!prof.tools.length) delete prof.tools;
+          if(extra.length) prof.languages = (prof.languages || []).concat(extra);
+        }
         const sc = bgSkillChoose(b), got = opts.skills || [];
         if(sc){ const left = sc.count - got.length;        // the picked skills are ticked by the builder: keep the "choose N" line only for what is left
           if(left > 0) prof.skillChoose = {count:left, from:(sc.from||[]).filter(s => !got.includes(SKILL_KEY[String(s).toLowerCase()] || s))}; else delete prof.skillChoose; }
@@ -14904,9 +14936,13 @@
       : SKILLS.map(([k,label]) => ({key:k, label}));   // "any N skills" (Bard, some races/backgrounds) → choose from all 18
     box.innerHTML = list.map(o =>
       `<label class="wiz-skill"><input type="checkbox" class="wiz-skill-cb" value="${esc(o.key)}"> <span>${esc(o.label)}</span></label>`).join("");
-    if(characterCreated){                                  // editing → re-check the skills this character already has, so they're preserved (not rebuilt)
+    if(characterCreated){                                  // editing → the class picks that the last build saved. A character with no saved picks: re-check the skills it already has, so they're preserved (not rebuilt)
+      const saved = (charSkillPicks && charSkillPicks.sig === wizSkillSig()) ? new Set(charSkillPicks.picks) : null;
       const bgSk = new Set(bgOwnPicks($("wiz-bg").value).skills);   // but not a skill that is the background's own pick: it is not a class pick
-      box.querySelectorAll(".wiz-skill-cb").forEach(cb => { const b = $("skp-"+cb.value); if(b && b.checked && !bgSk.has(cb.value)) cb.checked = true; }); }
+      box.querySelectorAll(".wiz-skill-cb").forEach(cb => { const b = $("skp-"+cb.value); if(saved ? saved.has(cb.value) : (b && b.checked && !bgSk.has(cb.value))) cb.checked = true; });
+      wizSkillsExact = !!saved; }
+    else wizSkillsExact = true;
+    wizSkillsFor = wizSkillSig();
     restoreSkillsDraft();   // fresh build → re-apply skills picked on a prior visit to this step
     hint.textContent = `Choose ${ch.count}${(ch.from && ch.from.length) ? "" : " from any skill"}.`;
     updateWizSkillLimit();
@@ -14915,6 +14951,8 @@
     const c = wizClass(), n = (c && c.skillChoose) ? c.skillChoose.count : 0;
     const taken = raceChosenSkills(), fromFeature = fcSkillKeys(wizClasses);   // skills already gained from the race, or from a class feature, can't be re-picked here
     fromFeature.forEach(k => taken.add(k));
+    const fromBg = new Set(Object.values(bgOwnPicks(($("wiz-bg")||{}).value || "").dups.skills).filter(k => k !== "-"));   // and a skill chosen on the Background step in the place of a duplicate
+    fromBg.forEach(k => taken.add(k));
     const cbs = [...document.querySelectorAll(".wiz-skill-cb")];
     cbs.forEach(x => { if(taken.has(x.value)) x.checked = false; });
     const checked = cbs.filter(x => x.checked).length;
@@ -14922,7 +14960,7 @@
       const isTaken = taken.has(x.value), atMax = checked >= n && !x.checked, off = isTaken || atMax;
       const row = x.closest(".wiz-skill");
       x.disabled = off; row.classList.toggle("maxed", atMax); row.classList.toggle("taken", isTaken);
-      row.title = isTaken ? (fromFeature.has(x.value) ? "Already gained from a class feature" : "Already gained from your race") : "";
+      row.title = isTaken ? (fromFeature.has(x.value) ? "Already gained from a class feature" : (fromBg.has(x.value) ? "Chosen on the Background step" : "Already gained from your race")) : "";
     });
     renderWizExpertise();   // the Expertise lists put the skills just picked under "Your proficiencies"
   }
@@ -15990,9 +16028,16 @@
     }
   }
   function isCustomBg(){ return $("wiz-bg").value === "Custom Background"; }
+  // The skill picks of the initial class. The boxes of the Skills step are the source when the step showed them for this
+  // class in this builder session. If not: the picks that the last build saved. loose = for a picker that greys what
+  // the character has: it also takes boxes that are not the class picks alone (wizSkillsExact).
+  function classSkillPicks(loose){
+    const sig = wizSkillSig();
+    if(wizSkillsFor && wizSkillsFor === sig && (wizSkillsExact || loose)) return [...document.querySelectorAll(".wiz-skill-cb:checked")].map(cb => cb.value);
+    return (characterCreated && charSkillPicks && charSkillPicks.sig === sig) ? charSkillPicks.picks.slice() : [];
+  }
   function classChosenSkills(){   // skills the class already grants → can't re-pick for the background
-    const s = new Set();
-    document.querySelectorAll(".wiz-skill-cb:checked").forEach(cb => s.add(cb.value));
+    const s = new Set(classSkillPicks(true));
     const c = wizClass(); if(c && c.skillsFixed) c.skillsFixed.forEach(k => s.add(SKILL_KEY[k] || k));
     return s;
   }
@@ -16020,10 +16065,10 @@
   // the language has a type, and each typical speaker is a creature that is not a human). A race that speaks a monster
   // language still gives it. Names only, generated from the source data and compared with it again by
   // tests/test_choices.py. BG_LANGUAGE_FACTS holds what the flat grant strings of a background lose:
-  // the language its list calls "Other", a background whose list is its one language, and "X, or one of your choice
-  // if you already speak X".
+  // the language its list calls "Other", a background whose list is its one language, "X, or one of your choice
+  // if you already speak X", and a tool pick that a language can take ("…, or an additional language", toolOrLang).
   const LANGUAGE_TYPES = /*@GEN*/{"standard":["Common","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Orc"],"exotic":["Abyssal","Celestial","Deep Speech","Draconic","Infernal","Primordial","Sylvan","Undercommon"],"secret":["Druidic","Thieves' Cant"],"monster":["Aarakocra","Blink Dog","Bullywug","Deep Crow","Giant Eagle","Giant Elk","Giant Owl","Gith","Gnoll","Grell","Grung","Homarid","Hook Horror","Ice Toad","Ixitxachitl","Kruthik","Modron","Otyugh","Qualith","Sahuagin","Slaad","Thri-kreen","Tlincalli","Troglodyte","Umber Hulk","Vegepygmy","Winter Wolf","Worg","Yeti","Yikaria"]}/*@END*/;
-  const BG_LANGUAGE_FACTS = /*@GEN*/{"other":{"Boros Legionnaire":"Minotaur","Golgari Agent":"Kraul","Izzet Engineer":"Vedalken","Selesnya Initiate":"Loxodon"},"single":["Feylost"],"either":{"Clan Crafter":"Dwarvish"}}/*@END*/;
+  const BG_LANGUAGE_FACTS = /*@GEN*/{"other":{"Boros Legionnaire":"Minotaur","Golgari Agent":"Kraul","Izzet Engineer":"Vedalken","Selesnya Initiate":"Loxodon"},"single":["Feylost"],"either":{"Clan Crafter":"Dwarvish"},"toolOrLang":["Variant Guild Artisan (Guild Merchant)"]}/*@END*/;
   const LANG_GRANT_RE = /of your choice|^\s*choose \d+ \(/i;   // a language the player still has to pick (never a language name)
   const LANG_HINT = "Standard languages come first. A language from the GM approval list needs your GM's permission.";
   function langGroups(){   // [{label, names}]: the Standard table, then each other language a character can learn
@@ -16103,7 +16148,7 @@
     const r = DATA && wizRace();
     if(r && r.prof && Array.isArray(r.prof.languages))
       r.prof.languages.forEach(l => { const v = String(/^other$/i.test(l) ? raceOtherLang(r) : l).toLowerCase(); if(LS.has(v)) known.add(v); });
-    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl").forEach(s => {   // a language already chosen in another slot
+    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .bg-tool").forEach(s => {   // a language already chosen in another slot
       if(s !== exceptSel && s.value && LS.has(s.value.toLowerCase())) known.add(s.value.toLowerCase()); });
     fcLangs(wizClasses).forEach(l => known.add(String(l).toLowerCase()));   // a language a class feature of the build gives, or a pick made for one
     return known;
@@ -16118,7 +16163,7 @@
     });
   }
   function refreshLangPickers(){   // disable already-known language options across every language picker of the builder
-    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .cc-lang").forEach(sel => markKnownLangs(sel, knownLanguages(sel)));
+    document.querySelectorAll(".rc-lang, .bg-lang, .cbg-tl, .cc-lang, .bg-tool").forEach(sel => markKnownLangs(sel, knownLanguages(sel)));
   }
   // Tools the character already has — so tool pickers grey them out and lock them in, the way skill/language pickers do.
   // Sources: the sheet's "Tools:" lines (fixed race/bg/feat/class tools + prior picks), the selected race's fixed tools,
@@ -16144,7 +16189,7 @@
       ((prof && prof.tools) || []).forEach(add);
       Object.entries(w.classChoices || {}).forEach(([k,v]) => { if(/^tool:/.test(k)) add(v); });
     });
-    document.querySelectorAll(".wiz-pend-tool, .cbg-tl, .bg-tool, .rc-tool").forEach(s => { if(s.value) add(s.value); });   // other wizard-step tool slots
+    document.querySelectorAll(".wiz-pend-tool, .cbg-tl, .bg-tool, .rc-tool, .bg-dup-tool").forEach(s => { if(s.value) add(s.value); });   // other wizard-step tool slots
     return known;
   }
   function knownTools(exceptSel){
@@ -16161,7 +16206,7 @@
   }
   function refreshToolPickers(){   // disable already-owned tool options across every tool picker (each select keeps its own pick selectable)
     const TS = toolSet();
-    document.querySelectorAll(".tool-pick, .wiz-pend-tool, .cbg-tl, .bg-tool, .rc-tool").forEach(sel => {
+    document.querySelectorAll(".tool-pick, .wiz-pend-tool, .cbg-tl, .bg-tool, .rc-tool, .bg-dup-tool").forEach(sel => {
       const known = knownTools(sel), kinds = toolKindsTaken(sel);
       [...sel.options].forEach(o => {
         if(!o.value || !TS.has(o.value.toLowerCase())) return;            // blank + language options (in .cbg-tl) untouched — langs handled by refreshLangPickers
@@ -16213,12 +16258,14 @@
     const ts = b && BG_TOOL_SETS[b.name]; if(!ts) return (b && b.prof && b.prof.tools) || [];
     const set = ts.sets.find(x => x[0] === setName); return set ? set[1] : [];
   }
+  function bgToolLang(b){ return !!b && (BG_LANGUAGE_FACTS.toolOrLang || []).includes(b.name); }   // "…, or an additional language": a language can take the place of the tool pick
   function bgToolGrants(b, setName){   // one slot for each tool the background lets you pick (the model is classToolGrants, and the keys are the same)
-    const picks = [];
-    bgToolStrings(b, setName).forEach((t, ti) => scanToolPicks(t).forEach((m, mi) => { const base = _toolLabel(m.kinds, m.names, m.any);
-      for(let c = 0; c < m.count; c++) picks.push({key:`tool:${ti}:${mi}:${c}`, once:(m.once && m.count > 1) ? `bg:${ti}:${mi}` : "", kinds:m.kinds, names:m.names, label:base + (m.count > 1 ? " #" + (c + 1) : "")}); }));
+    const picks = [], lang = bgToolLang(b);
+    bgToolStrings(b, setName).forEach((t, ti) => scanToolPicks(t).forEach((m, mi) => { const base = _toolLabel(m.kinds, m.names, m.any, lang ? ["a language"] : null);
+      for(let c = 0; c < m.count; c++) picks.push({key:`tool:${ti}:${mi}:${c}`, once:(m.once && m.count > 1) ? `bg:${ti}:${mi}` : "", kinds:m.kinds, names:m.names, lang, label:base + (m.count > 1 ? " #" + (c + 1) : "")}); }));
     return picks;
   }
+  function langGroupsHTML(){ return langGroups().map(g => `<optgroup label="${esc(g.label)}">${g.names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`).join(""); }
   function bgLangPicks(name){   // the language picks of the Background step, or those of the saved character when the step did not open
     const box = $("wiz-bg-lang");
     if(box && box.dataset.bg === name) return [...box.querySelectorAll(".bg-lang")].map(s => s.value).filter(Boolean);
@@ -16234,44 +16281,77 @@
     if(box && box.dataset.race === name) return [...box.querySelectorAll(".rc-lang[data-pick]")].filter(s => !s.value).length;
     return name === wizOrigRace ? ((charLangDue||{}).race || 0) : 0;
   }
-  function bgOwnPicks(name){   // {skills, toolSet, tools}: the same for the skills, the tool set and the tools
+  function bgOwnPicks(name){   // {skills, toolSet, tools, dups}: the same for the skills, the tool set, the tools and the picks in the place of a duplicate
     const box = $("wiz-bg-own");
     if(box && box.dataset.bg === name) return {skills:[...box.querySelectorAll(".bg-skill-cb:checked")].map(cb => cb.value), toolSet:($("bg-toolset")||{}).value || "",
-      tools:[...box.querySelectorAll(".bg-tool")].reduce((o, s) => { if(s.value) o[s.dataset.key] = s.value; return o; }, {})};
-    const sv = (characterCreated && name === wizOrigBg && charBgChoices) || {};
-    return {skills:(sv.skills||[]).slice(), toolSet:sv.toolSet || "", tools:Object.assign({}, sv.tools||{})};
+      tools:[...box.querySelectorAll(".bg-tool")].reduce((o, s) => { if(s.value) o[s.dataset.key] = s.value; return o; }, {}),
+      dups:[...box.querySelectorAll(".bg-dup")].reduce((o, s) => { if(s.value) o[s.dataset.kind + "s"][s.dataset.id] = s.value; return o; }, {skills:{}, tools:{}})};
+    const sv = (characterCreated && name === wizOrigBg && charBgChoices) || {}, dp = sv.dups || {};
+    return {skills:(sv.skills||[]).slice(), toolSet:sv.toolSet || "", tools:Object.assign({}, sv.tools||{}), dups:{skills:Object.assign({}, dp.skills||{}), tools:Object.assign({}, dp.tools||{})}};
+  }
+  // ---- The same proficiency from two sources (2.189.0). The rule is in the background rules of the Player's Handbook (the
+  // "Proficiencies" entry of chapter 4): the player can choose a different proficiency of the same kind. One slot for
+  // each skill or tool that a standard background gives outright and another source of the build gives also. A pick of
+  // the background is not here: its picker greys what the build has. {kind:"skill"|"tool", id, label}; the pick is a
+  // skill key or a tool name, and "-" = the player wants no other proficiency.
+  function buildSkillsButBg(){   // the skills a build has from each source but the background: the race, the class picks, the class features. An Edit of a character from an older version does not know its class picks
+    const s = raceChosenSkills(); classSkillPicks(false).forEach(k => s.add(k)); fcSkillKeys(wizClasses).forEach(k => s.add(k));
+    const c = wizClass(); ((c && c.skillsFixed) || []).forEach(k => s.add(SKILL_KEY[k] || k));
+    return s;
+  }
+  function bgDupSlots(b, setName){
+    const out = []; if(!b) return out;
+    const sk = buildSkillsButBg(), tl = buildToolsBut({bg:true}), TS = toolSet(), seen = new Set();
+    ((b.prof && b.prof.skills) || []).forEach(s => { const k = SKILL_KEY[String(s).toLowerCase()] || s, row = SKILLS.find(x => x[0] === k);
+      if(row && sk.has(k) && !seen.has("s:" + k)){ seen.add("s:" + k); out.push({kind:"skill", id:k, label:row[1]}); } });
+    bgToolStrings(b, setName).forEach(t => { const k = String(t).toLowerCase();
+      if(TS.has(k) && tl.has(k) && !seen.has("t:" + k)){ seen.add("t:" + k); out.push({kind:"tool", id:k, label:t}); } });
+    return out;
+  }
+  function refreshBgDups(){   // the skill pickers of the block: grey each skill the build has (the tool pickers: refreshToolPickers)
+    const sels = [...document.querySelectorAll('.bg-dup[data-kind="skill"]')]; if(!sels.length) return;
+    const have = buildSkillKeys(), name = Object.fromEntries(SKILLS.map(x => [x[0], x[1]]));
+    sels.forEach(sel => { const others = new Set(sels.filter(x => x !== sel).map(x => x.value));
+      [...sel.options].forEach(o => { if(!name[o.value]) return; const dis = o.value !== sel.value && (have.has(o.value) || others.has(o.value));
+        o.disabled = dis; o.textContent = name[o.value] + (dis ? " (already have)" : ""); }); });
   }
   function renderBgOwnChoices(){
     const box = $("wiz-bg-own"); if(!box) return;
     const name = $("wiz-bg").value, b = DATA && !isCustomBg() && findBy(DATA.backgrounds, name), sc = bgSkillChoose(b), ts = b && BG_TOOL_SETS[b.name];
-    const cur = b ? bgOwnPicks(name) : null, grants = b ? bgToolGrants(b, cur.toolSet) : [];
-    if(!b || (!sc && !ts && !grants.length)){ box.innerHTML = ""; box.dataset.bg = ""; return; }
+    const cur = b ? bgOwnPicks(name) : null, grants = b ? bgToolGrants(b, cur.toolSet) : [], dups = b ? bgDupSlots(b, cur.toolSet) : [];
+    if(!b || (!sc && !ts && !grants.length && !dups.length)){ box.innerHTML = ""; box.dataset.bg = ""; return; }
     const word = t => t.replace(/^1 (.+) of your choice$/i, "one $1");
     let h = "";
     if(ts) h += `<div class="wiz-racechoice"><label class="lbl" for="bg-toolset">${esc(ts.label)}</label><select id="bg-toolset"><option value="">Choose…</option>`
       + ts.sets.map(([n, tools]) => `<option value="${esc(n)}"${n === cur.toolSet ? " selected" : ""}>${esc(n + ": " + tools.map(word).join(", "))}</option>`).join("")
       + `</select><p class="wiz-hint" style="margin:4px 0 0">This background gives the tool proficiencies of one row of the list.</p></div>`;
     if(grants.length) h += `<div class="wiz-racechoice"><label class="lbl">Tool proficienc${grants.length > 1 ? "ies" : "y"} of your choice</label>`
-      + grants.map(g => `<select class="bg-tool" data-key="${esc(g.key)}"${g.once ? ` data-once="${esc(g.once)}"` : ""} data-val="${esc(cur.tools[g.key] || "")}"><option value="">${esc(g.label)}…</option>${_toolOptions(g.kinds, g.names)}</select> `).join("") + `</div>`;
+      + grants.map(g => `<select class="bg-tool" data-key="${esc(g.key)}"${g.once ? ` data-once="${esc(g.once)}"` : ""} data-val="${esc(cur.tools[g.key] || "")}"><option value="">${esc(g.label)}…</option>${_toolOptions(g.kinds, g.names)}${g.lang ? langGroupsHTML() : ""}</select> `).join("")
+      + (grants.some(g => g.lang) ? `<p class="wiz-hint" style="margin:4px 0 0">This background gives the tool or one more language. ${LANG_HINT}</p>` : "") + `</div>`;
     if(sc){ const keys = (sc.from && sc.from.length) ? sc.from.map(s => SKILL_KEY[String(s).toLowerCase()] || s) : SKILLS.map(s => s[0]);
       h += `<div class="wiz-racechoice"><label class="lbl">Skill proficienc${sc.count > 1 ? "ies" : "y"} of your choice (${sc.count}) <span class="wiz-hint" id="bg-skill-hint" style="margin:0"></span></label><div id="bg-skills">`
         + SKILLS.filter(s => keys.includes(s[0])).map(s => `<label class="wiz-skill"><input type="checkbox" class="bg-skill-cb" value="${esc(s[0])}"${cur.skills.includes(s[0]) ? " checked" : ""}> <span>${esc(s[1])}</span></label>`).join("") + `</div></div>`; }
+    if(dups.length) h += `<div class="wiz-racechoice"><label class="lbl">Proficienc${dups.length > 1 ? "ies" : "y"} from two sources</label>`
+      + `<p class="wiz-hint" style="margin:0 0 4px">Another part of this build also gives ${dups.length > 1 ? "these proficiencies" : "this proficiency"}. You can choose a different one of the same kind in ${dups.length > 1 ? "the place of each" : "its place"}.</p>`
+      + dups.map(d => `<div class="bg-dup-row"><span>${esc(d.label)}</span><select class="bg-dup${d.kind === "tool" ? " bg-dup-tool" : ""}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-val="${esc(cur.dups[d.kind + "s"][d.id] || "")}">`
+        + `<option value="">Another ${d.kind}…</option><option value="-">No other ${d.kind}</option>`
+        + (d.kind === "tool" ? anyToolOptions() : SKILLS.map(s => `<option value="${esc(s[0])}">${esc(s[1])}</option>`).join("")) + `</select></div>`).join("") + `</div>`;
     box.innerHTML = h; box.dataset.bg = name;
-    box.querySelectorAll(".bg-tool").forEach(s => { if(s.dataset.val) setPick(s, s.dataset.val); });
-    updateBgSkillLimit(); refreshToolPickers();
+    box.querySelectorAll(".bg-tool, .bg-dup").forEach(s => { if(s.dataset.val) setPick(s, s.dataset.val); });
+    updateBgSkillLimit(); refreshBgDups(); refreshToolPickers(); refreshLangPickers();   // a tool slot can hold a language
   }
   function updateBgSkillLimit(){   // the same rules as updateCustomBgLimit, for the "choose N" skills of a standard background
     const b = DATA && !isCustomBg() && findBy(DATA.backgrounds, $("wiz-bg").value), sc = bgSkillChoose(b), n = sc ? sc.count : 0;
     const classTaken = classChosenSkills(), raceTaken = raceChosenSkills(), own = new Set(((b && b.prof && b.prof.skills) || []).map(k => SKILL_KEY[String(k).toLowerCase()] || k));
     fcSkillKeys(wizClasses).forEach(k => classTaken.add(k));   // a skill a class feature gives counts as a class skill here
-    const cbs = [...document.querySelectorAll(".bg-skill-cb")];
-    cbs.forEach(x => { if(classTaken.has(x.value) || raceTaken.has(x.value) || own.has(x.value)) x.checked = false; });
+    const cbs = [...document.querySelectorAll(".bg-skill-cb")], dupTaken = new Set([...document.querySelectorAll('.bg-dup[data-kind="skill"]')].map(s => s.value));   // a skill chosen in the place of a duplicate is not a pick of the list also
+    cbs.forEach(x => { if(classTaken.has(x.value) || raceTaken.has(x.value) || own.has(x.value) || dupTaken.has(x.value)) x.checked = false; });
     const checked = cbs.filter(x => x.checked).length;
     cbs.forEach(x => {
-      const fromRace = raceTaken.has(x.value), fromClass = classTaken.has(x.value), isTaken = fromRace || fromClass || own.has(x.value), atMax = checked >= n && !x.checked, off = isTaken || atMax;
+      const fromRace = raceTaken.has(x.value), fromClass = classTaken.has(x.value), fromDup = dupTaken.has(x.value), isTaken = fromRace || fromClass || own.has(x.value) || fromDup, atMax = checked >= n && !x.checked, off = isTaken || atMax;
       const row = x.closest(".wiz-skill");
       x.disabled = off; row.classList.toggle("maxed", off); row.classList.toggle("taken", isTaken);
-      row.title = fromRace ? "Already gained from your race" : (fromClass ? "Already gained from your class" : (own.has(x.value) ? "This background gives it" : ""));
+      row.title = fromRace ? "Already gained from your race" : (fromClass ? "Already gained from your class" : (own.has(x.value) ? "This background gives it" : (fromDup ? "Chosen in the place of a proficiency from two sources" : "")));
     });
     const h = $("bg-skill-hint"); if(h) h.textContent = n ? `(${checked}/${n} chosen)` : "";
   }
@@ -16317,6 +16397,7 @@
     wizLevelTarget = null;   // normal open; levelUp() sets a target after calling this
     if(!DATA){ alert("Character creation needs sourcebook data. Open Settings → Source books and load a book from your 5etools server (or import a source-data.json)."); return; }
     wizStep = 0; wizEquip = "equipment"; wizDraft = {};
+    wizSkillsFor = ""; wizSkillsExact = false; { const e = $("wiz-skills"); if(e) e.innerHTML = ""; }   // no boxes of the last builder session: they are the picks of another build
     wizClasses = (characterCreated && Array.isArray(charClasses) && charClasses.length)   // editing → reload the saved build; fresh → empty
       ? charClasses.map(c => ({name:c.name, level:c.level, sub:c.sub||"", subOpts:Object.assign({}, c.subOpts||{}),
           fightingStyles:(c.fightingStyles||[]).slice(), classChoices:Object.assign({}, c.classChoices||{})}))
@@ -16911,7 +16992,8 @@
   // sheet come only the lines the player wrote.
   function buildToolsBut(skip){
     const s = new Set(), TS = toolSet(), add = v => { v = String(v || "").trim().toLowerCase(); if(v && TS.has(v)) s.add(v); };
-    const pe = $("proficiencies"), gen = new Set(genProf || []), mine = skip.w && skip.w.sub ? " (" + skip.w.sub + ")" : null;
+    const bg = ($("wiz-bg") || {}).value || "";   // skip.bg: not the tools of the background (and not a line of the sheet that has its name)
+    const pe = $("proficiencies"), gen = new Set(genProf || []), mine = skip.w && skip.w.sub ? " (" + skip.w.sub + ")" : ((skip.bg && bg) ? " (" + bg + ")" : null);
     if(pe) pe.value.split("\n").forEach(l => { if(!/^\s*Tools:/i.test(l) || gen.has(l) || (mine && l.trimEnd().endsWith(mine))) return;
       l.replace(/^\s*Tools:\s*/i, "").replace(/\s*\([^()]*\)\s*$/, "").split(",").forEach(add); });
     const r = DATA && wizRace(); ((r && r.prof && r.prof.tools) || []).forEach(add);
@@ -16921,10 +17003,10 @@
       Object.entries(x.classChoices || {}).forEach(([k, v]) => { if(/^tool:/.test(k) && !(x === skip.w && k === skip.key)) add(v); });
       const sub = x !== skip.w && subOf(x);
       if(sub) (sub.features || []).forEach(f => { if((f.level||1) <= x.level){ const pr = scanFeatureProf(f.text); ((pr && pr.tools) || []).forEach(add); } }); });
-    const bg = ($("wiz-bg") || {}).value || "";
-    if(bg === "Custom Background") (document.querySelector(".cbg-skill-cb") ? [...document.querySelectorAll(".cbg-tl")].map(x => x.value) : ((charCustomBg || {}).tl || [])).forEach(add);
+    if(skip.bg){}
+    else if(bg === "Custom Background") (document.querySelector(".cbg-skill-cb") ? [...document.querySelectorAll(".cbg-tl")].map(x => x.value) : ((charCustomBg || {}).tl || [])).forEach(add);
     else { const b = bg && findBy(DATA.backgrounds, bg), own = b ? bgOwnPicks(bg) : null;
-      if(b){ bgToolStrings(b, own.toolSet).forEach(add); Object.values(own.tools).forEach(add); } }
+      if(b){ bgToolStrings(b, own.toolSet).forEach(add); Object.values(own.tools).forEach(add); Object.values(own.dups.tools).forEach(add); } }
     asiChoices.forEach(x => { if(x.type !== "feat" || !x.feat) return; const f = (DATA.feats || []).find(q => q.name === x.feat);
       featPicksOf(x, "tools").forEach(add); (x.featSkills || []).forEach(add); (((f && f.prof) || {}).tools || []).forEach(add); });
     return s;
@@ -17496,6 +17578,12 @@
     const fcTick = id => { const b = $(id); if(b && !b.checked){ b.checked = true; if(!/^savep-/.test(id)) fcNew.ticks.push(id); } };   // saving throws are set again on each build
     const fcLang = langs => { const had = new Set(sheetLanguages().map(l => l.toLowerCase())); addLanguages(langs); langs.forEach(l => { if(!had.has(String(l).toLowerCase())) fcNew.langs.push(l); }); };
     const _profBefore = new Set($("proficiencies").value.split("\n"));           // baseline → capture exactly what this run appends to Proficiencies
+    const _lc = l => String(l).toLowerCase(), _isLang = (LS => v => LS.has(_lc(v)))(langSet());
+    const origLang = {now:new Set(), add:{race:[], bg:[]}, old:{                 // the languages the last build had from the race and from the background (genOrigLangs)
+      race:!editing ? [] : genOrigLangs ? genOrigLangs.race.slice() : ((charRaceChoices||{}).languages||[]).filter(Boolean),
+      bg:!editing ? [] : genOrigLangs ? genOrigLangs.bg.slice() : ((charBgChoices||{}).languages||[]).concat(((charCustomBg||{}).tl||[]).filter(_isLang)).filter(Boolean)}};
+    const _langAdded = (key, fn) => { const had = new Set(sheetLanguages().map(_lc)); fn(); origLang.add[key] = sheetLanguages().filter(l => !had.has(_lc(l))); };
+    _langLog = origLang.now;                                                     // each language that a part of this build gives, until the background is done
     // a fresh build is authoritative for saves/skills; on Edit, leave the player's skill choices intact (saves are re-derived explicitly below)
     if(!editing) document.querySelectorAll('#saves input[type="checkbox"], #skills input[type="checkbox"], #skill-clusters input[type="checkbox"]').forEach(c=>c.checked=false);   // clusters host the same rows when that layout is on
     if(name) $("charname").value = name;
@@ -17513,7 +17601,7 @@
       charRaceChoices = { languages: [...document.querySelectorAll(".rc-lang")].map(s => s.value), profSkills: profSkills.slice(), chosenSkills: chosenSkills.slice(),   // remember the race's "your choice" sub-picks so Edit can show them again. The languages keep their places: an empty one is a picker left empty
         skillDv: (rObj && rObj.variableSkillDarkvision) ? ((document.querySelector('input[name="rc-skilldv"]:checked')||{}).value || "skill") : null,
         skill: opts.skill || "", ancestry, tools: opts.tools.slice() };
-      applyRace(race, opts);   // after charRaceChoices is set, so the breath-weapon row can read the chosen ancestry
+      _langAdded("race", () => applyRace(race, opts));   // after charRaceChoices is set, so the breath-weapon row can read the chosen ancestry
       syncAsiSlots();                                                              // race feats become ASI slots now that the race is on the sheet
       const rcFeatPicks = []; document.querySelectorAll(".rc-feat-abil").forEach(ab => { const i = +ab.dataset.i;   // apply the Race step's feat picks (feat + any half-feat ability + chosen spell) to those slots
         const sb = document.querySelector('.rc-feat-spell[data-i="'+i+'"]');
@@ -17535,7 +17623,11 @@
         const pools = list.map(w => { const c=findBy(DATA.classes,w.name); return (c&&c.hd) ? `${w.level}d${c.hd}` : ""; }).filter(Boolean);
         if(pools.length) $("hitdice").value = pools.join(", "); }
       list.forEach((w,idx) => { const c=findBy(DATA.classes,w.name); if(c) applyProficiencies(resolveClassToolTokens(w, idx===0 ? c.prof : c.mcProf), w.name); });   // initial = full; secondary = multiclass subset; tool picks from the Class step baked in
-      document.querySelectorAll(".wiz-skill-cb:checked").forEach(cb => { const box = $("skp-"+cb.value); if(box) box.checked = true; });   // initial-class skill picks
+      { const sig = wizSkillSig(), boxes = (wizSkillsFor && wizSkillsFor === sig) ? [...document.querySelectorAll(".wiz-skill-cb:checked")].map(cb => cb.value) : null;   // null: the Skills step did not show this class in this builder session
+        (boxes || []).forEach(k => { const box = $("skp-"+k); if(box) box.checked = true; });   // initial-class skill picks
+        if(boxes && wizSkillsExact) charSkillPicks = {sig, picks:boxes};
+        else if(!editing) charSkillPicks = {sig, picks:[]};
+        else if(charSkillPicks && charSkillPicks.sig !== sig) charSkillPicks = null; }   // another class: its picks are not known
       let primary = (primaryCasterOf(list)||{}).key || null;                      // primary spell sheet anchors the DC/attack ability + pre-filled list (non-Warlock preferred)
       if(!primary){   // no slot/known caster — but a "fixed" caster subclass (e.g. Monk Way of Shadow → Shadow Arts) still anchors the spell sheet to its always-known list. primaryCasterOf excludes fixed casters (no slots/known progression), so catch it here.
         for(const w of list){ const k = w.sub ? `${w.name} (${w.sub})` : w.name; if(CASTERS[k] && CASTERS[k].fixed){ primary = k; break; } }
@@ -17637,6 +17729,8 @@
         });
       }
     }
+    let dupOpen = 0;                                                             // proficiencies from two sources with no answer: the banner shows them
+    _langAdded("bg", () => {
     if(bg === "Custom Background"){                                             // built in the wizard's custom-bg panel
       $("background").value = "Custom Background";
       // Read the panel if it was rendered/edited; otherwise (editing without visiting the BG step) fall back to the saved snapshot so the custom background re-applies faithfully instead of being wiped.
@@ -17657,10 +17751,14 @@
       charCustomBg = null;
       updateBgSkillLimit();                                                      // a skill the class or the race took after the pick is not a background pick
       const bgLangs = bgLangPicks(bg), own = bgOwnPicks(bg);                     // the Background step's picks: languages, and the background's own skills, tools and tool set
-      applyBackground(bg, {languages: bgLangs, skills: own.skills, toolSet: own.toolSet, tools: own.tools});
+      const dupSlots = bgDupSlots(DATA && findBy(DATA.backgrounds, bg), own.toolSet), dups = {skills:{}, tools:{}};   // a proficiency from two sources: only the answer for one that is a duplicate in this build
+      dupSlots.forEach(d => { const v = own.dups[d.kind + "s"][d.id]; if(v) dups[d.kind + "s"][d.id] = v; });
+      dupOpen = dupSlots.filter(d => !dups[d.kind + "s"][d.id]).length;
+      applyBackground(bg, {languages: bgLangs, skills: own.skills, toolSet: own.toolSet, tools: own.tools, dups});
       own.skills.forEach(k => fcTick("skp-" + k));                               // recorded, so "Edit Character" takes back a pick that changed
-      charBgChoices = (bgLangs.length || own.skills.length || own.toolSet || Object.keys(own.tools).length)
-        ? {languages: bgLangs, skills: own.skills, toolSet: own.toolSet, tools: own.tools} : null;   // remember them so Edit can re-show them
+      Object.values(dups.skills).forEach(k => { if(k !== "-") fcTick("skp-" + k); });   // the same for a skill in the place of a duplicate
+      charBgChoices = (bgLangs.length || own.skills.length || own.toolSet || Object.keys(own.tools).length || Object.keys(dups.skills).length || Object.keys(dups.tools).length)
+        ? {languages: bgLangs, skills: own.skills, toolSet: own.toolSet, tools: own.tools, dups} : null;   // remember them so Edit can re-show them
       const b = DATA && findBy(DATA.backgrounds, bg);                            // deposit background's provided items + gold (one-time, fresh build only)
       if(!editing && b && b.equip){
         (b.equip.items||[]).forEach(it => addInvItem(it.n, it.q||1));
@@ -17670,6 +17768,11 @@
           if(c) $("cp").value = num($("cp").value,0) + c; }
       }
     }
+    });
+    _langLog = null;
+    { const now = origLang.now, o = origLang.old, keep = (old, add) => [...new Set(old.filter(l => now.has(_lc(l))).concat(add))];
+      removeLanguages((race ? o.race : []).concat(bg ? o.bg : []).filter(l => !now.has(_lc(l))));   // only for a part that ran: with no race in the builder, the languages of the race stay
+      genOrigLangs = {race:race ? keep(o.race, origLang.add.race) : o.race, bg:bg ? keep(o.bg, origLang.add.bg) : o.bg}; }
     if(genMode === "pointbuy") ABILITIES.forEach(([k])=>{ if(baseVals[k]==null||baseVals[k]<8||baseVals[k]>15) baseVals[k]=8; });   // genMode/scores were set in the wizard's Ability Scores step
     charClasses = list.map(w => ({name:w.name, level:w.level, sub:w.sub||"", subOpts:Object.assign({}, w.subOpts||{}),
       fightingStyles:(w.fightingStyles||[]).slice(), classChoices:Object.assign({}, w.classChoices||{})}));   // persist the build → drives the main-sheet decisions flag + Edit Character
@@ -17695,8 +17798,8 @@
       if(lines.length){ const t = $("features"); t.value = t.value.trim() ? t.value + "\n\n" + lines.join("\n\n") : lines.join("\n\n"); genFeatures = genFeatures.concat(lines); }
       genTicks = fcNew.ticks; genLangs = fcNew.langs; }
     {   // a language picker that is still empty is an open decision: the banner shows it until the builder has the pick
-      const d = {race:race ? raceLangOpen(race) : 0, bg:(bg && bg !== "Custom Background") ? bgLangOpen(bg) : 0};
-      charLangDue = (d.race || d.bg) ? d : null; }
+      const d = {race:race ? raceLangOpen(race) : 0, bg:(bg && bg !== "Custom Background") ? bgLangOpen(bg) : 0, dup:dupOpen};
+      charLangDue = (d.race || d.bg || d.dup) ? d : null; }
     characterCreated = true; markCharacterCreated();   // toolbar button now reads "Edit Character"
     renderHoodControls(); updateModeUI();
     document.querySelectorAll("textarea").forEach(autoGrow);
@@ -18872,9 +18975,9 @@
     $("wiz-next").addEventListener("click", ()=>{ if(wizStep < WIZ_LAST){ wizStep++; renderWizStep(); } else createCharacter(); });
     $("wiz-dots").addEventListener("click", e=>{ const b = e.target.closest(".wiz-dot"); if(b){ wizStep = +b.dataset.goto; renderWizStep(); } });   // jump straight to any section
     $("wizard").addEventListener("change", e=>{
-      if(e.target.matches(".rc-lang, .bg-lang, .cbg-tl")) refreshLangPickers();   // picking a language greys it in the other pickers
-      if(e.target.matches(".cbg-tl, .wiz-pend-tool, .bg-tool, .rc-tool")) refreshToolPickers();   // picking a tool greys it (locks it in) across the other tool pickers
-      if(e.target.matches(".bg-skill-cb")) updateBgSkillLimit();                  // a standard background's "choose N" skills: grey out at the limit
+      if(e.target.matches(".rc-lang, .bg-lang, .cbg-tl, .bg-tool")) refreshLangPickers();   // picking a language greys it in the other pickers
+      if(e.target.matches(".cbg-tl, .wiz-pend-tool, .bg-tool, .rc-tool, .bg-dup-tool")) refreshToolPickers();   // picking a tool greys it (locks it in) across the other tool pickers
+      if(e.target.matches(".bg-skill-cb, .bg-dup")){ updateBgSkillLimit(); refreshBgDups(); }   // a standard background's "choose N" skills: grey out at the limit. A skill in the place of a duplicate: grey it in the list
       if(e.target.id === "bg-toolset") renderBgOwnChoices();                      // the tools of the chosen house can hold a pick of their own
       if(e.target.matches('.rc-abil, #rc-skill, input[name="rc-skilldv"], .rc-prof, .rc-lang, .rc-tool, .rc-feat-radio, .rc-featabil, .rc-featspell, .rc-featvariant')) snapRaceDraft();   // remember race sub-picks across step navigation
       if(e.target.matches(".rc-skill-cb")){ updateRaceSkillLimit(); snapRaceDraft(); }   // race "choose N skills": grey out at max, then remember across navigation

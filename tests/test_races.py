@@ -563,13 +563,13 @@ async def t_lineage(pw, new, old):
         check("lineage: a tabaxi from the builder has one language picker. With Elvish picked, the Languages line is Common, Elvish and the banner has nothing", t1["picks"] == 1 and t1["lang"] == "Common, Elvish" and t1["due"] is None and t1["flag"] == "", (t1["picks"], t1["lang"], t1["due"], t1["flag"]))
         t2 = await make(np, "Barbarian", "Tabaxi", "", "")
         check("lineage: with the picker left empty, the line is Common and the banner shows the pick (Tabaxi: 1 language to choose) and opens the Race step",
-              t2["lang"] == "Common" and t2["due"] == {"race": 1, "bg": 0} and "Tabaxi: 1 language to choose" in t2["flag"] and t2["step"] == 0, (t2["lang"], t2["due"], t2["flag"], t2["step"]))
+              t2["lang"] == "Common" and t2["due"] == {"race": 1, "bg": 0, "dup": 0} and "Tabaxi: 1 language to choose" in t2["flag"] and t2["step"] == 0, (t2["lang"], t2["due"], t2["flag"], t2["step"]))
         at = await np.evaluate(JS_BANNERPICK, "Giant"); t3 = await np.evaluate(tc.JS_SHEET)
         check("lineage: a click on the banner opens the builder on the Race step with the picker. With Giant picked there, the line is Common, Giant and the banner is gone",
               at == {"open": True, "step": 0, "shown": True, "picker": True} and t3["lang"] == "Common, Giant" and t3["due"] is None and t3["flag"] == "", (at, t3["lang"], t3["due"], t3["flag"]))
         h1 = await make(np, "Barbarian", "Human", "", ""); h2 = await make(np, "Barbarian", "Human", "Dwarvish", "Sage"); oh = await make(op, "Barbarian", "Human", "", ""); ot = await make(op, "Barbarian", "Tabaxi", "", "")
         check("lineage: an empty language picker of an older race is in the banner too (Human: 1 language to choose), and so are the two empty pickers of a background (Sage: 2 languages to choose, the Background step)",
-              h1["due"] == {"race": 1, "bg": 0} and "Human: 1 language to choose" in h1["flag"] and h2["lang"] == "Common, Dwarvish" and h2["due"] == {"race": 0, "bg": 2} and "Sage: 2 languages to choose" in h2["flag"] and h2["step"] == 5, (h1["due"], h1["flag"], h2["due"], h2["flag"], h2["step"]))
+              h1["due"] == {"race": 1, "bg": 0, "dup": 0} and "Human: 1 language to choose" in h1["flag"] and h2["lang"] == "Common, Dwarvish" and h2["due"] == {"race": 0, "bg": 2, "dup": 0} and "Sage: 2 languages to choose" in h2["flag"] and h2["step"] == 5, (h1["due"], h1["flag"], h2["due"], h2["flag"], h2["step"]))
         check("control: the builder of 2.186.1 says nothing about the human's empty picker, and gives a tabaxi no picker and no Languages line",
               oh["picks"] == 1 and oh["lang"] == "Common" and oh["due"] is None and oh["flag"] == "" and ot["picks"] == 0 and ot["lang"] == "" and ot["flag"] == "", (oh["picks"], oh["flag"], ot["picks"], ot["lang"]))
         # a character of 2.186.1, opened here
