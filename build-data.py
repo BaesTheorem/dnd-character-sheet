@@ -383,13 +383,22 @@ def _race_out(r, fl):
     if anc: ro["ancestry"] = anc     # full {kind, choices, breath}: the ancestry picker and the breath-weapon attack (Draconblood and Ravenite print their own table)
     nw = natural_weapons(ro["traits"])   # claws/horns/bite… → feature-attack rows
     if nw: ro["naturalWeapons"] = nw
+    if isinstance(r.get("lineage"), str): ro["lineage"] = r["lineage"]   # a race of the newer format (lineage_race gave it its languages)
+    if "NPC Race" in (r.get("traitTags") or []): ro["npc"] = True         # a monster entry of the Dungeon Master's Guide: the race picker does not show it
     return ro
+
+def lineage_race(r):
+    """A race of the newer race format prints no language list: its book gives one rule for each such race, Common and
+    one other language. 5etools marks the race with a `lineage` string and adds the list in its code
+    (Renderer.race.mergeSubraces), before a subrace merges with it. The mirror of etLineageRace in index.html."""
+    if not isinstance(r.get("lineage"), str) or r.get("edition") not in (None, "classic") or r.get("languageProficiencies") is not None: return r
+    return dict(r, languageProficiencies=[{"common": True, "anyStandard": 1}])
 
 def race_pool(raw):
     """{(name, source): entry} for each 2014 race, with a `_copy` entry filled from the entry it copies. A 2024 race
     never goes in: it shares races.json with the 2014 ones."""
     every = {(str(r.get("name", "")).lower(), str(r.get("source", "")).lower()): r for r in raw.get("race", [])}
-    return {(r["name"], r.get("source")): resolve_copy(r, every) for r in raw.get("race", []) if not is_2024(r)}
+    return {(r["name"], r.get("source")): lineage_race(resolve_copy(r, every)) for r in raw.get("race", []) if not is_2024(r)}
 
 def subrace_copy(s, raw):
     """A `_copy` subrace filled from the subrace it copies (Amonkhet's human copies the PHB variant human). The copied

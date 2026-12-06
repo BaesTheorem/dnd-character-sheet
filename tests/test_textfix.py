@@ -20,7 +20,7 @@ LOST = "eccde6f"   # 2.171.1
 PREV = "9c82296"   # 2.181.0, the last release at text revision 1
 PREV_ITEMS = "6369c23"   # 2.183.0, the last release with 2024 values in the item tables
 PREV_RACES = "5365a23"   # 2.184.0, the last release with the old race tables
-REV = 4            # the text revision of this build (TEXT_REV in index.html)
+REV = 5            # the text revision of this build (TEXT_REV in index.html)
 ET_DATA = Path(os.path.expanduser(os.environ.get("FIVETOOLS_DATA", "~/My Drive/5etools/data")))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}   # the same list as tests/test_choices.py
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()

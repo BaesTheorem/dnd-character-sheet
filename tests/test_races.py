@@ -1,4 +1,4 @@
-"""Race data tests (2.185.0): each race of the build is the race that the 2014 source gives after the subrace merge.
+"""Race data tests (2.185.0, 2.187.0): each race of the build is the race that the 2014 source gives after the subrace merge.
 5etools stores a subrace as what differs from its parent, and its site merges the two (Renderer.race._getMergedSubrace).
 Until 2.185.0 the sheet read each half and added the results, and it took the parent by name alone, so the 2024 Dwarf,
 Elf, Halfling, Human, Tiefling and Aasimar gave their traits to the 2014 subraces.
@@ -6,9 +6,9 @@ The judges, strongest first:
   merge      5etools' own scripts and its own data loader (DataUtil.race.loadJSON), run in a headless page that gets
              the mirror's files and no network. The baker's merge (build-data.py merged_races) and the page loader's
              merge (index.html etMergedRaces) must agree with it on the 16 fields the sheet reads, for every 2014 race.
-             Two stated differences, each held to its rule: a lineage race (5etools writes a Languages trait, a
-             language list and ability choices in its code, the sheet keeps the data of the book), and a subrace that
-             prints its own Languages trait (the sheet gives it its own language list).
+             Two stated differences, each held to its rule: a lineage race (5etools writes a Languages trait and
+             ability choices in its code, the sheet keeps the data of the book for those two and takes the language
+             list), and a subrace that prints its own Languages trait (the sheet gives it its own language list).
   books      the baker and the page loader write the same race list for each book, and each per-book list of the build
              is that list. The control is the data and the loader of 2.184.0, read from git.
   shipped    the main list is the list a rebuild makes from the per-book lists, the carrier for older copies resolves
@@ -17,9 +17,14 @@ The judges, strongest first:
   character  a Fighter of each changed race from the 2.184.0 builder, opened in this build, against one made here.
   update     a 2.184.0 copy runs its own Update (its older merge code writes the new file), then the file is opened.
   stored     a browser that stored the 2.184.0 library.
+  lineage    2.187.0. A race of the newer race format (a `lineage` string in races.json: a tabaxi, a fairy) gives the
+             languages of the human, the list that 5etools' code gives it. The monster entries of the Dungeon Master's
+             Guide (the trait tag "NPC Race") are marked and the race picker does not show them. A language picker
+             that the builder leaves empty is in the banner. A character of 2.186.1 gets Common and the open pick
+             one time, and a 2.186.1 copy that runs its own Update gets the new lists. The control is 2.186.1.
 Needs the repo's history, `pip install playwright`, `playwright install chromium` and, for merge and books, a local
 5etools mirror (FIVETOOLS_ROOT, default ~/My Drive/5etools).
-Usage: python3 tests/test_races.py [merge] [books] [shipped] [table] [character] [update] [stored]"""
+Usage: python3 tests/test_races.py [merge] [books] [shipped] [table] [character] [update] [stored] [lineage]"""
 import asyncio
 import collections
 import json
@@ -40,7 +45,10 @@ import test_textfix as tf  # the update of an older copy (press_update), the pag
 ET = Path(os.path.expanduser(os.environ.get("FIVETOOLS_ROOT", "~/My Drive/5etools")))
 OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/ is gitignored
 PREV = "5365a23"   # 2.184.0, the last release with the old race tables
-REV = 4            # the text revision of this build (TEXT_REV in index.html)
+PREV_REV = 3       # its text revision
+MID = "694d980"    # 2.185.0, the release that corrected the race tables: what it changed is counted against this build of it
+PREV_LIN = "c718b2c"   # 2.186.1, the last release where a lineage race gave no language and the race picker showed the monster entries
+REV = 5            # the text revision of this build (TEXT_REV in index.html)
 FIELDS = ["entries", "ability", "speed", "darkvision", "resist", "size", "languageProficiencies", "skillProficiencies", "toolProficiencies",
           "weaponProficiencies", "armorProficiencies", "feats", "additionalSpells", "immune", "vulnerable", "conditionImmune"]
 NO_LIST = {"The Wild Beyond the Witchlight"}   # the build holds no race list for this book: its two races are the ones Monsters of the Multiverse prints again
@@ -103,6 +111,12 @@ async def oracle_races(browser):
     got = await page.evaluate(ORACLE_JS, FIELDS); await ctx.close()
     return got, errs
 
+_mid = None
+def mid_blob():   # the data of 2.185.0, from git
+    global _mid
+    if _mid is None: _mid = blob(tf.old_html(MID))
+    return _mid
+
 def prev_file(name):   # a file of the control release, from git
     return subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV}:{name}"], capture_output=True, check=True).stdout.decode("utf-8")
 
@@ -135,7 +149,7 @@ def judge_merge(mine, theirs, raw):
             if lin and f == "entries":      # 5etools adds one Languages trait to a lineage race before the subrace merge
                 extra = [e for e in (b or []) if isinstance(e, dict) and e.get("name") == "Languages" and e not in (a or [])]
                 if len(extra) == 1: b = [e for e in b if e is not extra[0]]
-            if lin and f in ("ability", "languageProficiencies") and a is None: continue   # ...and a language list and ability choices where the book's data has none
+            if lin and f == "ability" and a is None: continue   # ...and ability choices where the book's data has none. The language list that it adds there is the sheet's too (2.187.0)
             if canon(a) == canon(b): continue
             if f == "languageProficiencies": lang[k] = a
             else: wrong.append((k, f, canon(a)[:160], canon(b)[:160]))
@@ -159,7 +173,7 @@ async def t_merge(pw, new, old):
     for label, mine in (("baker", py), ("page loader", [(m, src, par) for m, src, par in js])):
         j = judge_merge(mine, theirs, raw)
         check(f"merge ({label}): each 2014 race that 5etools makes is one the sheet makes, and each one of the sheet is 5etools' or a race with subraces ({j['both']} in both)", j["both"] > 200 and not j["lone"] and not j["lack"], (j["lone"][:6], j["lack"][:6]))
-        check(f"merge ({label}): the 16 fields the sheet reads are 5etools' own for each of the {j['both']} races ({j['lineage']} are lineage races, judged without the three values 5etools writes in its code)", not j["wrong"] and j["lineage"] >= 40, j["wrong"][:4])
+        check(f"merge ({label}): the 16 fields the sheet reads are 5etools' own for each of the {j['both']} races ({j['lineage']} are lineage races, judged without the Languages trait and the ability choices that 5etools writes in its code)", not j["wrong"] and j["lineage"] >= 40, j["wrong"][:4])
         check(f"merge ({label}): the language list differs from 5etools' for the {len(expect)} subraces that print their own Languages trait, and for no other race. Each has the list of its own data",
               set(j["lang"]) == set(expect) and all(canon(j["lang"][k]) == canon(expect[k]) for k in expect) and len(expect) >= 1, (sorted(j["lang"]), sorted(expect)))
         held = set(j["lang"])
@@ -172,6 +186,10 @@ async def t_merge(pw, new, old):
     spoiled = [(dict(m, speed=25) if m.get("name") == "Elf (Wood)" else m, s, p) for m, s, p in py]
     j = judge_merge(spoiled, theirs, raw)
     check("control: a Wood Elf with a walking speed of 25 fails the judge (5etools says 35)", [w[:2] for w in j["wrong"]] == [(("Elf (Wood)", "PHB"), "speed")] and theirs[("Elf (Wood)", "PHB")]["speed"] == 35, j["wrong"][:3])
+    bare_lin = [({k: v for k, v in m.items() if k != "languageProficiencies"} if m.get("name") == "Tabaxi" and s == "MPMM" else m, s, p) for m, s, p in py]
+    j = judge_merge(bare_lin, theirs, raw)
+    check("control: a tabaxi with no language list fails the judge (5etools gives a lineage race Common and one standard language)",
+          set(j["lang"]) == set(expect) | {("Tabaxi", "MPMM")} and canon(theirs[("Tabaxi", "MPMM")]["languageProficiencies"]) == canon([{"common": True, "anyStandard": 1}]), sorted(set(j["lang"]) - set(expect)))
     await b.close()
 
 # ---- books: the per-book race lists -------------------------------------------------------------------------------------
@@ -232,7 +250,7 @@ async def t_books(pw, new, old):
     total = sum(len(L) for L in held.values())
     check(f"books: each of the {len(held)} per-book race lists of the build is the list the page loader reads from the mirror ({total} races). One book with races has no list: {min(NO_LIST)}",
           len(held) == 18 and total == 172 and not off and set(none) == NO_LIST, (off[:6], none))
-    main = {r["name"]: r for r in D["races"]}; was = {r["name"]: r for r in P["races"]}
+    main = {r["name"]: r for r in D["races"]}; was = {r["name"]: r for r in P["races"]}; mid = {r["name"]: r for r in mid_blob()["races"]}
     said = {n: (label, fn(main[n]), fn(was[n])) for n, (label, fn) in FACTS.items()}
     check("books: eight named races hold the 2014 value (" + "; ".join(f"{n}: {v[0]}" for n, v in said.items()) + ")", all(v[1] for v in said.values()), {n: v[1] for n, v in said.items()})
     check("control: 2.184.0 held the wrong value for each of the eight", not any(v[2] for v in said.values()), {n: v[2] for n, v in said.items()})
@@ -240,9 +258,9 @@ async def t_books(pw, new, old):
     old_lists = {bk: d.get("races") or [] for bk, d in P["_meta"]["raw"].items() if (d.get("races") and bk in codes)}
     stale = sorted({(bk, r["name"]) for bk, L in old_lists.items() for r in L if canon(r) != canon(next((w for w in js[bk] if w["name"] == r["name"]), None))})
     rule = rebuilt(D)
-    moved = [n for n in main if canon(bare(main[n])) != canon(bare(was[n]))]; value = [n for n in moved if effect(main[n]) != effect(was[n])]
-    check(f"control: {len(stale)} entries of the per-book lists of 2.184.0 are not what the loader reads, and {len(moved)} of its {len(was)} main races differ from this build's: {len(value)} in a value, {len(moved) - len(value)} in the shape of the data alone (one record for the ability bonuses, no empty list of innate spell rows, the new key for the parent's book)",
-          len(stale) >= 60 and list(main) == list(was) and len(was) == 130 and len(moved) == 68 and len(value) == 55, (len(stale), len(moved), len(value)))
+    moved = [n for n in mid if canon(bare(mid[n])) != canon(bare(was[n]))]; value = [n for n in moved if effect(mid[n]) != effect(was[n])]
+    check(f"control: {len(stale)} entries of the per-book lists of 2.184.0 are not what the loader reads, and {len(moved)} of its {len(was)} main races differ from the ones of 2.185.0: {len(value)} in a value, {len(moved) - len(value)} in the shape of the data alone (one record for the ability bonuses, no empty list of innate spell rows, the new key for the parent's book)",
+          len(stale) >= 60 and list(main) == list(was) == list(mid) and len(was) == 130 and len(moved) == 68 and len(value) == 55, (len(stale), len(moved), len(value)))
     ctx, page, errs = await mirror_page(b, OUT / f"races-{PREV}.html")
     oldjs = await page.evaluate("""async () => { const base = "http://mirror.test"; await fetchBookCatalog(base);
         const J = async f => (await fetch(base + "/data/" + f)).json(), L = etRaces(await J("races.json"), "ERLW", await J("fluff-races.json")), g = n => L.find(r => r.name === n) || {};
@@ -332,8 +350,8 @@ LIVE = """() => ({ hp: $("hpmax").value, speed: $("speed").value, senses: senseC
 LOAD = "(d) => { applyAll(JSON.parse(d)); compute(); return (" + LIVE + ")(); }"
 SAME = ("hp", "speed", "senses", "skills", "prof", "blocks", "def", "rows")   # what an old character must share with a new one
 async def t_character(pw, new, old):
-    D, P = blob(new), blob(old); main = {r["name"]: r for r in D["races"]}; was = {r["name"]: r for r in P["races"]}
-    races = [n for n in main if canon(bare(main[n])) != canon(bare(was[n]))]
+    P = blob(old); mid = {r["name"]: r for r in mid_blob()["races"]}; was = {r["name"]: r for r in P["races"]}
+    races = [n for n in mid if canon(bare(mid[n])) != canon(bare(was[n]))]   # the races that 2.185.0 changed
     b = await pw.chromium.launch(headless=True)
     op = await tc.boot(b, OUT / f"races-{PREV}.html"); np = await tc.boot(b, ROOT / "index.html")
     seen, raw_diff, left, keep = {}, [], {}, {}
@@ -402,7 +420,7 @@ async def t_update(pw, new, old):
         stale = sum(1 for d in made["_meta"]["raw"].values() for x in d.get("races", []) if x["name"] == "Dwarf (Mountain)" and any(t["name"] == "Dwarven Toughness" for t in x["traits"]))
         top = next(x for x in made["races"] if x["name"] == "Dwarf (Mountain)")
         check("update (control): the merge of 2.184.0 takes the corrected main races and carries the per-book lists along as a key it does not know. It leaves its own per-book lists and its revision as they were",
-              made["_meta"].get("textRev") == REV - 1 and stale >= 1 and "bookRaces" in made and not any(t["name"] == "Dwarven Toughness" for t in top["traits"]), (made["_meta"].get("textRev"), stale, "bookRaces" in made))
+              made["_meta"].get("textRev") == PREV_REV and stale >= 1 and "bookRaces" in made and not any(t["name"] == "Dwarven Toughness" for t in top["traits"]), (made["_meta"].get("textRev"), stale, "bookRaces" in made))
         check(f"update: the new file opens at revision {REV} with no carrier, and its main races and its {len(r['lists'])} per-book lists are the ones of this build",
               r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 19 and not page.errs,
               (r["rev"], r["carrier"], [a[0] for a, w in zip(r["main"], want["main"], strict=False) if a != w][:6], [bk for bk in want["lists"] if r["lists"].get(bk) != want["lists"][bk]][:6], page.errs))
@@ -471,7 +489,124 @@ async def t_stored(pw, new, old):
     finally:
         if server: server.terminate()
 
-TESTS = {"merge": t_merge, "books": t_books, "shipped": t_shipped, "table": t_table, "character": t_character, "update": t_update, "stored": t_stored}
+# ---- lineage: the language rule of the newer race format, the monster entries, an empty language picker (2.187.0) --------
+def lineage_names(raw):
+    """{(name, book code)} from races.json: each 2014 race with a lineage string, and each named subrace of such a race
+    (under the name the merge gives it). The rule of the test is the key in the source data, not a list of names."""
+    bd = baker(); lin = {(r["name"], r["source"]) for r in raw["race"] if isinstance(r.get("lineage"), str) and not bd.is_2024(r)}
+    out = set(lin)
+    for s in raw.get("subrace", []):
+        par = (s.get("raceName"), s.get("raceSource") or "PHB")
+        if s.get("name") and par in lin and not bd.is_2024(s): out.add((bd.subrace_name(par[0], s["name"]), s.get("source") or par[1]))
+    return out
+
+# a level 1 character from the builder, with one language for the race's first picker ("" = the picker stays empty). It runs on 2.186.1 too
+JS_LANGNEW = r"""([cls, race, lang, bg]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};
+  optFeats = []; charBgChoices = null; charRaceChoices = null; charCustomBg = null; charLangDue = null; asiChoices = [];
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("background").value = ""; $("wiz-race").value = ""; $("wiz-bg").value = "";
+  openWizard(); wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = 1; syncBuildToSheet(); renderBuilder();
+  $("wiz-race").value = race; wizStep = 0; renderWizStep();
+  const picks = [...document.querySelectorAll("#wiz-race-choices .rc-lang[data-pick]")]; if(lang && picks[0]) setPick(picks[0], lang);
+  if(bg){ wizStep = 5; renderWizStep(); $("wiz-bg").value = bg; $("wiz-bg").dispatchEvent(new Event("change", {bubbles:true})); }
+  createCharacter(); $("toolmodal").classList.remove("open"); toolPickMatches = []; compute();
+  return {data: JSON.stringify(collect()), picks: picks.length}; }"""
+JS_RACELIST = """() => { openWizard(); const names = [...document.querySelectorAll("#wiz-race-list .wiz-rce")].map(b => b.dataset.race), act = document.querySelector("#wiz-race-list .wiz-rce.active");
+  $("wizard").classList.remove("open"); return {names, active: act ? act.dataset.race : ""}; }"""
+JS_BANNERPICK = """(lang) => { $("decisions-flag").click(); const s = document.querySelector("#wiz-race-choices .rc-lang[data-pick]"), at = {open: $("wizard").classList.contains("open"), step: wizStep, shown: !document.querySelector('.wiz-step[data-step="0"]').hidden, picker: !!s};
+  if(s) setPick(s, lang); createCharacter(); compute(); return at; }"""
+async def t_lineage(pw, new, old):
+    if not (ET / "data" / "races.json").is_file(): print("SKIP lineage: no 5etools data at", ET); return
+    bd = baker(); raw = bd.load("races.json"); D = blob(new); oldlin = tf.old_html(PREV_LIN); PL = blob(oldlin)
+    codes = book_codes(D); by_code = {c: bk for bk, c in codes.items()}; rule = rebuilt(D)
+    lists = {bk: {r["name"]: r for r in d.get("races") or []} for bk, d in D["_meta"]["raw"].items()}
+    was = {bk: {r["name"]: r for r in d.get("races") or []} for bk, d in PL["_meta"]["raw"].items()}
+    main = {r["name"]: r for r in D["races"]}; human = main["Human"]; langs, n = human["prof"]["languages"], human["langChoose"]
+    src_h = next(r for r in raw["race"] if r["name"] == "Human" and r["source"] == "PHB")["languageProficiencies"]
+    code = (ET / "js" / "render.js").read_text(encoding="utf-8") if (ET / "js" / "render.js").is_file() else None
+    check("lineage: 5etools' code gives a lineage race the language list that its data gives the human (Common and one standard language)",
+          canon(src_h) == canon([{"common": True, "anyStandard": 1}]) and n == 1 and len(langs) == 2 and (code is None or 'race.languageProficiencies = race.languageProficiencies || [{"common": true, "anyStandard": 1}]' in code), (src_h, langs, n))
+    exp = lineage_names(raw); inb = [(nm, by_code[c]) for nm, c in sorted(exp) if c in by_code and lists.get(by_code[c])]
+    gives = lambda r: r is not None and (r.get("prof") or {}).get("languages") == langs and r.get("langChoose") == n and isinstance(r.get("lineage"), str)
+    bad = [x for x in inb if not gives(lists[x[1]].get(x[0]))]
+    marked = {(nm, bk) for bk, L in lists.items() for nm, r in L.items() if r.get("lineage") is not None}
+    top = sorted(nm for nm in main if main[nm].get("lineage") is not None); want_top = sorted(nm for nm, bk in inb if rule.get(nm, (None,))[0] == bk)
+    check(f"lineage: races.json marks {len(exp)} races and subraces with a lineage. The build holds {len(inb)} of them in {len({bk for _, bk in inb})} per-book lists, and each gives the languages of the human and carries the mark. No other entry carries it. {len(top)} are main races",
+          len(exp) >= 50 and len(inb) >= 45 and not bad and marked == set(inb) and top == want_top and len(top) >= 40 and all(gives(main[nm]) for nm in top), (bad[:6], sorted(marked ^ set(inb))[:6]))
+    none = [x for x in inb if (was[x[1]].get(x[0]) or {}).get("langChoose") or ((was[x[1]].get(x[0]) or {}).get("prof") or {}).get("languages") or "lineage" in (was[x[1]].get(x[0]) or {})]
+    check(f"control: 2.186.1 gave none of the {len(inb)} a language", not none and all(x[0] in was[x[1]] for x in inb), none[:6])
+    npc = {(r["name"], r["source"]) for r in raw["race"] if "NPC Race" in (r.get("traitTags") or []) and not bd.is_2024(r)}
+    want_npc = {(nm, by_code.get(c)) for nm, c in npc}; got_npc = {(nm, bk) for bk, L in lists.items() for nm, r in L.items() if "npc" in r}
+    top_npc = sorted(nm for nm in main if "npc" in main[nm]); want_top_npc = sorted(nm for nm, bk in want_npc if rule.get(nm, (None,))[0] == bk)
+    check(f"lineage: races.json gives {len(npc)} entries the trait tag \"NPC Race\", all in one book. Each is marked in that book's list of the build, and no other entry is. {len(top_npc)} of them are main races ({', '.join(top_npc)}): a later book prints a player race for each other name",
+          len(npc) == 16 and len({c for _, c in npc}) == 1 and got_npc == want_npc and top_npc == want_top_npc and len(top_npc) == 8 and all(main[nm]["npc"] is True for nm in top_npc), (sorted(got_npc ^ want_npc)[:6], top_npc))
+    check("control: no race of 2.186.1 has that mark", not any("npc" in r for L in was.values() for r in L.values()) and not any("npc" in r for r in PL["races"]))
+    (OUT / f"races-{PREV_LIN}.html").write_text(oldlin, encoding="utf-8")
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    try:
+        op = await tc.boot(b, OUT / f"races-{PREV_LIN}.html"); np = await tc.boot(b, ROOT / "index.html")
+        # the race picker
+        ol, nl = await op.evaluate(JS_RACELIST), await np.evaluate(JS_RACELIST)
+        check(f"lineage: the race picker shows {len(nl['names'])} races and none of the {len(top_npc)} monster entries (control: 2.186.1 shows {len(ol['names'])}, with each of them)",
+              len(nl["names"]) == len(main) - len(top_npc) == 122 and not set(nl["names"]) & set(top_npc) and len(ol["names"]) == 130 and set(top_npc) <= set(ol["names"]), (len(nl["names"]), len(ol["names"])))
+        await np.evaluate(JS_LANGNEW, ["Barbarian", "Skeleton", "", ""]); sk = await np.evaluate(JS_RACELIST)
+        check("lineage: a character that is a skeleton still has its race in the picker, and no other monster entry", "Skeleton" in sk["names"] and sk["active"] == "Skeleton" and set(sk["names"]) & set(top_npc) == {"Skeleton"} and len(sk["names"]) == 123, (sk["active"], len(sk["names"])))
+        # the builder
+        async def make(page, *args):
+            r = await page.evaluate(JS_LANGNEW, list(args)); s = await page.evaluate(tc.JS_SHEET); s["picks"] = r["picks"]; s["data"] = r["data"]; return s
+        t1 = await make(np, "Barbarian", "Tabaxi", "Elvish", "")
+        check("lineage: a tabaxi from the builder has one language picker. With Elvish picked, the Languages line is Common, Elvish and the banner has nothing", t1["picks"] == 1 and t1["lang"] == "Common, Elvish" and t1["due"] is None and t1["flag"] == "", (t1["picks"], t1["lang"], t1["due"], t1["flag"]))
+        t2 = await make(np, "Barbarian", "Tabaxi", "", "")
+        check("lineage: with the picker left empty, the line is Common and the banner shows the pick (Tabaxi: 1 language to choose) and opens the Race step",
+              t2["lang"] == "Common" and t2["due"] == {"race": 1, "bg": 0} and "Tabaxi: 1 language to choose" in t2["flag"] and t2["step"] == 0, (t2["lang"], t2["due"], t2["flag"], t2["step"]))
+        at = await np.evaluate(JS_BANNERPICK, "Giant"); t3 = await np.evaluate(tc.JS_SHEET)
+        check("lineage: a click on the banner opens the builder on the Race step with the picker. With Giant picked there, the line is Common, Giant and the banner is gone",
+              at == {"open": True, "step": 0, "shown": True, "picker": True} and t3["lang"] == "Common, Giant" and t3["due"] is None and t3["flag"] == "", (at, t3["lang"], t3["due"], t3["flag"]))
+        h1 = await make(np, "Barbarian", "Human", "", ""); h2 = await make(np, "Barbarian", "Human", "Dwarvish", "Sage"); oh = await make(op, "Barbarian", "Human", "", ""); ot = await make(op, "Barbarian", "Tabaxi", "", "")
+        check("lineage: an empty language picker of an older race is in the banner too (Human: 1 language to choose), and so are the two empty pickers of a background (Sage: 2 languages to choose, the Background step)",
+              h1["due"] == {"race": 1, "bg": 0} and "Human: 1 language to choose" in h1["flag"] and h2["lang"] == "Common, Dwarvish" and h2["due"] == {"race": 0, "bg": 2} and "Sage: 2 languages to choose" in h2["flag"] and h2["step"] == 5, (h1["due"], h1["flag"], h2["due"], h2["flag"], h2["step"]))
+        check("control: the builder of 2.186.1 says nothing about the human's empty picker, and gives a tabaxi no picker and no Languages line",
+              oh["picks"] == 1 and oh["lang"] == "Common" and oh["due"] is None and oh["flag"] == "" and ot["picks"] == 0 and ot["lang"] == "" and ot["flag"] == "", (oh["picks"], oh["flag"], ot["picks"], ot["lang"]))
+        # a character of 2.186.1, opened here
+        load = lambda d: np.evaluate(tc.JS_OLDLOAD, d)
+        m1 = await load(ot["data"]); kept = await np.evaluate("() => JSON.stringify(collect())")
+        check("lineage: the tabaxi of 2.186.1 opens with Common on the Languages line, the open pick in the banner (the Race step) and a notice. The character is at grant revision 5",
+              m1["lang"] == "Common" and m1["due"] == {"race": 1, "bg": 0} and "Tabaxi: 1 language to choose" in m1["flag"] and m1["step"] == 0 and m1["rev"] == 5 and "Common added to the languages (Tabaxi)" in m1["status"] and "1 language pick to make for the race" in m1["status"],
+              (m1["lang"], m1["due"], m1["flag"], m1["rev"], m1["status"]))
+        m2 = await load(kept)
+        check("lineage: the repair runs one time: the saved character opens again with one Common and one open pick", m2["lang"] == "Common" and m2["due"] == {"race": 1, "bg": 0} and m2["rev"] == 5, (m2["lang"], m2["due"]))
+        typed = json.loads(ot["data"]); typed["proficiencies"] = (typed["proficiencies"] + "\nLanguages: Elvish").strip()
+        m3 = await load(json.dumps(typed)); rc = await np.evaluate("() => charRaceChoices && charRaceChoices.languages")
+        check("lineage: a tabaxi whose player wrote Elvish on the line gets Common and no banner: the language is the answer to the race's rule, and the builder shows it as the pick",
+              m3["lang"] == "Common, Elvish" and m3["due"] is None and m3["flag"] == "" and rc == ["Elvish"], (m3["lang"], m3["due"], m3["flag"], rc))
+        oe = await make(op, "Barbarian", "Elf (High)", "Dwarvish", ""); m4 = await load(oe["data"])
+        paper = json.loads(ot["data"]); paper["created"] = False; m5 = await load(json.dumps(paper))
+        check("lineage: a character of an older race keeps its line as it is, and so does a sheet of a tabaxi that the builder did not make",
+              m4["lang"] == oe["lang"] and "Dwarvish" in m4["lang"] and m4["due"] is None and m4["rev"] == 5 and m5["lang"] == "" and m5["due"] is None, (oe["lang"], m4["lang"], m4["due"], m5["lang"], m5["due"]))
+        check("lineage: no page error in the two builds", not op.errs and not np.errs, (op.errs[:2], np.errs[:2]))
+        # a 2.186.1 copy runs its own Update
+        work = OUT / "races-lineage"; work.mkdir(exist_ok=True); (work / "old.html").write_text(oldlin, encoding="utf-8")
+        async def tabaxi(pg):
+            await pg.evaluate(JS_LANGNEW, ["Barbarian", "Tabaxi", "", ""])
+            await pg.evaluate("""() => { const e = $("charname"); e.value = "Old Tabaxi"; e.dispatchEvent(new Event("input", {bubbles: true})); flushSave(); }""")
+            await pg.wait_for_timeout(1200); await pg.evaluate("flushSave()")
+        upd = work / "updated.html"
+        await tf.press_update(b, work / "old.html", upd, build=(ROOT / "index.html").read_bytes(), prep=tabaxi)
+        made = blob(upd.read_text(encoding="utf-8")); mp = by_code["MPMM"]
+        stale = next(r for r in made["_meta"]["raw"][mp]["races"] if r["name"] == "Tabaxi"); fresh = next(r for r in made["races"] if r["name"] == "Tabaxi")
+        check("update (control): the merge of 2.186.1 takes the new main races and carries the per-book lists along. Its own per-book lists and its revision stay as they were (the tabaxi of its Monsters of the Multiverse list has no language)",
+              made["_meta"].get("textRev") == REV - 1 and not (stale.get("prof") or {}).get("languages") and gives(fresh) and "bookRaces" in made, (made["_meta"].get("textRev"), stale.get("prof"), fresh.get("prof")))
+        want_page = await tf.boot(await b.new_context(), (ROOT / "index.html").as_uri()); want = await want_page.evaluate(RACES_JS)
+        page = await tf.boot(await b.new_context(user_agent=tf.UA), upd.as_uri()); r = await page.evaluate(RACES_JS); s = await page.evaluate(tc.JS_SHEET)
+        check(f"update: the new file opens at revision {REV} with no carrier, and its main races and its {len(r['lists'])} per-book lists are the ones of this build",
+              r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 19 and not page.errs,
+              (r["rev"], r["carrier"], [a[0] for a, w in zip(r["main"], want["main"], strict=False) if a != w][:6], [bk for bk in want["lists"] if r["lists"].get(bk) != want["lists"][bk]][:6], page.errs))
+        check("update: the tabaxi of the old copy opens with Common and the open pick in the banner",
+              r["name"] == "Old Tabaxi" and r["race"] == "Tabaxi" and s["lang"] == "Common" and s["due"] == {"race": 1, "bg": 0} and "Tabaxi: 1 language to choose" in s["flag"] and s["rev"] == 5, (r["name"], s["lang"], s["due"], s["flag"], s["rev"]))
+        shutil.rmtree(work, ignore_errors=True)
+    finally:
+        await b.close()
+
+TESTS = {"merge": t_merge, "books": t_books, "shipped": t_shipped, "table": t_table, "character": t_character, "update": t_update, "stored": t_stored, "lineage": t_lineage}
 async def main():
     names = sys.argv[1:] or list(TESTS)
     new = (ROOT / "index.html").read_text(encoding="utf-8"); old = tf.old_html(PREV)

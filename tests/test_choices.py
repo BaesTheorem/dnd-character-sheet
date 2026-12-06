@@ -33,6 +33,7 @@ PREV_BG = "49c684d"   # 2.179.0, the control for the background checks that 2.18
 PREV_FEAT = "e4efac2"   # 2.180.0, the control for the feat checks that 2.181.0 added
 PREV_TEXT = "9c82296"   # 2.181.0, the control for the Genie damage type line and the prerequisite warnings that 2.182.0 added
 PREV_OLD = "d5f50ad"   # 2.182.0, the control for the repair of the text that older builds left on a character (2.183.0)
+GRANT_REV = 5   # the newest grant revision of this build (RACELANG_REV in index.html): a loaded character and a new sheet are at it
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}
 
@@ -818,7 +819,7 @@ async def run_migrate(page, base):
     cleric = json.loads(await old("Cleric", 1, "Life Domain"))
     check("old cleric carries 10 prepared marks and no revision", len(cleric["preparedByInst"][0]) == 10 and "grantRev" not in cleric, list(cleric["preparedByInst"][0]))
     r = await page.evaluate("(d) => { applyAll(d); $('score-wis').value = 16; compute(); updatePrepState(0); return {marks: Object.keys(preparedByInst[0]), count: (sEl(0,'prepcount')||{}).innerText, rev: collect().grantRev, always: [...alwaysPreparedNames('Cleric')]}; }", cleric)
-    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == 4 and len(r["always"]) == 2, r)   # revision 3 since 2.183.0 (2 = the fixed class-feature grants, 3 = the text of older builds)
+    check("loaded: marks gone, the 2 domain spells free, nothing counted", r["marks"] == [] and re.match(r"0 / \d+ \+2 free", r["count"] or "") and r["rev"] == GRANT_REV and len(r["always"]) == 2, r)
     soul = json.loads(await old("Sorcerer", 1, "Divine Soul"))
     r = await page.evaluate("(d) => { applyAll(d); const SE = spellEntriesOf(0); return {l1: (SE[1]||[]).filter(x => x.name).map(x => x.name), pend: pendingFor(charClasses).map(p => p.label)}; }", soul)
     aff = sum(option_spells("class-sorcerer.json", "Sorcerer", "Divine Soul", ("known",)).values(), [])
@@ -892,7 +893,7 @@ async def run_oldtext(page, base, get_prev):
         d = await old(base, "Barbarian", 1, "", "", bg, None); was = lang_of(d)
         if not re.search(r"choose \d+ \(", was): bad.append((bg, "the old build wrote no list", was)); continue
         r = await load(page, d); seen += 1
-        if re.search(r"choose|of your choice|Other", r["lang"]) or (r["due"] or {}).get("bg") != count or bg not in r["flag"] or r["step"] != 5 or r["rev"] != 4: bad.append((bg, r["lang"], r["due"], r["flag"], r["step"])); continue
+        if re.search(r"choose|of your choice|Other", r["lang"]) or (r["due"] or {}).get("bg") != count or bg not in r["flag"] or r["step"] != 5 or r["rev"] != GRANT_REV: bad.append((bg, r["lang"], r["due"], r["flag"], r["step"])); continue
         await page.evaluate("() => $('decisions-flag').click()")   # the banner opens the builder on the Background step, with the picker of the list
         got = await page.evaluate("() => ({step: wizStep, opts: [...document.querySelectorAll('.bg-lang')].map(s => [...s.options].map(o => o.value).filter(Boolean)), bg: $('wiz-bg').value})")
         mine = [o for o in got["opts"] if sorted(o) == names]
@@ -978,16 +979,16 @@ async def run_oldtext(page, base, get_prev):
 
     # 6. one time, and nothing for a character that this build made
     r1 = await load(page, golgari); again = await page.evaluate("() => { const j = () => { const d = collect(); delete d.savedAt; return JSON.stringify(d); }, d = j(); applyAll(JSON.parse(d)); return [d === j(), collect().grantRev]; }")
-    check("the repair runs one time: a second load changes nothing", again == [True, 4] and (r1["due"] or {}).get("bg") == 1, again)
+    check("the repair runs one time: a second load changes nothing", again == [True, GRANT_REV] and (r1["due"] or {}).get("bg") == 1, again)
     await page.evaluate(JS_BUILD, ["Cleric", 3, "Knowledge Domain"])   # its language and skill picks write one-line cards
     made = await page.evaluate(r"""() => { [...document.querySelectorAll("#wiz-pending select")].forEach(s => { const o = [...s.options].find(x => x.value && !x.disabled); if(o && !s.value){ s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true})); } });
       [...document.querySelectorAll("#wiz-pending select")].forEach(s => { const o = [...s.options].find(x => x.value && !x.disabled); if(o && !s.value){ s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true})); } });
       createCharacter(); if($('toolmodal')) $('toolmodal').classList.remove('open'); const d = collect(); return JSON.stringify(d); }""")
     j = json.loads(made); picks = [b for b in j["features"].split("\n\n") if (m := TITLE_ONLY.match(b.strip())) and m.group(2) == "Knowledge Domain"]
     j["grantRev"] = 2; r = await load(page, j)
-    check("a character of this build keeps each line: the one-line cards of its subclass picks are not empty cards", len(picks) >= 1 and r["features"] == j["features"] and r["gen"] == j["genFeatures"] and r["prof"] == j["proficiencies"] and r["due"] is None and r["rev"] == 4, (picks, r["features"] == j["features"], r["gen"] == j["genFeatures"], r["due"]))
+    check("a character of this build keeps each line: the one-line cards of its subclass picks are not empty cards", len(picks) >= 1 and r["features"] == j["features"] and r["gen"] == j["genFeatures"] and r["prof"] == j["proficiencies"] and r["due"] is None and r["rev"] == GRANT_REV, (picks, r["features"] == j["features"], r["gen"] == j["genFeatures"], r["due"]))
     fresh = await page.evaluate("() => { applyAll(null); return collect().grantRev; }")
-    check("a new sheet starts at revision 4", fresh == 4, fresh)   # 4 since 2.186.0 (migrateBgExtras)
+    check(f"a new sheet starts at revision {GRANT_REV}", fresh == GRANT_REV, fresh)
 
 # ---- the feat dialog (2.181.0) -----------------------------------------------------------------------------------------
 JS_FEATNEW = r"""([lvl, create]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};

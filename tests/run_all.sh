@@ -19,7 +19,7 @@ for t in $names; do
   fi
   python3 tests/test_$t.py > $out/$t.out 2>&1
   code=$?
-  echo "$t: exit $code pass $(grep -c '^PASS' $out/$t.out) fail $(grep -c '^FAIL' $out/$t.out)"
+  echo "$t: exit $code pass $(grep -c '^PASS' $out/$t.out) fail $(grep -c '^FAIL ' $out/$t.out)"
   (( code )) && bad=1
 done
 exit $bad
