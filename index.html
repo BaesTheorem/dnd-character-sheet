@@ -291,7 +291,15 @@
     font-size:19px; font-weight:700; border:1px solid var(--line2); background:#fff; box-sizing:border-box}
 
   /* "Under the hood" — generation method + per-ability base & bonus inputs (modal) */
-  .hood-grid-head, .hood-row{display:grid; grid-template-columns:104px 72px repeat(5,minmax(42px,52px)); gap:6px; align-items:center; justify-content:center}
+  .hood-grid-head, .hood-row{display:grid; grid-template-columns:104px 72px repeat(5,minmax(42px,52px)) 64px; gap:6px; align-items:center; justify-content:center}
+  .hood-total{text-align:center; font-size:15px; font-weight:700; white-space:nowrap}
+  .hood-total small{font-size:11px; font-weight:400; color:var(--muted); margin-left:3px}
+  .hood-row .hn-abbr{display:none}
+  html.mobile .hood-grid-head, html.mobile .hood-row{grid-template-columns:32px minmax(52px,auto) repeat(5,minmax(30px,40px)) 50px; gap:4px; justify-content:start}   /* a phone: short names, so the Score column stays in view */
+  html.mobile .hood-row .hn-full{display:none}
+  html.mobile .hood-row .hn-abbr{display:inline}
+  html.mobile .hood-total{font-size:14px}
+  html.mobile .wiz-step[data-step="1"]{overflow-x:auto}
   .hood-grid-head{font-size:8px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
     color:var(--muted); text-align:center; margin-bottom:5px}
   .hood-grid-head .hname{text-align:left}
@@ -2526,7 +2534,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.190.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.191.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3467,12 +3475,12 @@
           </div>
           <div class="gen-status" id="gen-status"></div>
           <div class="hood-grid-head">
-            <span class="hname"></span><span>Base</span><span>ASI</span><span>Feat</span><span>Racial</span><span>Magical</span><span>Misc</span>
+            <span class="hname"></span><span>Base</span><span>ASI</span><span>Feat</span><span>Racial</span><span>Magical</span><span>Misc</span><span>Score</span>
           </div>
           <div id="hood-abilities"><div class="hood-row"><span class="hname">Strength</span><input class="ab-score" data-ab="str" type="number" id="score-str" value=""><input class="ab-bonus" data-ab="str" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="str" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="str" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="str" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="str" data-cat="misc" type="number" value=""></div><div class="hood-row"><span class="hname">Dexterity</span><input class="ab-score" data-ab="dex" type="number" id="score-dex" value=""><input class="ab-bonus" data-ab="dex" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="dex" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="dex" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="dex" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="dex" data-cat="misc" type="number" value=""></div><div class="hood-row"><span class="hname">Constitution</span><input class="ab-score" data-ab="con" type="number" id="score-con" value=""><input class="ab-bonus" data-ab="con" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="con" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="con" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="con" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="con" data-cat="misc" type="number" value=""></div><div class="hood-row"><span class="hname">Intelligence</span><input class="ab-score" data-ab="int" type="number" id="score-int" value=""><input class="ab-bonus" data-ab="int" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="int" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="int" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="int" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="int" data-cat="misc" type="number" value=""></div><div class="hood-row"><span class="hname">Wisdom</span><input class="ab-score" data-ab="wis" type="number" id="score-wis" value=""><input class="ab-bonus" data-ab="wis" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="wis" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="wis" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="wis" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="wis" data-cat="misc" type="number" value=""></div><div class="hood-row"><span class="hname">Charisma</span><input class="ab-score" data-ab="cha" type="number" id="score-cha" value=""><input class="ab-bonus" data-ab="cha" data-cat="asi" type="number" value=""><input class="ab-bonus" data-ab="cha" data-cat="feat" type="number" value=""><input class="ab-bonus" data-ab="cha" data-cat="racial" type="number" value=""><input class="ab-bonus" data-ab="cha" data-cat="magical" type="number" value=""><input class="ab-bonus" data-ab="cha" data-cat="misc" type="number" value=""></div></div>
           <label class="lbl" style="margin-top:14px; display:block" for="abilitynotes">Notes</label>
           <textarea data-save="" id="abilitynotes" placeholder="Where bonuses come from, ASI choices at levels 4/8/…, temporary effects…" style="min-height: 60px; height: 0px;"></textarea><div class="ta-print"></div>
-          <p class="wiz-hint">Final score = Base + ASI + Racial + Magical + Misc. Your race's bonuses are pre-filled in Racial.</p>
+          <p class="wiz-hint">Score = Base + ASI + Feat + Racial + Magical + Misc. The Score column shows the result and its modifier as you change a number. Your race's bonuses are pre-filled in Racial.</p>
         </div>
         <div class="wiz-step" data-step="2" hidden="">
           <div id="wiz-leveltarget"></div>
@@ -3774,11 +3782,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v676 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v677 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.190.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.191.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3786,6 +3794,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v677", semver:"2.191.0", items:[
+      "The Ability Scores step of the builder has a Score column. It shows each final score and its modifier, and it follows each change you make.",
+      "Fixed: a race did not put its traits in Features when the box already had text, and an Edit to another race kept the traits of the old race. The builder now adds each trait that is missing (the Shapechanger of a Changeling, for example) and takes back the traits of a race you leave. A trait block that you changed or removed stays as you left it. Open Edit Character and close it to get the missing traits of an existing character.",
+      "The Race step now names the languages that the race gives before it asks for one more. A Changeling or a Tabaxi showed only the picker, with no word that Common was already there."]},
     {v:"v676", semver:"2.190.0", items:[
       "The Background step of a new character now lets you choose the equipment that a background leaves to you: the musical instrument of an Entertainer, the artisan's tools of a Folk Hero or Guild Artisan, the gaming set of a Gambler, and the same for 15 backgrounds in all. Before this change, these items did not go in the inventory.",
       "A Gladiator chooses a weapon in the place of the Entertainer's instrument, and a Guild Merchant can take a mule and a cart in the place of the artisan's tools.",
@@ -5226,6 +5238,11 @@
   // build (2.189.0). An Edit removes a name that no part of the new build gives: a pick that changed, another race, another
   // background. null = a character from an older version: its saved picks stand in. _langLog collects the grants of one build.
   let genOrigLangs = null, _langLog = null;
+  // genRaceFeatures = {key, blocks, off}: the trait blocks that the race put in Features in the last build (2.191.0), the
+  // race they came from ("name|source") and the titles of the blocks that the player removed after it. Each build takes
+  // those blocks back and writes the traits of the race again, so a race changed in an Edit changes its traits too.
+  // null = a character from an older version: the build adds each trait that has no block of its title.
+  let genRaceFeatures = null;
   let genFeatures = [], genProf = [], genDefenses = [];     // exact Feature blocks + Proficiency lines + Defense notes the wizard last generated, so "Edit Character" replaces them instead of duplicating
   let featOverrides = {};   // {featureNameLc: true} — generated feature cards the player hand-edited; the Edit rebuild keeps their version instead of regenerating it
   let genSpells = {};      // per-caster record of spell picks the wizard last wrote (so Edit replaces, not piles up): {casterKey:{cantrips,rows,prepared}}
@@ -6147,9 +6164,14 @@
                `<button class="step" data-ab="${k}" data-dir="1" type="button">+</button></span>`;
       const bonuses = BONUS_CATS.map(([c]) =>
         `<input class="ab-bonus" data-ab="${k}" data-cat="${c}" type="number" value="${bonusVals[c][k] || ''}">`).join("");
-      return `<div class="hood-row"><span class="hname">${name}</span>${base}${bonuses}</div>`;
+      return `<div class="hood-row"><span class="hname"><span class="hn-full">${name}</span><span class="hn-abbr">${ABBR[k]}</span></span>${base}${bonuses}<span class="hood-total" id="hood-total-${k}"></span></div>`;
     }).join("");
     if(genMode === "array" || genMode === "rolled") refreshArraySelects();
+    updateHoodTotals();
+  }
+  function updateHoodTotals(){   // the Score column of the Ability Scores step: the score and modifier that the row gives now (compute() calls it after each change)
+    ABILITIES.forEach(([k]) => { const o = $("hood-total-" + k); if(!o) return; const s = finalScore(k);
+      o.innerHTML = s == null ? "" : `${s}<small>${esc(sgn(modOf(k)))}</small>`; });
   }
   function refreshArraySelects(){   // assign-from-a-pool dropdowns (Standard Array or Rolled); every rolled value is listed (incl. duplicates)
     const pool = abilityPool();
@@ -11216,6 +11238,7 @@
       _rawCalc["score-"+k+"-out"] = (rs == null) ? "" : String(rs);
       _rawCalc["mod-"+k] = (rm == null) ? "" : sgn(rm);
     });
+    updateHoodTotals();
 
     ABILITIES.forEach(([k]) => {
       $("savetot-"+k).textContent = (mods[k] == null) ? "" : sgn(mods[k] + ($("savep-"+k).checked ? pbAdd : 0));
@@ -11680,7 +11703,7 @@
     data.langDue = charLangDue;
     data.tceOff = tceOff; data.genTce = genTce; data.genTceRemoved = genTceRemoved;   // Tasha's optional-rule prefs + the feature blocks they added/replaced
     data.genFeatures = genFeatures; data.genProf = genProf; data.genDefenses = genDefenses; data.genSpells = genSpells; data.genFeatSpells = genFeatSpells;
-    data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells; data.genOrigLangs = genOrigLangs;
+    data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells; data.genOrigLangs = genOrigLangs; data.genRaceFeatures = genRaceFeatures;
     data.textRev = charTextRev;   // which rules-text corrections this character's own text has had (healCharacterText)
     data.featOverrides = featOverrides;   // remember generated content so Edit Character replaces it instead of duplicating
     data.levelMethod = levelMethod;
@@ -11804,6 +11827,7 @@
     genDefenses = (data && Array.isArray(data.genDefenses)) ? data.genDefenses : [];
     genTicks = (data && Array.isArray(data.genTicks)) ? data.genTicks : []; genLangs = (data && Array.isArray(data.genLangs)) ? data.genLangs : [];
     { const g = data && data.genOrigLangs; genOrigLangs = (g && typeof g === "object" && Array.isArray(g.race) && Array.isArray(g.bg)) ? g : null; }
+    { const g = data && data.genRaceFeatures; genRaceFeatures = (g && typeof g === "object" && typeof g.key === "string" && Array.isArray(g.blocks)) ? g : null; }
     genFcSpells = (data && Array.isArray(data.genFcSpells)) ? data.genFcSpells : [];
     genSpells = (data && data.genSpells && typeof data.genSpells === "object" && !Array.isArray(data.genSpells) && !data.genSpells.cantrips) ? data.genSpells : {};   // keyed by caster (old single-record saves reset to {})
     genFeatSpells = (data && Array.isArray(data.genFeatSpells)) ? data.genFeatSpells.filter(g => g && g.name).map(g => ({name:g.name, inst:g.inst||0, mode:g.mode==="prep"?"prep":"row"})) : [];
@@ -13694,11 +13718,29 @@
       if(featName) add(featName, (box.querySelector('.rc-featabil[data-i="'+i+'"]')||{}).value || ""); });
   }
   const raceSpellLine = names => "Racial Spells. Granted by your race: " + names.join(", ") + ". Add them to your Spells page.";   // the reminder block in Features (healRaceTraits writes it again for a corrected race)
+  // The trait blocks of the race in Features. Before 2.191.0 the race wrote them only into an empty box and no build
+  // changed them: a builder run on a sheet with text in Features gave no trait, and an Edit to another race kept the
+  // old traits. A block whose title the box has stays as it is (the player's own text), and a block that the player
+  // removed after the last build stays out. The new blocks go first, as in a new build.
+  function raceTraitBlocks(r){ return ((r && r.traits) || []).map(t => `${t.name}. ${t.text}`.trim()); }
+  function blockTitle(b){ const d = b.indexOf(". "); return (d >= 0 ? b.slice(0, d) : b).trim(); }
+  function syncRaceTraits(r, prevRace, editing){
+    const t = $("features"); if(!t) return;
+    const key = r.name + "|" + (r._src || ""), rec = editing ? genRaceFeatures : null, want = raceTraitBlocks(r); let off = [];
+    if(rec){ const have = new Set(_splitBlocks(t.value).map(blockTitle));
+      if(rec.key === key) off = [...new Set((rec.off || []).concat(rec.blocks.map(blockTitle).filter(x => !have.has(x))))];
+      _removeBlocks("features", rec.blocks); }
+    else if(editing && prevRace) _removeBlocks("features", raceTraitBlocks(prevRace).concat(want));   // an older character: the blocks that are the text of its race word for word
+    const have = new Set(_splitBlocks(t.value).map(blockTitle)), add = want.filter(b => !have.has(blockTitle(b)) && !off.includes(blockTitle(b)));
+    if(add.length) t.value = add.concat(_splitBlocks(t.value)).join("\n\n");
+    genRaceFeatures = {key, blocks:add, off};
+  }
   function applyRace(name, opts){
     opts = opts || null;
     const keepRacial = !!(opts && opts.keepRacial);   // wizard pre-applied the Racial column (incl. the player's "choose" picks) → don't overwrite it
     if(!keepRacial) bonusVals.racial = zeroAb();       // race owns the Racial bonus column
     const r = DATA && resolveEnt(DATA.races, name, (opts && opts.src) || "");
+    const prevRace = (DATA && $("race").value) ? resolveEnt(DATA.races, $("race").value, $("race-src").value || "") : null;   // the race of the last build, for syncRaceTraits
     if(r){
       $("race").value = name;
       $("race-src").value = (opts && opts.src) || r._src || "";   // remember which source this race came from (disambiguates a same-name homebrew vs official)
@@ -13755,8 +13797,7 @@
           if(/draconic ancestry|damage type associated/i.test(line)) return;   // placeholder text — the concrete resistance is set from the chosen ancestry
           if(!n.value.includes(line)){ n.value = n.value.trim() ? n.value+"\n"+line : line; } }); autoGrow(n); }
       }
-      if(r.traits && r.traits.length && !$("features").value.trim())
-        $("features").value = r.traits.map(t=>`${t.name}. ${t.text}`).join("\n\n");
+      syncRaceTraits(r, prevRace, !!(opts && opts.editing));
       if(r.spells && r.spells.length){                // racial cantrips / innate spells → reminder on the Features page
         const t = $("features"), uniq = [...new Set(r.spells)];
         const line = raceSpellLine(uniq);
@@ -16644,7 +16685,9 @@
     const nLang = (r.langChoose || 0) + swapLangs.length;
     if(nLang){
       const rSlots = raceLangSlots(r), other = raceOtherLang(r);
-      let lh = `<label class="lbl">Language${nLang>1?"s":""} of your choice${swapLangs.length?" (Tasha's — swap your racial languages)":""}</label>`;
+      const fixedLangs = ((r.prof && r.prof.languages) || []).filter(l => !LANG_GRANT_RE.test(l) && !/^other$/i.test(l) && !swapLangs.includes(l));   // what the race gives with no pick (Common)
+      let lh = `<label class="lbl">Language${nLang>1?"s":""} of your choice${swapLangs.length?" (Tasha's — swap your racial languages)":""}</label>`
+        + (fixedLangs.length ? `<p class="wiz-hint rc-lang-known" style="margin:0 0 4px">Your race gives you ${esc(fixedLangs.join(", "))}. Choose ${nLang > 1 ? nLang + " more languages" : "one more language"}.</p>` : "");
       swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}">${langOptionsHTML({kind:"any"}, /^other$/i.test(orig) ? other : orig)}</select> `);   // swap slots default to the original language
       for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-pick="1" data-i="${swapLangs.length+i}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
       html += `<div class="wiz-racechoice">${lh}<p class="wiz-hint" style="margin:4px 0 0">${LANG_HINT}</p></div>`;
@@ -17623,7 +17666,7 @@
       const chosenSkills = [...new Set([...document.querySelectorAll(".rc-skill-cb:checked")].map(cb => cb.value))];   // race's own "choose N skills" (Half-Elf Skill Versatility)
       const ancestry = (document.querySelector(".rc-ancestry")||{}).value || "";   // Dragonborn draconic ancestry
       const raceSrc = ($("wiz-race").dataset.src)||"";
-      const rObj = resolveEnt(DATA.races, race, raceSrc), opts = {keepRacial:true, src:raceSrc, languages:[...document.querySelectorAll(".rc-lang")].map(s => s.value).filter(Boolean),
+      const rObj = resolveEnt(DATA.races, race, raceSrc), opts = {keepRacial:true, editing, src:raceSrc, languages:[...document.querySelectorAll(".rc-lang")].map(s => s.value).filter(Boolean),
         customLang:tceOn("origin-lang"), customProf:tceOn("origin-prof"), profSkills, chosenSkills, ancestry, tools:[...document.querySelectorAll(".rc-tool")].map(s => s.value)};   // keep the Racial column the wizard already set; pass the Tasha custom-origin picks + which source the race came from
       if(rObj && rObj.variableSkillDarkvision){
         const useDv = (document.querySelector('input[name="rc-skilldv"]:checked')||{}).value === "darkvision";

@@ -14,7 +14,7 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [equip] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [equip] [traits] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -1430,6 +1430,52 @@ async def run_equip(page, get_prev, html):
     await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 5); n = len(await page.evaluate(JS_EPICKERS)); await page.evaluate(JS_OCLOSE)
     check("equip: an Edit shows no equipment picker and changes no inventory row", n == 0 and await page.evaluate(JS_EINV) == inv, (n, inv))
 
+# ---- race traits in Features, the languages a race gives, the Score column (2.191.0) ---------------------------------
+PREV_TRAITS = "8416e4c"   # 2.190.0, the control for these checks
+JS_THEADS = r"""() => _splitBlocks($("features").value).map(b => { const d = b.indexOf(". "); return d >= 0 ? b.slice(0, d) : b; })"""
+JS_TRACE = r"""(race) => { openWizard(); $("wiz-race").value = race; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); createCharacter(); $("toolmodal").classList.remove("open"); }"""
+JS_TEDIT = r"""() => { openWizard(); createCharacter(); $("toolmodal").classList.remove("open"); return $("features").value; }"""
+JS_TBLOCK = r"""([title, text]) => { const t = $("features"); t.value = _splitBlocks(t.value).map(b => b.indexOf(title + ". ") === 0 ? text : b).filter(Boolean).join("\n\n"); }"""
+JS_TKNOWN = r"""(race) => { $("wiz-race").value = race; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); wizStep = 0; renderWizStep(); const p = document.querySelector("#wiz-race-choices .rc-lang-known"); return p ? p.textContent : ""; }"""
+JS_TSCORE = r"""() => { wizStep = 1; renderWizStep(); document.querySelector('.mode-btn[data-mode="manual"]').click(); const set = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event("input", {bubbles:true})); };
+  const read = () => { const e = $("hood-total-str"); return e ? e.textContent : null; }, out = [];
+  set("#score-str", 15); out.push(read()); set('.ab-bonus[data-ab="str"][data-cat="misc"]', 2); out.push(read()); set('.ab-bonus[data-ab="str"][data-cat="misc"]', 0); set("#score-str", 8); out.push(read());
+  return {out, head: [...document.querySelectorAll(".hood-grid-head span")].map(x => x.textContent), racial: document.querySelector('.ab-bonus[data-ab="str"][data-cat="racial"]').value}; }"""
+
+def expected_traits(name, source):
+    """the names of the traits of one race in races.json, without the ones the sheet does not show as blocks"""
+    r = [x for x in json.loads((DATA_DIR / "races.json").read_text(encoding="utf-8"))["race"] if x["name"] == name and x["source"] == source][0]
+    return [e["name"] for e in r["entries"] if isinstance(e, dict) and e.get("name")]
+
+async def run_traits(page, get_prev, html):
+    old = await get_prev(PREV_TRAITS); want = expected_traits("Changeling", "MPMM"); tab = expected_traits("Tabaxi", "MPMM")
+    async def note_first(p):   # the builder runs on a sheet whose Features box has the player's text
+        await p.evaluate(JS_OSTART, ["Changeling", "Fighter"]); await p.evaluate("""() => { $("features").value = "My own note. Text of the player."; wizEquip = "gold"; }"""); await p.evaluate(JS_OCLOSE)
+        return await p.evaluate(JS_THEADS)
+    was = await note_first(old); now = await note_first(page)
+    check("traits: a Changeling built on a sheet with text in Features gets each trait of races.json (Shapechanger), and the text stays (the older version: no trait)",
+          "Shapechanger" in want and all(t in now for t in want) and "My own note" in now and not any(t in was for t in want), (was, now))
+    async def swap(p):
+        await p.evaluate(JS_OSTART, ["Changeling", "Fighter"]); await p.evaluate("() => { wizEquip = 'gold'; }"); await p.evaluate(JS_OCLOSE); await p.evaluate(JS_TRACE, "Tabaxi")
+        return await p.evaluate(JS_THEADS)
+    was = await swap(old); now = await swap(page)
+    check("traits: an Edit from Changeling to Tabaxi takes Shapechanger back and gives the traits of the Tabaxi (the older version keeps the old traits)",
+          "Shapechanger" not in now and all(t in now for t in tab) and "Shapechanger" in was and "Feline Agility" not in was, (was, now))
+    await page.evaluate(JS_OSTART, ["Changeling", "Fighter"]); await page.evaluate("() => { wizEquip = 'gold'; }"); await page.evaluate(JS_OCLOSE)
+    a = await page.evaluate("""() => $("features").value"""); b = await page.evaluate(JS_TEDIT); c = await page.evaluate(JS_TEDIT)
+    check("traits: an Edit with no change leaves Features as it is, two times", a == b == c and a.count("Shapechanger. ") == 1, (a[:200], b[:200]))
+    await page.evaluate(JS_TBLOCK, ["Size", ""]); await page.evaluate(JS_TBLOCK, ["Shapechanger", "Shapechanger. My short form."]); await page.evaluate(JS_TEDIT); d = await page.evaluate(JS_TEDIT); h = await page.evaluate(JS_THEADS)
+    check("traits: a trait block that the player removed stays out, and one that the player wrote again stays as written", "Size" not in h and h.count("Shapechanger") == 1 and "Shapechanger. My short form." in d and "Creature Type" in h, h)
+    data = await page.evaluate("() => JSON.stringify(collect())"); await page.evaluate("(d) => applyAll(JSON.parse(d))", data); await page.evaluate(JS_TEDIT); h2 = await page.evaluate(JS_THEADS)
+    check("traits: the record of the race blocks is in the saved character: after a load the removed block stays out", h2 == h, (h, h2))
+    await old.evaluate("openWizard()"); await page.evaluate("() => { characterCreated = false; openWizard(); }")
+    was = await old.evaluate(JS_TKNOWN, "Changeling"); now = await page.evaluate(JS_TKNOWN, "Changeling"); dwarf = await page.evaluate(JS_TKNOWN, "Tabaxi")
+    check("traits: the Race step names Common before the language picker of a Changeling and a Tabaxi (the older version: no line)", was == "" and "Common" in now and "one more language" in now and "Common" in dwarf, (was, now, dwarf))
+    await page.evaluate(JS_TKNOWN, "Human"); await old.evaluate(JS_TKNOWN, "Human")
+    was = await old.evaluate(JS_TSCORE); now = await page.evaluate(JS_TSCORE); r = int(now["racial"] or 0)
+    check("traits: the Score column of the Ability Scores step follows the base score and a bonus as they change, with the modifier (the older version has no column)",
+          was["out"] == [None, None, None] and now["head"][-1] == "Score" and now["out"] == [f"{15 + r}{(15 + r - 10) // 2:+d}", f"{17 + r}{(17 + r - 10) // 2:+d}", f"{8 + r}{(8 + r - 10) // 2:+d}"], (was, now))
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if "registry" in which:
@@ -1471,6 +1517,7 @@ async def main(which):
             if "oldtext" in which: await run_oldtext(page, base, get_prev)
             if "origin" in which: await run_origin(page, get_prev, html)
             if "equip" in which: await run_equip(page, get_prev, html)
+            if "traits" in which: await run_traits(page, get_prev, html)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -1478,5 +1525,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin", "equip"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin", "equip", "traits"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))
