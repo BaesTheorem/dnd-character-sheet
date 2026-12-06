@@ -18,7 +18,14 @@ control for these checks is 2.177.0 (PREV_SPELL).
 
 Infusions (2.179.0): the builder asks an artificer for the infusions. The oracle is the "Infusions Known" column of the
 2014 artificer table and the infusions of optionalfeatures.json (name, level, "requires attunement").
-Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases] [spells] [infusions]"""
+
+Proficiency picks (2.188.0): a row of kind "weapon" is a weapon type the player chooses (the kensei weapons, the weapon
+of a Bladesinger). The oracle for the offered weapons is items-base.json: the category, the melee or ranged type and the
+property codes of each 2014 weapon. A row with `alt` is the other tool of a feature that gives a fixed tool "if you
+already have this proficiency" (the four artificer specialists): the builder asks only a character who has the tool from
+another source. A race with a tool "of your choice" (toolProficiencies {"any": n} in races.json) gets the tool dialog
+after the build. The control for these checks is 2.187.0 (PREV_PROF).
+Usage: python3 tests/test_features.py [table] [coverage] [sweep] [cases] [spells] [infusions] [profs]"""
 import asyncio
 import copy
 import glob
@@ -43,8 +50,14 @@ from test_choices import (
 )
 
 PREV_SPELL = "6d7d9ea"   # 2.177.0, the release before the spell picks
+PREV_PROF = "31cb059"   # 2.187.0, the release before the weapon picks, the alternative tools and the any-tool grant
 GRANT_REV = 5   # the newest grant revision of this build (RACELANG_REV in index.html)
 WORDS = {2: "two", 3: "three", 5: "five"}
+ORDINAL = {6: "6th", 11: "11th", 17: "17th"}
+# what the feature text must say for each pool of a weapon row (FC_WEAPON_POOLS in index.html)
+POOL_TEXT = {"oneHand": ["one type of one-handed melee weapon of your choice"], "kenseiMelee": ["one melee weapon", "lacks the heavy and special properties"],
+             "kenseiRanged": ["one ranged weapon", "lacks the heavy and special properties", "the longbow is also a valid choice"],
+             "kensei": ["another type of weapon", "either melee or ranged", "following the criteria above"]}
 SCHOOLS = {"A": "Abjuration", "C": "Conjuration", "D": "Divination", "E": "Enchantment", "V": "Evocation", "I": "Illusion", "N": "Necromancy", "T": "Transmutation"}
 ABILITY = {"str": "strength", "dex": "dexterity", "con": "constitution", "int": "intelligence", "wis": "wisdom", "cha": "charisma"}
 
@@ -85,7 +98,7 @@ def features():
 def row_problems(key, r, idx, html):
     """what the 2014 text of the row's feature does not confirm ([] = the row agrees with the source)"""
     cls, _, sub = key.partition("|")
-    texts = idx.get((cls, sub, r["l"], r["f"]))
+    texts = idx.get((cls, sub, r.get("fl", r["l"]), r["f"]))   # fl = the level of the feature, when the row is a later pick of it
     if not texts: return ["no 2014 feature of that name at that level"]
     def one(t):
         t = t.lower(); p = []; g = r.get("give", {}); kind = r.get("kind")
@@ -102,6 +115,15 @@ def row_problems(key, r, idx, html):
         if kind == "tool" and not ("artisan's tools" in t if r.get("cat") else "gaming set" in t if r.get("from") == "@gaming" else "your choice" in t): p.append("no tool choice in the text")
         if (kind == "expert" or r.get("double") or g.get("expert")) and "proficien" not in t: p.append("no proficiency in the text")
         if r.get("none") and "already proficient" not in t: p.append("the text has no \"already proficient\" case")
+        if r.get("alt"):
+            if f"proficiency with {r['alt'].lower()}" not in t: p.append(f"the text does not give {r['alt']}")
+            if not re.search(r"if you already have this (tool )?proficiency, you gain proficiency with one other type of artisan's tools of your choice", t): p.append("the text has no \"if you already have this proficiency\" case")
+        if kind == "weapon":
+            p += [f"the text does not say {w!r}" for w in POOL_TEXT[r["pool"]] if w not in t]
+            if r.get("fl") and ORDINAL[r["l"]] not in t: p.append(f"the text does not name the {ORDINAL[r['l']]} level")
+            if r.get("monk") and "monk weapons for you" not in t: p.append("the text does not make the weapons monk weapons")
+            if r.get("line") and f"[{r['line'].lower()}]" not in t: p.append(f"the feature has no part with the name {r['line']}")
+            if "proficiency with" not in t: p.append("no weapon proficiency in the text")
         if kind == "note" and r.get("p", "").lower() not in t: p.append("the text does not name " + r.get("p", ""))
         if kind == "spell":
             lo, hi = r["sl"]
@@ -208,8 +230,8 @@ _R("barbarianChoicesFor asks for the Primal Knowledge skills", "Barbarian||3|Pri
 _R("rangerChoicesFor asks for the Canny skill and the favored terrain; the table adds the languages", "Ranger||1|Natural Explorer")
 _R("the choice is made again on each use or each rest, not one time",
    "Cleric|Knowledge Domain|2|Channel Divinity: Knowledge of the Ages", "Wizard|School of Transmutation|6|Transmuter's Stone")
-_R("scanFeatureProf gives the fixed tool; a character who already has it adds the other tool by hand",
-   "Artificer|Alchemist|3|Tool Proficiency", "Artificer|Armorer|3|Tools of the Trade", "Artificer|Artillerist|3|Tool Proficiency", "Artificer|Battle Smith|3|Tool Proficiency")
+# a sentence that lets the player choose a type of weapon to be proficient with
+WEAPON_SCAN = re.compile(r"proficiency with one type of [^.]{0,40}weapon of your choice|types? of weapons? to be your", re.IGNORECASE)
 
 def scan(idx, baked):
     """{feature key: first sentence found} for the features of the baked classes and subclasses"""
@@ -220,6 +242,20 @@ def scan(idx, baked):
             m = SCAN.search(t)
             if m: found.setdefault(f"{cls}|{sub}|{lvl}|{name}", t[max(0, t.rfind(".", 0, m.start()) + 1): t.find(".", m.end()) + 1].strip()[:200])
     return found
+
+def weapon_facts():
+    """{lower-case name: (category, melee, property codes)} for each 2014 simple or martial weapon of items-base.json"""
+    out = {}
+    for it in json.loads((DATA_DIR / "items-base.json").read_text(encoding="utf-8")).get("baseitem", []):
+        if it.get("weaponCategory") in ("simple", "martial") and not is_2024(it):
+            out[it["name"].lower()] = (it["weaponCategory"], str(it.get("type", "")).split("|")[0] == "M", {str(p.get("uid") if isinstance(p, dict) else p).split("|")[0] for p in it.get("property", [])})
+    return out
+
+# the rule of each pool, on the property codes of the source data (2H two-handed, H heavy, S special)
+POOLS = {"oneHand": lambda n, m, p: m and "2H" not in p,
+         "kenseiMelee": lambda n, m, p: m and not ({"H", "S"} & p),
+         "kenseiRanged": lambda n, m, p: not m and (not ({"H", "S"} & p) or n == "longbow"),
+         "kensei": lambda n, m, p: not ({"H", "S"} & p) or n == "longbow"}
 
 def gaming_sets():
     out = set()
@@ -290,6 +326,7 @@ def expected(r, out, skills, langs):
         elif kind == "save":
             if v not in out["saves"]: p.append(f"no {v} save")
         elif kind == "tool" and not any(l.startswith("Tools:") and v in l and r["owner"] in l for l in out["prof"]): p.append(f"no Tools line with {v}")
+        elif kind == "weapon" and not any(l.startswith("Weapons:") and v in l and l.endswith(f"({r['owner']})") for l in out["prof"]): p.append(f"no Weapons line with {v}")
         elif kind == "spell":
             if r.get("arcanum"):
                 if ["Class", r["f"], v, "1/Long Rest"] not in out["granted"] or f"Mystic Arcanum ({v})" not in out["lim"] or v in out["sp0"] + out["spL"]: p.append(f"{v} is not a granted spell with a Limited Features row")
@@ -297,6 +334,10 @@ def expected(r, out, skills, langs):
                 if v not in out["sp0"]: p.append(f"cantrip {v} is not in the cantrip rows")
             elif v not in out["spL"] and v.lower() not in out["always"]: p.append(f"spell {v} is not known or prepared at all times")
     named = [v for v in picks if v != r.get("none")]   # "no other skill" leaves no line
+    if r.get("line"):   # the picks of each row with this name are on one line
+        mine = [b for b in out["feats"] if b.startswith(r["line"] + ": ") and b.endswith(f" ({r['owner']} {r.get('fl', r['l'])}).")]
+        if len(mine) != 1 or any(v not in mine[0][len(r["line"]) + 2:].split(" (")[0].split(", ") for v in named): p.append(f"no one Features line {r['line']!r} with {named}: {mine}")
+        return p
     line = f"{r.get('p') or r['f']}: {', '.join(named)} ({r['owner']} {r['l']})."
     if named and line not in out["feats"]: p.append(f"no Features line {line!r}")
     return p
@@ -312,7 +353,7 @@ async def run_sweep(page, table):
         cls, _, sub = key.partition("|"); lvl = max(r["l"] for r in trs); mine = (table.get(cls, []) if sub else []) + trs   # a subclass build also holds the rows of its class
         rules = sorted({r[k] for r in mine for k in ("on", "off") if r.get(k)})
         for state in ([False, True] if rules else [None]):   # rows that need an optional class feature of Tasha's: one build without the features, one with them
-            tce = {k: state for k in rules}; live = [r for r in mine if r["l"] <= lvl and not ((r.get("on") and not state) or (r.get("off") and state))]
+            tce = {k: state for k in rules}; live = [r for r in mine if r["l"] <= lvl and not ((r.get("on") and not state) or (r.get("off") and state)) and not r.get("alt")]   # an `alt` row is for a character who has the tool: run_profs builds one
             out = await build(page, cls, lvl, sub, next((r["opt"] for r in trs if r.get("opt")), ""), tce)
             if len(out["rows"]) != len(live): bad.append((key, "rows", len(out["rows"]), len(live)))
             want = sum(r.get("n", 1) for r in live if r.get("kind"))
@@ -339,7 +380,7 @@ async def run_cases(page, get_prev, table):
     # Kensei: one of the two supplies, not both
     new = await build(page, "Monk", 3, "Way of the Kensei"); await prev.evaluate(JS_BUILD, ["Monk", 3, "Way of the Kensei"])
     old = await prev.evaluate("() => { createCharacter(); return $('proficiencies').value.split('\\n').filter(l => /Kensei/.test(l)); }")
-    mine = [l for l in new["prof"] if "Kensei" in l]
+    mine = [l for l in new["prof"] if "Kensei" in l and l.startswith("Tools:")]
     check("Kensei: one of calligrapher's or painter's supplies; control: 2.176.0 gives both", mine == ["Tools: Calligrapher's Supplies (Way of the Kensei)"] and len(old) == 1 and "Painter" in old[0] and "Calligrapher" in old[0], (mine, old))
     diff = await page.evaluate("() => { const o = {}; DATA.classes.forEach(c => (c.subclasses||[]).forEach(s => (s.features||[]).forEach(f => { o[c.name + '|' + s.name + '|' + f.name] = JSON.stringify(scanFeatureProf(f.text)); }))); return o; }")
     was = await prev.evaluate("() => { const o = {}; DATA.classes.forEach(c => (c.subclasses||[]).forEach(s => (s.features||[]).forEach(f => { o[c.name + '|' + s.name + '|' + f.name] = JSON.stringify(scanFeatureProf(f.text)); }))); return o; }")
@@ -502,6 +543,136 @@ async def run_infusions(page, get_prev):
           and all(not d for name, d in r["btn"] if inf[name][0] == 6) and all(d for name, d in r["btn"] if inf[name][0] > 6), r)
     await page.evaluate("() => { infusions = []; renderInfusions(); }")
 
+# ---- proficiency picks (2.188.0) ---------------------------------------------------------------------------------------
+# one class entry in a builder with no race and no background (JS_BUILD keeps the race and the background of the build before)
+JS_PBUILD = r"""([cls, lvl, sub, race]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; wizSpells = {};
+  if(typeof optFeats !== "undefined") optFeats = []; $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; genProf = []; genFeatures = []; infusions = [];
+  $("toolmodal").classList.remove("open"); document.querySelectorAll('#skills input[type="checkbox"]').forEach(c => { c.checked = false; });
+  openWizard(); $("wiz-race").value = race || ""; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); $("wiz-bg").value = "";
+  wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = lvl; if(sub) wizClasses[0].sub = sub; syncBuildToSheet(); renderBuilder(); }"""
+JS_PEND = r"""() => [...document.querySelectorAll("#wiz-pending .wiz-pend-row:not(.wiz-made-row) .lbl2")].map(e => e.textContent.trim())"""
+JS_MADE = r"""() => [...document.querySelectorAll("#wiz-pending .wiz-made-row")].map(r => [r.querySelector(".lbl2").textContent.trim(), (r.querySelector("select")||{}).value || ""])"""
+# answers one row of the Class step (made = a row of "Choices made") and returns its options, a star on each greyed one
+JS_PSET = r"""([re, v, made]) => { const r = [...document.querySelectorAll("#wiz-pending .wiz-pend-row" + (made ? ".wiz-made-row" : ":not(.wiz-made-row)"))].find(x => new RegExp(re).test(x.querySelector(".lbl2").textContent));
+  if(!r) return null; const s = r.querySelector("select"), o = [...s.options].filter(x => x.value).map(x => x.value + (x.disabled ? "*" : "")); s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); return o; }"""
+JS_PSHEET = r"""() => ({prof: $("proficiencies").value.split("\n"), feats: $("features").value.split(/\n\n+/).filter(b => b.length < 200), left: pendingFor(charClasses).filter(p => p.kind === "fc").map(p => p.label),
+  flag: getComputedStyle($("decisions-flag")).display !== "none" ? $("decisions-flag").textContent : "", modal: $("toolmodal").classList.contains("open"),
+  ask: [...document.querySelectorAll("#tool-list > div")].map(d => [d.querySelector("span").textContent.trim(), [...d.querySelectorAll("option")].map(o => o.value)])})"""
+JS_MONK = r"""(names) => Object.fromEntries(names.map(n => { const w = weaponByName(n); return [n, [isMonkWeapon(w), weaponAtkAbility(w)]]; }))"""
+JS_SCORES = r"""() => { ABILITIES.forEach(a => { baseVals[a[0]] = 10; manualScores[a[0]] = "10"; }); baseVals.dex = 18; manualScores.dex = "18"; baseVals.str = 8; manualScores.str = "8"; compute(); }"""
+
+def class_weapons(cls):
+    """lower-case names of the weapons a 2014 class is proficient with at level 1 (single weapons, not the two categories)"""
+    d = json.loads((DATA_DIR / "class" / f"class-{cls.lower()}.json").read_text(encoding="utf-8")); c = next(x for x in d["class"] if x["name"] == cls and not is_2024(x))
+    return {re.sub(r"s$", "", _strip(w).lower()) for w in c["startingProficiencies"].get("weapons", []) if isinstance(w, str)}
+
+async def run_profs(page, get_prev, table, idx):
+    old = await get_prev(PREV_PROF)
+    # ---- weapon rows: the weapons each pool offers
+    facts = weapon_facts(); held = await page.evaluate("() => DATA.weapons.filter(w => w.cat === 'simple' || w.cat === 'martial').map(w => [w.name, w.cat, !!w.melee])")
+    odd = [h for h in held if h[0].lower() not in facts or facts[h[0].lower()][:2] != (h[1], h[2])]
+    check(f"each simple or martial weapon of the build is a 2014 weapon of items-base.json with the same category and the same melee or ranged type ({len(held)})", len(held) >= 37 and not odd, odd)
+    pools = sorted({r["pool"] for rows in table.values() for r in rows if r.get("kind") == "weapon"})
+    got = await page.evaluate("(pools) => Object.fromEntries(pools.map(p => [p, fcWeaponList({pool:p}).map(w => w.name).sort()]))", pools)
+    want = {p: sorted(h[0] for h in held if POOLS[p](h[0].lower(), facts[h[0].lower()][1], facts[h[0].lower()][2])) for p in pools}
+    check(f"each weapon pool offers the weapons that the property codes of the source data permit ({', '.join(f'{p} {len(want[p])}' for p in pools)})",
+          pools == ["kensei", "kenseiMelee", "kenseiRanged", "oneHand"] and got == want and all(len(v) >= 6 for v in want.values()), {p: sorted(set(got[p]) ^ set(want[p])) for p in pools})
+    check("control: the pools differ where the rules differ (a Greatclub is a kensei weapon and not a one-handed weapon, a Lance the reverse, the Longbow is a ranged kensei weapon, a Heavy Crossbow and a Net are not)",
+          "Greatclub" in want["kenseiMelee"] and "Greatclub" not in want["oneHand"] and "Lance" in want["oneHand"] and "Lance" not in want["kenseiMelee"] and "Longbow" in want["kenseiRanged"]
+          and "Heavy Crossbow" not in want["kensei"] and "Net" not in want["kensei"] and not (set(want["kenseiMelee"]) & set(want["kenseiRanged"])) and sorted(want["kenseiMelee"] + want["kenseiRanged"]) == want["kensei"], want)
+    check("control: 2.187.0 has no weapon rows", await old.evaluate("() => typeof FC_WEAPON_POOLS") == "undefined")
+    # ---- Kensei
+    await page.evaluate(JS_PBUILD, ["Monk", 6, "Way of the Kensei", ""]); asked = await page.evaluate(JS_PEND)
+    await old.evaluate(JS_PBUILD, ["Monk", 6, "Way of the Kensei", ""]); was = await old.evaluate(JS_PEND)
+    check("Kensei 6: the builder asks for a melee weapon, a ranged weapon and the weapon of level 6; control: 2.187.0 asks for none",
+          sum("kensei weapon" in a for a in asked) == 3 and not any("kensei weapon" in a for a in was), (asked, was))
+    o1 = await page.evaluate(JS_PSET, ["melee kensei", "Longsword", False]); o2 = await page.evaluate(JS_PSET, ["ranged kensei", "Longbow", False]); o3 = await page.evaluate(JS_PSET, ["level 6", "Whip", False])
+    check("Kensei: the three lists are the three pools, and the list of level 6 greys the two weapons already chosen",
+          sorted(o1) == want["kenseiMelee"] and sorted(o2) == want["kenseiRanged"] and sorted(x.rstrip("*") for x in o3) == want["kensei"] and sorted(x for x in o3 if x.endswith("*")) == ["Longbow*", "Longsword*"], (o1, o2, o3))
+    await page.evaluate(JS_PSET, ["supplies", "Painter's Supplies", False]); made = await page.evaluate(JS_MADE)
+    await page.evaluate("() => createCharacter()"); await page.evaluate(JS_SCORES); s = await page.evaluate(JS_PSHEET)
+    names = ["Longsword", "+1 Longsword", "Whip", "Longbow", "Greatsword", "Battleaxe", "Greatclub"]; ab = await page.evaluate(JS_MONK, names)
+    await old.evaluate("() => createCharacter()"); await old.evaluate(JS_SCORES); ab0 = await old.evaluate(JS_MONK, names); s0 = await old.evaluate(JS_PSHEET)
+    check("Kensei: the sheet has one Weapons line of the subclass and one Kensei Weapons line with the three picks, the picks show under Choices made, and nothing is left",
+          "Weapons: Longsword, Longbow, Whip (Way of the Kensei)" in s["prof"] and "Kensei Weapons: Longsword, Longbow, Whip (Way of the Kensei 3)." in s["feats"] and s["left"] == []
+          and [m[1] for m in made if "kensei weapon" in m[0]] == ["Longsword", "Longbow", "Whip"], (s["prof"], s["feats"][-3:], s["left"], made))
+    check("Kensei: a chosen weapon is a monk weapon, so a Longsword attacks with Dexterity 18 and not Strength 8. A weapon that was not chosen stays as it was",
+          ab["Longsword"] == [True, "dex"] and ab["+1 Longsword"] == [True, "dex"] and ab["Longbow"][0] is True and ab["Whip"][0] is True and ab["Greatsword"] == [False, "str"] and ab["Battleaxe"] == [False, "str"] and ab["Greatclub"] == [False, "str"], ab)
+    check("control: in 2.187.0 the same monk has no Weapons line of the subclass and swings the Longsword with Strength", ab0["Longsword"] == [False, "str"] and not any("Kensei" in l and l.startswith("Weapons:") for l in s0["prof"]), (ab0, s0["prof"]))
+    d = json.loads(await old.evaluate("() => JSON.stringify(collect())"))
+    r = await page.evaluate("(d) => { applyAll(d); return [pendingFor(charClasses).filter(p => p.kind === 'fc').map(p => p.label), getComputedStyle($('decisions-flag')).display !== 'none' ? $('decisions-flag').textContent : '']; }", d)
+    check("a Kensei that 2.187.0 made opens with the three weapon picks in the banner", sum("kensei weapon" in a for a in r[0]) == 3 and "decisions to make" in r[1], r)
+    await page.evaluate(JS_PBUILD, ["Monk", 3, "Way of the Kensei", ""]); await page.evaluate(JS_PSET, ["melee kensei", "Club", False]); await page.evaluate(JS_PSET, ["ranged kensei", "Dart", False])
+    await page.evaluate("() => createCharacter()"); ab = await page.evaluate(JS_MONK, ["Club", "Greatclub", "Dart", "Darts", "Sling"])
+    check("Kensei with a Club and a Dart: the Dart is a monk weapon now (also a row with the name Darts), a Greatclub and a Sling are not", ab["Dart"][0] is True and ab["Darts"][0] is True and ab["Greatclub"][0] is False and ab["Sling"][0] is False and ab["Club"][0] is True, ab)
+    # ---- Bladesinging
+    await page.evaluate(JS_PBUILD, ["Wizard", 2, "Bladesinging", ""]); asked = await page.evaluate(JS_PEND); await old.evaluate(JS_PBUILD, ["Wizard", 2, "Bladesinging", ""]); was = await old.evaluate(JS_PEND)
+    o = await page.evaluate(JS_PSET, ["one-handed", "Rapier", False]); has = sorted(n + "*" for n in want["oneHand"] if n.lower() in class_weapons("Wizard"))
+    await page.evaluate("() => createCharacter()"); s = await page.evaluate(JS_PSHEET)
+    check("Bladesinging 2: the builder asks for a one-handed melee weapon (control: 2.187.0 does not), offers the pool, and greys the weapons that the wizard class gives in the source data (Dagger, Quarterstaff)",
+          sum("one-handed melee weapon" in a for a in asked) == 1 and not any("weapon" in a for a in was) and sorted(x.rstrip("*") for x in o) == want["oneHand"] and sorted(x for x in o if x.endswith("*")) == has == ["Dagger*", "Quarterstaff*"], (asked, was, o, has))
+    check("Bladesinging: the sheet has the weapon on a Weapons line of the subclass and on a Features line, and nothing is left",
+          "Weapons: Rapier (Bladesinging)" in s["prof"] and "Training in War and Song (Bladesinging): Rapier (Bladesinging 2)." in s["feats"] and s["left"] == [], (s["prof"], s["feats"], s["left"]))
+    await old.evaluate("() => createCharacter()"); d = json.loads(await old.evaluate("() => JSON.stringify(collect())"))
+    r = await page.evaluate("(d) => { applyAll(d); return [pendingFor(charClasses).filter(p => p.kind === 'fc').map(p => p.label), getComputedStyle($('decisions-flag')).display !== 'none' ? $('decisions-flag').textContent : '']; }", d)
+    check("a Bladesinger that 2.187.0 made opens with the weapon pick in the banner", sum("one-handed melee weapon" in a for a in r[0]) == 1 and "to make" in r[1], r)
+    # ---- the other tool of an artificer specialist
+    alts = {k.partition("|")[2]: r for k, rows in table.items() for r in rows if r.get("alt")}
+    check("the table holds the other tool for the four artificer specialists of the 2014 class", sorted(alts) == ["Alchemist", "Armorer", "Artillerist", "Battle Smith"], sorted(alts))
+    bad = []
+    for sub, r in alts.items():
+        other = next(t for t in ("Smith's Tools", "Alchemist's Supplies") if t != r["alt"]); row = f"{sub}: {r['f']}, choose another type of artisan's tools"
+        await page.evaluate(JS_PBUILD, ["Artificer", 3, sub, ""]); p0 = await page.evaluate(JS_PEND)
+        await page.evaluate(JS_PSET, ["Artificer: choose Artisan's tools", other, False]); p1 = await page.evaluate(JS_PEND)          # another tool: no row
+        await page.evaluate(JS_PSET, ["Artificer: Artisan's tools", r["alt"], True]); p2 = await page.evaluate(JS_PEND)                # the tool of the specialist, set under "Choices made": the row is there
+        o = await page.evaluate(JS_PSET, ["another type of artisan's tools", "Mason's Tools", False]) or []
+        await page.evaluate("() => createCharacter()"); s = await page.evaluate(JS_PSHEET)
+        ok = (row not in p0 and row not in p1 and row in p2 and r["alt"] + "*" in o and "Tinker's Tools*" in o and "Mason's Tools" in o
+              and f"Tools: Mason's Tools ({sub})" in s["prof"] and f"Tools: {r['alt']} ({sub})" in s["prof"] and f"{r['f']}: Mason's Tools ({sub} 3)." in s["feats"] and not any("another type" in a for a in s["left"]))
+        await old.evaluate(JS_PBUILD, ["Artificer", 3, sub, ""]); await old.evaluate(JS_PSET, ["Artificer: choose Artisan's tools", r["alt"], False]); w = await old.evaluate(JS_PEND); wm = await old.evaluate(JS_MADE)
+        if not ok or any("another type" in a for a in w) or any("Artisan's tools" in m[0] for m in wm): bad.append((sub, p0, p1, p2, o[:4], s["prof"], s["left"], w, wm))
+    check("each specialist: no question with another tool, the question when the artificer has the specialist's tool (changed under Choices made), that tool and the tool of the class greyed, the pick on a Tools line and a Features line. "
+          "Control: 2.187.0 asks nothing and does not show the tool pick of the class again", not bad, bad[:1])
+    await page.evaluate(JS_PBUILD, ["Artificer", 3, "Armorer", ""]); await page.evaluate(JS_PSET, ["Artificer: choose Artisan's tools", "Smith's Tools", False]); await page.evaluate("() => createCharacter()"); s = await page.evaluate(JS_PSHEET)
+    check("the question that the builder did not get an answer for is in the banner of the sheet", any("another type of artisan's tools" in a for a in s["left"]) and "another type of artisan's tools" in s["flag"], (s["left"], s["flag"]))
+    r = await page.evaluate(r"""() => { const p = $("proficiencies"); p.value = p.value.split("\n").map(l => l.replace(", Smith's Tools (Artificer)", " (Artificer)")).join("\n"); return pendingFor(charClasses).filter(q => q.kind === "fc").map(q => q.label); }""")
+    check("the banner reads the sheet: with no Smith's Tools on a line of another source, the question is gone", not any("another type" in a for a in r), r)
+    await page.evaluate(JS_PBUILD, ["Artificer", 3, "Battle Smith", ""]); await page.evaluate(JS_PSET, ["Artificer: choose Artisan's tools", "Cobbler's Tools", False])
+    r = await page.evaluate(r"""() => { $("wiz-bg").value = "Guild Artisan"; wizStep = 5; renderWizStep(); const s = document.querySelector("#wiz-bg-own .bg-tool"), a = pendingFor(wizClasses).filter(p => p.kind === "fc").length;
+      setPick(s, "Smith's Tools"); s.dispatchEvent(new Event("change", {bubbles:true})); const b = pendingFor(wizClasses).filter(p => p.kind === "fc").map(p => p.label); createCharacter();
+      return [a, b, pendingFor(charClasses).filter(p => p.kind === "fc").map(p => p.label), $("proficiencies").value.split("\n").filter(l => /^Tools/.test(l))]; }""")
+    check("a background that gives the specialist's tool counts too: the question comes when the Guild Artisan takes Smith's Tools, and the banner keeps it after the build",
+          r[0] == 0 and len(r[1]) == 1 and "another type" in r[1][0] and r[1] == r[2] and "Tools: Smith's Tools (Guild Artisan)" in r[3], r)
+    r = await page.evaluate(r"""() => { openWizard(); wizStep = 2; renderWizStep(); const s = [...document.querySelectorAll("#wiz-pending .wiz-pend-row:not(.wiz-made-row) select")].find(x => /fc:s:alt/.test(x.dataset.key || ""));
+      s.value = "Weaver's Tools"; s.dispatchEvent(new Event("change", {bubbles:true})); createCharacter(); openWizard(); wizStep = 2; renderWizStep();
+      const made = [...document.querySelectorAll("#wiz-pending .wiz-made-row select")].filter(x => /fc:s:alt/.test(x.dataset.key || "")).map(x => x.value); createCharacter();
+      return [made, $("proficiencies").value.split("\n").filter(l => /\(Battle Smith\)$/.test(l) && /^Tools/.test(l)), pendingFor(charClasses).filter(p => p.kind === "fc").length]; }""")
+    check("Edit Character: the answer shows under Choices made, and a second save keeps one line for each tool of the specialist", r == [["Weaver's Tools"], ["Tools: Smith's Tools (Battle Smith)", "Tools: Weaver's Tools (Battle Smith)"], 0], r)
+    # ---- a race with a tool of the player's choice
+    src = json.loads((DATA_DIR / "races.json").read_text(encoding="utf-8"))
+    any_src = sorted({x["name"] for x in src["race"] if not is_2024(x) and any(isinstance(b, dict) and b.get("any") for b in x.get("toolProficiencies", []))})
+    races = await page.evaluate(r"""() => DATA.races.filter(r => ((r.prof||{}).tools||[]).some(t => /^\d+ (tools? )?of your choice$/i.test(t))).map(r => r.name)""")
+    tools = await page.evaluate("() => DATA.tools.concat(TOOL_VEHICLES)"); held = set(await page.evaluate("() => DATA.races.map(r => r.name)")); need = [n for n in any_src if n in held]
+    check(f"races.json gives {len(any_src)} 2014 races a tool of the player's choice ({', '.join(any_src)}). The build holds {len(need)} of them, each with that grant ({len(races)} races of the build have it)",
+          len(need) >= 3 and set(need) <= set(races), (any_src, need, races))
+    bad = []
+    for race in races:
+        await page.evaluate(JS_PBUILD, ["Fighter", 1, "", race]); await page.evaluate("() => createCharacter()"); s = await page.evaluate(JS_PSHEET)
+        line0 = [l for l in s["prof"] if l.startswith("Tools:")]
+        r = await page.evaluate("() => { const s = document.querySelector('#tool-list .tool-pick'); if(!s) return null; s.value = \"Navigator's Tools\"; applyToolChoices(); return $('proficiencies').value.split('\\n').filter(l => /^Tools:/.test(l)); }")
+        if not (s["modal"] and len(s["ask"]) == 1 and s["ask"][0][0] == "Any tool" and sorted(s["ask"][0][1]) == sorted(tools) and r == [f"Tools: Navigator's Tools ({race})"] and len(line0) == 1 and "of your choice" in line0[0]): bad.append((race, s["modal"], s["ask"][:1], line0, r))
+    check("each of them: the dialog after the build asks for \"Any tool\", offers each tool of the data and the two kinds of vehicle one time, and the pick replaces the words on the Tools line", not bad, bad[:2])
+    await old.evaluate(JS_PBUILD, ["Fighter", 1, "", "Warforged"]); await old.evaluate("() => createCharacter()"); s0 = await old.evaluate(JS_PSHEET)
+    check("control: 2.187.0 opens no dialog for a warforged and leaves \"1 of your choice\" on the Tools line", s0["modal"] is False and "Tools: 1 of your choice (Warforged)" in s0["prof"], (s0["modal"], s0["prof"]))
+    d = json.loads(await old.evaluate("() => JSON.stringify(collect())"))
+    r = await page.evaluate("(d) => { $('toolmodal').classList.remove('open'); applyAll(d); resolveToolChoices(); return [$('toolmodal').classList.contains('open'), document.querySelectorAll('#tool-list .tool-pick').length]; }", d)
+    check("the warforged of 2.187.0 gets the question when the tool dialog runs in this build", r == [True, 1], r)
+    r = await page.evaluate(r"""() => { $("toolmodal").classList.remove("open"); const n = t => scanToolPicks(t).map(m => [t.slice(m.start, m.end), m.count, !!m.any, m.kinds.length]);
+      return [n("Languages: Common, 1 of your choice\nSkills: choose 1\nTools: Thieves' Tools (Rogue)"), n("Tools: Thieves' Tools, 2 of your choice (X)"), n("1 tool of your choice"), n("1 artisan's tools of your choice"), n("Languages: 1 of your choice")]; }""")
+    check("the words count on a Tools line and in a single tool grant, not on a Languages line, and a grant of one kind of tool stays a pick of that kind",
+          r == [[], [["2 of your choice", 2, True, 3]], [["1 tool of your choice", 1, True, 3]], [["1 artisan's tools of your choice", 1, False, 1]], []], r)
+    check("no page error in 2.187.0", old.errs == [], old.errs)
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8"); table = js_json(html, "FEATURE_PICKS"); idx = features()
     if "table" in which:
@@ -559,15 +730,19 @@ async def main(which):
             seen = {f"{k.partition('|')[0]}|{k.partition('|')[2]}|{r['l']}|{r['f']}" for k, rows in table.items() for r in rows if r.get("give") or r.get("kind") in ("lang", "skill", "expert", "save", "tool")}
             lost = sorted(k for k in seen if k not in found)
             check("the scan finds each feature of the table (it can see what the table holds)", lost == [], lost)
+            wfound = {f"{c}|{s}|{l}|{n}" for (c, s, l, n), texts in idx.items() if c in baked and (not s or s in baked[c]) and any(WEAPON_SCAN.search(t) for t in texts)}
+            wheld = {f"{k.partition('|')[0]}|{k.partition('|')[2]}|{r.get('fl', r['l'])}|{r['f']}" for k, rows in table.items() for r in rows if r.get("kind") == "weapon"}
+            check(f"the 2014 features that let the player choose a type of weapon are the features with a weapon row ({len(wfound)})", len(wfound) == 2 and wfound == wheld, (sorted(wfound), sorted(wheld)))
         if "sweep" in which: await run_sweep(page, table)
         if "cases" in which: await run_cases(page, get_prev, table)
         if "spells" in which: await run_spells(page, get_prev, table)
         if "infusions" in which: await run_infusions(page, get_prev)
+        if "profs" in which: await run_profs(page, get_prev, table, idx)
         check("no page error in the new build", page.errs == [], page.errs)
         await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
     return 1 if fails else 0
 
 if __name__ == "__main__":
-    ALL = ["table", "coverage", "sweep", "cases", "spells", "infusions"]
+    ALL = ["table", "coverage", "sweep", "cases", "spells", "infusions", "profs"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

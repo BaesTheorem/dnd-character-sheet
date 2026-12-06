@@ -22,9 +22,14 @@ The judges, strongest first:
              Guide (the trait tag "NPC Race") are marked and the race picker does not show them. A language picker
              that the builder leaves empty is in the banner. A character of 2.186.1 gets Common and the open pick
              one time, and a 2.186.1 copy that runs its own Update gets the new lists. The control is 2.186.1.
-Needs the repo's history, `pip install playwright`, `playwright install chromium` and, for merge and books, a local
-5etools mirror (FIVETOOLS_ROOT, default ~/My Drive/5etools).
-Usage: python3 tests/test_races.py [merge] [books] [shipped] [table] [character] [update] [stored] [lineage]"""
+  tools      2.188.0. A race with a tool of the player's choice (toolProficiencies with "any", "anyArtisansTool" or a
+             "choose" list in races.json) has one picker for each pick on the Race step. The oracle is the merged race
+             list of 5etools' own loader. The pick is saved, so Edit Character writes the Tools line of the race one
+             time. Until 2.188.0 the dialog after the build held the pick, and each Edit added a copy of the line.
+             The control is 2.187.0.
+Needs the repo's history, `pip install playwright`, `playwright install chromium` and, for merge, books and tools, a
+local 5etools mirror (FIVETOOLS_ROOT, default ~/My Drive/5etools).
+Usage: python3 tests/test_races.py [merge] [books] [shipped] [table] [character] [update] [stored] [lineage] [tools]"""
 import asyncio
 import collections
 import json
@@ -48,6 +53,7 @@ PREV = "5365a23"   # 2.184.0, the last release with the old race tables
 PREV_REV = 3       # its text revision
 MID = "694d980"    # 2.185.0, the release that corrected the race tables: what it changed is counted against this build of it
 PREV_LIN = "c718b2c"   # 2.186.1, the last release where a lineage race gave no language and the race picker showed the monster entries
+PREV_TOOL = "31cb059"  # 2.187.0, the last release where the dialog after the build held the tool pick of a race
 REV = 5            # the text revision of this build (TEXT_REV in index.html)
 FIELDS = ["entries", "ability", "speed", "darkvision", "resist", "size", "languageProficiencies", "skillProficiencies", "toolProficiencies",
           "weaponProficiencies", "armorProficiencies", "feats", "additionalSpells", "immune", "vulnerable", "conditionImmune"]
@@ -606,7 +612,98 @@ async def t_lineage(pw, new, old):
     finally:
         await b.close()
 
-TESTS = {"merge": t_merge, "books": t_books, "shipped": t_shipped, "table": t_table, "character": t_character, "update": t_update, "stored": t_stored, "lineage": t_lineage}
+# ---- tools: the tool pick of a race -----------------------------------------------------------------------------------
+def tool_slots(tp):
+    """one entry for each tool pick that a toolProficiencies value of races.json leaves to the player:
+    "any", "artisan", "instrument", or the sorted names of a list"""
+    out = []
+    for blk in tp or []:
+        for k, v in blk.items():
+            if k == "any": out += ["any"] * v
+            elif k == "anyArtisansTool": out += ["artisan"] * v
+            elif k == "anyMusicalInstrument": out += ["instrument"] * v
+            elif k == "choose": out += [sorted(x.lower() for x in v["from"])] * v.get("count", 1)
+    return out
+
+# one class entry and a race in an empty builder. It runs on 2.187.0 too
+JS_TSTART = r"""([race, cls, lvl, sub]) => { characterCreated = false; charClasses = []; charRaceChoices = null; charBgChoices = null; charCustomBg = null; charLangDue = null; asiChoices = []; optFeats = [];
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("background").value = ""; genProf = []; genFeatures = []; $("toolmodal").classList.remove("open"); toolPickMatches = [];
+  openWizard(); $("wiz-race").value = race; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); $("wiz-bg").value = "";
+  wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = lvl; if(sub) wizClasses[0].sub = sub; syncBuildToSheet(); renderBuilder(); }"""
+JS_TSTATE = r"""() => ({lines: $("proficiencies").value.split("\n").filter(l => /^Tools:/.test(l)), modal: $("toolmodal").classList.contains("open"), saved: (charRaceChoices || {}).tools || null,
+  rc: [...document.querySelectorAll("#wiz-race-choices .rc-tool")].map(s => ({v: s.value, opts: [...s.options].filter(o => o.value).map(o => o.value), off: [...s.options].filter(o => o.disabled).map(o => o.value)})),
+  cls: [...document.querySelectorAll("#wiz-pending .wiz-pend-tool")].map(s => [...s.options].filter(o => o.disabled).map(o => o.value)),
+  pend: [...document.querySelectorAll("#wiz-pending .wiz-pend-row:not(.wiz-made-row) .lbl2")].map(e => e.textContent.trim())})"""
+JS_TPICK = r"""([i, v]) => { const s = document.querySelectorAll("#wiz-race-choices .rc-tool")[i]; if(!s) return false; s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); return s.value === v; }"""
+JS_TDIALOG = r"""(v) => { const s = document.querySelector("#tool-list .tool-pick"); if(!s || !$("toolmodal").classList.contains("open")) return false; s.value = v; applyToolChoices(); return true; }"""
+JS_TSLOTS = r"""() => DATA.races.map(r => [r.name, raceToolSlots(r).map(s => s.m.any ? "any" : ((!s.m.names.length && s.m.kinds.length === 1) ? s.m.kinds[0] : s.m.names.map(n => n.toLowerCase()).sort()))])"""
+async def t_tools(pw, new, old):
+    if not (ET / "js" / "render.js").is_file(): print("SKIP tools: no 5etools mirror at", ET); return
+    D = blob(new); codes = book_codes(D); rule = rebuilt(D); oldtool = tf.old_html(PREV_TOOL); (OUT / f"races-{PREV_TOOL}.html").write_text(oldtool, encoding="utf-8")
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    try:
+        got, errs = await oracle_races(b); theirs = {(r["name"], r["source"]): r for r in got if r.get("edition") != "one"}
+        op = await tc.boot(b, OUT / f"races-{PREV_TOOL}.html"); np = await tc.boot(b, ROOT / "index.html")
+        mine = dict(await np.evaluate(JS_TSLOTS)); known = {nm: theirs[(nm, codes.get(bk))] for nm, (bk, _) in rule.items() if (nm, codes.get(bk)) in theirs}
+        want = {nm: tool_slots(o.get("toolProficiencies")) for nm, o in known.items()}; bad = sorted(nm for nm in known if mine.get(nm) != want[nm]); pick = sorted(nm for nm in known if want[nm])
+        kinds = sorted({json.dumps(s) if isinstance(s, list) else s for nm in pick for s in want[nm]})
+        check(f"tools: 5etools' merged list holds {len(known)} of the {len(rule)} main races of the build. For each, the Race step has the tool pickers that its toolProficiencies give: {len(pick)} races have a pick ({', '.join(pick)})",
+              not errs and len(known) >= 100 and not bad and len(pick) >= 8 and "any" in kinds and "artisan" in kinds and any(k.startswith("[") for k in kinds), (errs, bad[:6], [(nm, mine.get(nm), want[nm]) for nm in bad[:3]], kinds))
+        extra = sorted(nm for nm, s in mine.items() if s and nm not in known)
+        check(f"tools: each other race of the build with a tool pick is from a file that is not in 5etools' race list ({', '.join(extra) or 'none'})", all(rule[nm][0] not in codes or (nm, codes[rule[nm][0]]) not in theirs for nm in extra), extra)
+        check("control: 2.187.0 has no tool picker on the Race step", await op.evaluate("() => typeof raceToolSlots") == "undefined")
+        # a pick on the Race step
+        dwarf = want["Dwarf (Hill)"][0]; await np.evaluate(JS_TSTART, ["Dwarf (Hill)", "Fighter", 1, ""]); s0 = await np.evaluate(JS_TSTATE)
+        await op.evaluate(JS_TSTART, ["Dwarf (Hill)", "Fighter", 1, ""]); o0 = await op.evaluate(JS_TSTATE)
+        check("tools: a hill dwarf has one picker on the Race step with the three tools of the source (control: 2.187.0 has none)",
+              len(s0["rc"]) == 1 and sorted(x.lower() for x in s0["rc"][0]["opts"]) == dwarf and len(dwarf) == 3 and s0["rc"][0]["v"] == "" and o0["rc"] == [], (s0["rc"], dwarf, o0["rc"]))
+        await np.evaluate(JS_TPICK, [0, "Brewer's Supplies"]); await np.evaluate("() => createCharacter()"); s1 = await np.evaluate(JS_TSTATE)
+        check("tools: with Brewer's Supplies picked, the sheet has the Tools line of the race with that tool, the pick is saved, and the dialog stays closed",
+              s1["lines"] == ["Tools: Brewer's Supplies (Dwarf (Hill))"] and s1["saved"] == ["Brewer's Supplies"] and s1["modal"] is False, s1)
+        await np.evaluate("() => openWizard()"); s2 = await np.evaluate(JS_TSTATE); await np.evaluate("() => createCharacter()"); s3 = await np.evaluate(JS_TSTATE)
+        await np.evaluate("() => openWizard()"); await np.evaluate(JS_TPICK, [0, "Mason's Tools"]); await np.evaluate("() => createCharacter()"); s4 = await np.evaluate(JS_TSTATE)
+        check("tools: Edit Character shows the pick, a second save keeps one line, and another pick replaces the line",
+              s2["rc"][0]["v"] == "Brewer's Supplies" and s3["lines"] == s1["lines"] and s3["modal"] is False and s4["lines"] == ["Tools: Mason's Tools (Dwarf (Hill))"] and s4["modal"] is False, (s2["rc"][0]["v"], s3["lines"], s4["lines"]))
+        # a pick in the dialog after the build
+        await np.evaluate(JS_TSTART, ["Dwarf (Hill)", "Fighter", 1, ""]); await np.evaluate("() => createCharacter()"); d0 = await np.evaluate(JS_TSTATE)
+        await np.evaluate(JS_TDIALOG, "Mason's Tools"); d1 = await np.evaluate(JS_TSTATE); await np.evaluate("() => openWizard()"); d2 = await np.evaluate(JS_TSTATE)
+        await np.evaluate("() => createCharacter()"); d3 = await np.evaluate(JS_TSTATE)
+        check("tools: with the picker left empty, the dialog after the build asks. Edit Character then shows that pick on the Race step, and the save keeps one line and opens no dialog",
+              d0["modal"] is True and len(d0["lines"]) == 1 and "choose 1" in d0["lines"][0] and d1["lines"] == ["Tools: Mason's Tools (Dwarf (Hill))"] and d2["rc"][0]["v"] == "Mason's Tools"
+              and d3["lines"] == d1["lines"] and d3["modal"] is False and d3["saved"] == ["Mason's Tools"], (d0, d1["lines"], d2["rc"][0]["v"], d3["lines"], d3["modal"]))
+        # the fault of the older builds, and a character that carries its copies
+        await op.evaluate("() => createCharacter()"); await op.evaluate(JS_TDIALOG, "Smith's Tools"); await op.evaluate("() => openWizard()"); await op.evaluate("() => createCharacter()"); o1 = await op.evaluate(JS_TSTATE)
+        await op.evaluate(JS_TDIALOG, "Smith's Tools"); o2 = await op.evaluate(JS_TSTATE)
+        check("control: in 2.187.0 an Edit after the pick adds the words of the grant again and opens the dialog again, and the second pick leaves two copies of the line",
+              o1["modal"] is True and len(o1["lines"]) == 2 and o2["lines"] == ["Tools: Smith's Tools (Dwarf (Hill))"] * 2, (o1, o2["lines"]))
+        d = await op.evaluate(r"""() => { const p = $("proficiencies"); p.value += "\nTools: Dice Set"; return JSON.stringify(collect()); }""")
+        await np.evaluate("(d) => { applyAll(JSON.parse(d)); compute(); openWizard(); }", d); c0 = await np.evaluate(JS_TSTATE); await np.evaluate("() => createCharacter()"); c1 = await np.evaluate(JS_TSTATE)
+        check("tools: that character, opened here: Edit Character shows Smith's Tools on the Race step, and the save leaves one line of the race. The player's own Tools line stays",
+              c0["rc"][0]["v"] == "Smith's Tools" and len(c0["lines"]) == 3 and sorted(c1["lines"]) == ["Tools: Dice Set", "Tools: Smith's Tools (Dwarf (Hill))"] and c1["modal"] is False, (c0["rc"][0]["v"], c0["lines"], c1["lines"], c1["modal"]))
+        # the kinds of grant
+        tools = sorted(await np.evaluate("() => DATA.tools.concat(TOOL_VEHICLES)")); art = sorted(await np.evaluate("() => toolKindNames('artisan')")); bad = []
+        for race, kind, v in (("Warforged", "any", "Navigator's Tools"), ("Human (Mark of Making)", "artisan", "Tinker's Tools")):
+            await np.evaluate(JS_TSTART, [race, "Fighter", 1, ""]); a = await np.evaluate(JS_TSTATE); await np.evaluate(JS_TPICK, [0, v]); await np.evaluate("() => createCharacter()"); z = await np.evaluate(JS_TSTATE)
+            if not (want[race] == [kind] and len(a["rc"]) == 1 and sorted(a["rc"][0]["opts"]) == (tools if kind == "any" else art) and z["lines"] == [f"Tools: {v} ({race})"] and z["modal"] is False): bad.append((race, a["rc"], z))
+        check(f"tools: a warforged picks from each tool of the data and the two kinds of vehicle ({len(tools)}), a human with the Mark of Making from the artisan's tools ({len(art)}), and each pick is the Tools line of the race",
+              not bad and len(tools) > len(art) >= 15, bad[:1])
+        # the pick and the other pickers of the builder
+        await np.evaluate(JS_TSTART, ["Dwarf (Hill)", "Artificer", 3, "Battle Smith"]); await np.evaluate("() => { wizStep = 0; renderWizStep(); }"); await np.evaluate(JS_TPICK, [0, "Smith's Tools"])
+        await np.evaluate("() => { wizStep = 2; renderWizStep(); }"); g = await np.evaluate(JS_TSTATE)
+        check("tools: a tool picked for the race is greyed in the tool picker of the class, and a Battle Smith who has Smith's Tools from the race gets the question for another type of artisan's tools",
+              g["cls"] and all("Smith's Tools" in off for off in g["cls"]) and any("another type of artisan's tools" in p for p in g["pend"]), (g["cls"], g["pend"]))
+        await np.evaluate(r"""() => { const s = [...document.querySelectorAll("#wiz-pending .wiz-pend-tool")].find(x => !/fc:/.test(x.dataset.key || "")); s.value = "Mason's Tools"; s.dispatchEvent(new Event("change", {bubbles:true})); wizStep = 0; renderWizStep(); }""")
+        g2 = await np.evaluate(JS_TSTATE)
+        check("tools: a tool picked for the class is greyed in the picker of the race", g2["rc"] and "Mason's Tools" in g2["rc"][0]["off"] and g2["rc"][0]["v"] == "Smith's Tools", g2["rc"])
+        # another race in an Edit
+        await np.evaluate(JS_TSTART, ["Dwarf (Hill)", "Fighter", 1, ""]); await np.evaluate(JS_TPICK, [0, "Brewer's Supplies"]); await np.evaluate("() => createCharacter()")
+        await np.evaluate(r"""() => { openWizard(); $("wiz-race").value = "Elf (High)"; $("wiz-race").dataset.src = ""; renderRaceList(); raceHint(); createCharacter(); }"""); e = await np.evaluate(JS_TSTATE)
+        check("tools: an Edit that makes the dwarf a high elf takes the Tools line of the dwarf off the sheet and keeps no pick", want["Elf (High)"] == [] and e["lines"] == [] and e["saved"] == [] and e["modal"] is False, e)
+        check("tools: no page error in the two builds", np.errs == [] and op.errs == [], (np.errs, op.errs))
+    finally:
+        await b.close()
+
+TESTS = {"merge": t_merge, "books": t_books, "shipped": t_shipped, "table": t_table, "character": t_character, "update": t_update, "stored": t_stored, "lineage": t_lineage, "tools": t_tools}
 async def main():
     names = sys.argv[1:] or list(TESTS)
     new = (ROOT / "index.html").read_text(encoding="utf-8"); old = tf.old_html(PREV)
