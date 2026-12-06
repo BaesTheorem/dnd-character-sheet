@@ -236,7 +236,7 @@ JS_ROW = r"""async ([cls, lvl, sub, opt, tce]) => {
   const w = wizClasses[0]; w.classChoices = {};
   if(opt){ const g = ((subOf(w)||{}).featChoices||[]).find(x => x.options.includes(opt)); if(g) w.subOpts[g.label] = opt; }
   wizStep = 3; renderWizStep(); const cbs = [...document.querySelectorAll(".wiz-skill-cb")], max = (findBy(DATA.classes, cls).skillChoose||{}).count || 0;
-  cbs.filter(c => !c.disabled).slice(0, max).forEach(c => { c.checked = true; }); updateWizSkillLimit(); const classSkills = cbs.filter(c => c.checked).map(c => c.value);
+  cbs.filter(c => !c.disabled).slice(0, max).forEach(c => { c.checked = true; }); updateWizSkillLimit(); snapSkillsDraft();   /* what a click on a box keeps: the Skills step is drawn again for the Expertise picks */ const classSkills = cbs.filter(c => c.checked).map(c => c.value);
   $("wiz-bg").value = "Acolyte";   // two more skills (Insight, Religion), so that a build has a proficiency for each Expertise pick
   wizStep = 2; renderWizStep();
   const asked = pendingFor(wizClasses).filter(p => p.kind === "fc").map(p => p.label);
@@ -245,7 +245,14 @@ JS_ROW = r"""async ([cls, lvl, sub, opt, tce]) => {
     const o = [...s.options].find(x => x.value && !x.disabled); if(!o) break;
     s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true}));
   }
-  const picks = Object.assign({}, w.classChoices), made = [...document.querySelectorAll("#wiz-pending .wiz-made-row select[data-val]")].map(s => [s.dataset.id || s.dataset.key, s.value]);
+  wizStep = 3; renderWizStep();   // Expertise picks are on the Skills step since 2.186.0
+  for(let guard = 0; guard < 40; guard++){
+    const s = document.querySelector('#wiz-expertise .wiz-pend-row:not(.wiz-made-row) select'); if(!s) break;
+    const o = [...s.options].find(x => x.value && !x.disabled); if(!o) break;
+    s.value = o.value; s.dispatchEvent(new Event("change", {bubbles:true}));
+  }
+  wizStep = 2; renderWizStep();
+  const picks = Object.assign({}, w.classChoices), made = [...document.querySelectorAll("#wiz-pending .wiz-made-row select[data-val], #wiz-expertise .wiz-made-row select[data-val]")].map(s => [s.dataset.id || s.dataset.key, s.value]);
   createCharacter();
   return {asked, picks, made, classSkills, rows: fcRows(charClasses[0]).map(r => Object.assign({}, r, {keys: [...Array(r.n||1)].map((_, k) => fcKey(r, k))})),
     langs: sheetLanguages(), prof: $("proficiencies").value.split("\n"), feats: $("features").value.split(/\n\n+/).filter(b => b.length < 200),
@@ -370,8 +377,8 @@ async def run_cases(page, get_prev, table):
     r = await page.evaluate(r"""(d) => { applyAll(d); const st = () => ({langs: sheetLanguages(), nat: [$("skp-nature").checked, $("ske-nature").checked], sur: [$("skp-survival").checked, $("ske-survival").checked], wis: $("savep-wis").checked, rev: collect().grantRev});
       const a = st(); $("ske-nature").checked = false; $("savep-wis").checked = false; applyAll(JSON.parse(JSON.stringify(collect()))); return [a, st(), pendingFor(charClasses).filter(p => p.kind === "fc").length]; }""", old)
     check("an old rogue (Scout 15) has no Thieves' Cant, no Scout skills and no Wisdom save", "Thieves' Cant" not in old.get("proficiencies", "") and not old.get("skp-nature") and not old.get("savep-wis") and old.get("grantRev") == 1, {k: old.get(k) for k in ("proficiencies", "skp-nature", "savep-wis", "grantRev")})
-    check("loaded: the language, both skills with Expertise and the save are there, and the 4 Expertise picks are asked", r[0] == {"langs": ["Thieves' Cant"], "nat": [True, True], "sur": [True, True], "wis": True, "rev": 3} and r[2] == 4, r)   # revision 3 since 2.183.0 (the text of older builds, tests/test_choices.py oldtext)
-    check("the repair runs one time: a box the player clears stays clear", r[1]["nat"] == [True, False] and r[1]["wis"] is False and r[1]["rev"] == 3, r[1])
+    check("loaded: the language, both skills with Expertise and the save are there, and the 4 Expertise picks are asked", r[0] == {"langs": ["Thieves' Cant"], "nat": [True, True], "sur": [True, True], "wis": True, "rev": 4} and r[2] == 4, r)   # revision 3 since 2.183.0 (the text of older builds, tests/test_choices.py oldtext)
+    check("the repair runs one time: a box the player clears stays clear", r[1]["nat"] == [True, False] and r[1]["wis"] is False and r[1]["rev"] == 4, r[1])
 
 JS_SELECTS = r"""() => Object.fromEntries([...document.querySelectorAll("#wiz-pending select[data-id^='fc:']")].map(s => [s.dataset.id, {label: s.closest(".wiz-pend-row").querySelector(".lbl2").textContent.trim(),
   spell: s.classList.contains("cc-spell"), options: [...s.options].filter(o => o.value).map(o => o.value), groups: [...s.querySelectorAll("optgroup")].map(g => g.label)}]))"""

@@ -65,10 +65,21 @@ def no_race_fix(d):   # the same data without those races, in the main list and 
         d["_meta"] = dict(m, raw={bk: (dict(v, races=keep(v["races"], RACE_FIX.get(bk, ()))) if isinstance(v, dict) and isinstance(v.get("races"), list) else v) for bk, v in m["raw"].items()})
     d.pop("bookRaces", None)
     return d
+def no_bg_growth(d):   # the same data without the 2.186.0 background growth (the extra blocks, the coins), in the main list and in each per-book copy
+    def bare(L):
+        for b in L if isinstance(L, list) else []:
+            if isinstance(b, dict):
+                b.pop("extra", None)
+                if isinstance(b.get("equip"), dict): b["equip"]["gold"] = None
+    bare(d.get("backgrounds"))
+    for v in ((d.get("_meta") or {}).get("raw") or {}).values():
+        if isinstance(v, dict): bare(v.get("backgrounds"))
+    return d
 def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds, no corrected race
     d = no_race_fix(no_item_fix(dict(d))); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
-    solid = lambda bgs: [b for b in bgs if b["name"] not in VARIANT_BG]
+    bare = lambda b: {k: (dict(v, gold=None) if k == "equip" and isinstance(v, dict) else v) for k, v in b.items() if k != "extra"}   # 2.186.0 data growth, not text repair: the extra blocks and the coins of a background
+    solid = lambda bgs: [bare(b) for b in bgs if b["name"] not in VARIANT_BG]
     d["backgrounds"] = solid(d["backgrounds"])
     d["_meta"] = {k: v for k, v in d["_meta"].items() if k not in ("textRev", "dropped2024")}
     if isinstance(d["_meta"].get("raw"), dict):
@@ -428,7 +439,7 @@ async def t_rev2(pw, new, old):
         await page.evaluate("dismissIntro()")
         # 2. the data of the last revision 1 build, repaired in the page
         res = await page.evaluate(HEAL, blob_of(prev)); healed = json.loads(res["out"]); want = json.loads(blob_of(new))
-        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0
+        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d); no_bg_growth(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0, the backgrounds in 2.186.0
         diff = [k for k in want if healed.get(k) != want[k]]
         check(f"rev 2 repair: the 2.181.0 data, repaired in the page, equals the shipped data in every field; a second pass changes nothing; one pass took {res['ms']:.0f} ms", healed == want and res["again"] and res["ms"] < 1500, (diff, res["ms"]))
         # 3. every stat block as a companion: the old build's companion, repaired, against a companion made now

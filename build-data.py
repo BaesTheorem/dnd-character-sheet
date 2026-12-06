@@ -639,7 +639,7 @@ def dragon_ancestry(r):
     return {"kind": "draconic", "choices": choices, "breath": breath} if choices else None
 
 def bg_equipment(b):                                # starting items + gold a background provides
-    items, gold = [], 0.0
+    items, gold, bare = [], 0.0, 0.0
     for group in (b.get("startingEquipment") or []):
         if not isinstance(group, dict): continue
         entries = group["_"] if "_" in group else (next(iter(group.values())) if group else [])  # all of "_", else first choice
@@ -649,8 +649,15 @@ def bg_equipment(b):                                # starting items + gold a ba
                 if nm: items.append({"n": nm, "q": 1})
             elif isinstance(e, dict):
                 if e.get("containsValue"): gold += e["containsValue"] / 100.0   # copper → gp
+                if e.get("value") and not e.get("item"): bare += e["value"] / 100.0   # coins with no pouch ("and 1 sp": Haunted One, Hermit, Investigator, Plaintiff)
                 nm = (render_tags(e.get("displayName") or e.get("special") or "") or (e.get("item") or "").split("|")[0]).strip()   # a "special" line can hold a tag: render it, do not cut it at the tag's "|"
                 if nm: items.append({"n": nm, "q": e.get("quantity", 1) or 1})
+    if bare:                                       # the Equipment line names the coins too: it wins (Investigator: "and 10 gp", the data says 10 cp)
+        line = next((i.get("entry") for e in b.get("entries", []) if isinstance(e, dict) and e.get("type") == "list"
+                     for i in e.get("items", []) if isinstance(i, dict) and str(i.get("name", "")).startswith("Equipment")), "")
+        m = re.search(r"(\d+)\s*(gp|sp|cp)\s*$", render_tags(line) if isinstance(line, str) else "")
+        if m: bare = int(m.group(1)) * {"gp": 1, "sp": 0.1, "cp": 0.01}[m.group(2)]
+    gold += bare
     return {"items": items, "gold": int(gold) if gold == int(gold) else round(gold, 2)}
 
 # 5eTools does not copy these keys from the parent of a `_copy` entry (unless `_preserve` names them).
@@ -694,6 +701,36 @@ def resolve_copy(e, pool, depth=0):
                             if p and x.get(p): x[p] = swap(x[p])
     return out
 
+def _table_lines(t):                                # a roll table as text lines: "Fey Mark (d8)", then "1: text" per row
+    cap = render_tags(t.get("caption") or "") if isinstance(t.get("caption"), str) else ""
+    cols = [render_tags(c) if isinstance(c, str) else "" for c in (t.get("colLabels") or [])]
+    die = cols[0] if cols and re.fullmatch(r"d\d+", cols[0] or "") else ""
+    out = [f"{cap} ({die})" if cap and die else cap] if cap else []
+    def cell(c):
+        if isinstance(c, str): return render_tags(c)
+        if isinstance(c, dict) and isinstance(c.get("roll"), dict):
+            r = c["roll"]; return str(r["exact"]) if "exact" in r else f"{r.get('min')}-{r.get('max')}"
+        return entries_to_text(c)
+    for row in t.get("rows") or []:
+        if isinstance(row, dict): row = row.get("row") or []
+        cs = [cell(c) for c in row]
+        if cs: out.append(cs[0] + ": " + " | ".join(x for x in cs[1:] if x) if len(cs) > 1 else cs[0])
+    return out
+
+def _block_text(entries):                           # entries_to_text, but a table keeps its rows (a background's roll tables)
+    lines = []
+    for x in entries or []:
+        if isinstance(x, dict) and x.get("type") == "table": lines += _table_lines(x)
+        else:
+            t = entries_to_text(x)
+            if t: lines.append(t)
+    return "\n".join(lines)
+
+def _bg_extra_block(e):                             # a named block of a background that is part of the character (Fey Mark, Harrowing Event, Criminal Specialty)
+    n = e.get("name") if isinstance(e, dict) and e.get("type") == "entries" else None
+    if not isinstance(n, str) or n.startswith("Feature:") or n == "Suggested Characteristics": return False
+    return not (n.endswith("Guild Spells") or n.startswith("Building a "))   # the guild spells are applied as spells; "Building a … Character" is advice to the player
+
 def build_backgrounds(raw):
     out = []
     pool = {(str(b.get("name", "")).lower(), str(b.get("source", "")).lower()): b for b in raw.get("background", [])}
@@ -707,6 +744,8 @@ def build_backgrounds(raw):
               "feature": {"name": feat["name"].replace("Feature: ","") if feat else "",
                           "text": entries_to_text(feat.get("entries",[])) if feat else ""},
               "equip": bg_equipment(b)}
+        extra = [{"name": render_tags(e["name"]), "text": _block_text(e.get("entries", []))} for e in b.get("entries", []) if _bg_extra_block(e)]
+        if extra: bg["extra"] = extra
         sp, exp = _extract_spells(b)   # Ravnica guild backgrounds grant a guild-spells list via additionalSpells.expanded
         if sp: bg["spells"] = sp
         if exp: bg["expanded"] = exp
