@@ -322,69 +322,110 @@ def _race_fluff(entries):
     return out
 
 def _race_flavor_map():
-    """name -> [{name,text}] flavor sections, from the book's fluff-races file (if present)."""
+    """(name, book) -> [{name,text}] flavor sections, from the fluff-races file (if present). Every book is in it:
+    a subrace with no lore of its own shows its parent's, and the parent can be in another book."""
     try: fl = load("fluff-races.json")
     except Exception: return {}
-    return {f["name"]: _race_fluff(f.get("entries", []))
-            for f in fl.get("raceFluff", []) if f.get("source") == SRC_TAG and f.get("entries")}
+    return {(f["name"], f.get("source")): _race_fluff(f.get("entries", []))
+            for f in fl.get("raceFluff", []) if f.get("entries")}
+
+# 5eTools stores a subrace as what differs from its parent race, and its site merges the two with these rules
+# (Renderer.race._getMergedSubrace). Until 2.185.0 this file extracted each half and added the results, which is a
+# different rule: a parent trait that the subrace replaces stayed (a Dispater tiefling kept Infernal Legacy), a field
+# that the subrace overrides was summed (a Mark of Storm half-elf got the half-elf's Charisma bonus and its own), and
+# the parent came from the race NAME alone, so a book that prints the race again supplied the wrong one.
+_SUBRACE_DROP = ("subraces", "srd", "srd52", "basicRules", "basicRules2024", "_versions", "hasFluff", "hasFluffImages", "reprintedAs")
+def subrace_name(race_name, sub_name):                 # "Elf (Kaladesh)" + "Vahadar" -> "Elf (Kaladesh; Vahadar)"
+    if not sub_name: return race_name
+    m = re.match(r"^(.*?)\((.*?)\)$", race_name or "")
+    return f"{m.group(1)}({m.group(2)}; {sub_name})" if m else f"{race_name} ({sub_name})"
+def merge_subrace(race, sr):
+    """The race entry that a subrace makes with its parent, as 5eTools itself builds it."""
+    cpy, sr = json.loads(json.dumps(race)), json.loads(json.dumps(sr))
+    for k in _SUBRACE_DROP: cpy.pop(k, None)
+    ow = dict(sr.get("overwrite") or {})
+    if any(isinstance(e, dict) and str((e.get("data") or {}).get("overwrite") or "").lower().strip() == "languages" for e in sr.get("entries") or []):
+        ow["languageProficiencies"] = True             # a subrace that prints its own Languages trait has its own language list. 5eTools sets the flag on the human with the Mark of Finding and not on the half-orc, which then also keeps Orc
+    cpy["name"] = subrace_name(cpy.get("name"), sr.pop("name", None))
+    sr.pop("raceName", None); sr.pop("raceSource", None)
+    if sr.get("ability") is not None:                  # records merge index by index: Dwarf {con 2} + Hill {wis 1} = {con 2, wis 1}
+        if ow.get("ability") or not cpy.get("ability"): cpy["ability"] = [{} for _ in sr["ability"]]
+        if len(cpy["ability"]) != len(sr["ability"]): raise ValueError(f"{cpy['name']}: the race and the subrace have ability lists of different lengths")
+        for k, o in enumerate(sr.pop("ability")): cpy["ability"][k].update(o)
+    if sr.get("entries") is not None:                  # a trait with data.overwrite takes the place of the parent trait of that name
+        ents = cpy.setdefault("entries", [])
+        for ent in sr.pop("entries"):
+            target = (ent.get("data") or {}).get("overwrite") if isinstance(ent, dict) else None
+            at = next((k for k, e in enumerate(ents) if isinstance(e, dict) and str(e.get("name") or "").lower().strip() == str(target).lower().strip()), None) if target else None
+            if at is None: ents.append(ent)
+            else: ents[at] = ent
+    for k in ("traitTags", "languageProficiencies"):
+        if sr.get(k) is not None: cpy[k] = sr[k] if ow.get(k) else (cpy.get(k) or []) + sr[k]; del sr[k]
+    if sr.get("skillProficiencies") is not None:
+        mine, theirs = cpy.get("skillProficiencies"), sr.pop("skillProficiencies")
+        if not mine or ow.get("skillProficiencies"): cpy["skillProficiencies"] = theirs
+        else:
+            if len(mine) > 1 or len(theirs) > 1: raise ValueError(f"{cpy['name']}: a skill choice list with more than one record does not merge")
+            mine[0].update(theirs[0])
+    cpy.update(sr)                                     # each other field of the subrace replaces the parent's (speed, darkvision, resist, additionalSpells, ...)
+    return {k: v for k, v in cpy.items() if v is not None}   # a field that the subrace sets to null is gone
+
+def _race_out(r, fl):
+    """One race of the sheet from one 5eTools race entry: a plain race, or a subrace already merged with its parent."""
+    ro = {"name": r["name"], "ability": list(r.get("ability") or []),
+          "size": "/".join(SIZE.get(s, s) for s in r.get("size", [])) or "Medium",
+          "speed": _speed(r), "speedExtra": _speed_extra(r), "traits": _traits(r.get("entries", [])), "featGrants": feat_grants(r), "prof": prof_block(r), "resist": damage_resist(r),
+          "darkvision": r.get("darkvision") or 0, "langChoose": lang_choose(r), "spells": _race_spell_names(r), "flavor": fl}
+    for k, v in ro["prof"].items():                    # a merged race can name a language two times (the parent's Common and the subrace's)
+        if isinstance(v, list): ro["prof"][k] = list(dict.fromkeys(v))
+    rexp, anc = _extract_spells(r)[1], dragon_ancestry(r)
+    if rexp: ro["expanded"] = rexp   # e.g. dragonmark "Spells of the Mark"
+    if anc: ro["ancestry"] = anc     # full {kind, choices, breath}: the ancestry picker and the breath-weapon attack (Draconblood and Ravenite print their own table)
+    nw = natural_weapons(ro["traits"])   # claws/horns/bite… → feature-attack rows
+    if nw: ro["naturalWeapons"] = nw
+    return ro
+
+def race_pool(raw):
+    """{(name, source): entry} for each 2014 race, with a `_copy` entry filled from the entry it copies. A 2024 race
+    never goes in: it shares races.json with the 2014 ones."""
+    every = {(str(r.get("name", "")).lower(), str(r.get("source", "")).lower()): r for r in raw.get("race", [])}
+    return {(r["name"], r.get("source")): resolve_copy(r, every) for r in raw.get("race", []) if not is_2024(r)}
+
+def subrace_copy(s, raw):
+    """A `_copy` subrace filled from the subrace it copies (Amonkhet's human copies the PHB variant human). The copied
+    entry is named by its own name and book and by its parent's."""
+    c = s.get("_copy")
+    if not c: return s
+    src = next((x for x in raw.get("subrace", []) if x is not s and x.get("name") == c.get("name") and x.get("source") == c.get("source")
+                and x.get("raceName") == c.get("raceName") and (x.get("raceSource") or "PHB") == (c.get("raceSource") or "PHB")), None)
+    if src is None: return s
+    return resolve_copy(dict(s, _copy=dict(c, name="\x00", source="\x00")), {("\x00", "\x00"): src})
+
+def merged_races(raw):
+    """[(entry, book, parent)]: each 2014 race of races.json as a whole 5etools entry. entry = the race, or the subrace
+    merged with its parent. parent = the parent entry of a named subrace, None for a race. The mirror of etMergedRaces
+    in index.html."""
+    out, pool = [], race_pool(raw)
+    subs = [s for s in map(lambda x: subrace_copy(x, raw), raw.get("subrace", [])) if not is_2024(s) and s.get("raceName")]
+    for (name, source), r in pool.items():
+        plain = next((s for s in subs if not s.get("name") and (s.get("source") or source) == source and s["raceName"] == name and (s.get("raceSource") or "PHB") == source), None)
+        out.append((merge_subrace(r, plain) if plain else r, source, None))   # an unnamed subrace is the standard form of its race
+    for s in subs:
+        if not s.get("name"): continue
+        parent = pool.get((s["raceName"], s.get("raceSource") or "PHB"))   # the parent by name AND book: MPMM prints Aasimar and Shifter again, and their subraces belong to the older book
+        if parent is None: continue
+        out.append((merge_subrace(parent, s), s.get("source") or parent.get("source"), parent))   # a subrace with no book of its own is in its parent's
+    return out
 
 def build_races(raw):
-    out, bases, base_idx = [], {}, {}
-    flavor = _race_flavor_map()
-    for r in raw.get("race", []):
-        if is_2024(r): continue   # never ingest XPHB/2024 races: they share races.json with 2014 and, keyed by name, would overwrite the base and leak (e.g. Elf -> "Elven Lineage")
-        ab = list(r.get("ability") or [])
-        fg = feat_grants(r); pf = prof_block(r); rs = damage_resist(r)
-        dv, lc = r.get("darkvision") or 0, lang_choose(r)
-        rsp = _race_spell_names(r); rsx = _speed_extra(r); fl = flavor.get(r["name"], []); rexp = _extract_spells(r)[1]
-        anc = dragon_ancestry(r)   # Dragonborn: structured draconic ancestry choices (breath weapon + resistance)
-        bases[r["name"]] = {"ability": ab, "size": "/".join(SIZE.get(s, s) for s in r.get("size", [])) or "Medium", "speed": _speed(r), "speedExtra": rsx, "traits": _traits(r.get("entries", [])), "featGrants": fg, "prof": pf, "resist": rs, "darkvision": dv, "langChoose": lc, "spells": rsp, "expanded": rexp, "flavor": fl, "ancestry": anc}
-        if not is_src(r): continue    # keep EVERY race in `bases` (any book) so a cross-book subrace inherits its parent; only output THIS book's races
-        base_idx[r["name"]] = len(out)
-        ro = {"name": r["name"], "ability": ab,
-              "size": "/".join(SIZE.get(s, s) for s in r.get("size", [])) or "Medium",
-              "speed": _speed(r), "speedExtra": rsx, "traits": _traits(r.get("entries", [])), "featGrants": fg, "prof": pf, "resist": rs,
-              "darkvision": dv, "langChoose": lc, "spells": rsp, "flavor": fl}
-        if rexp: ro["expanded"] = rexp   # e.g. dragonmark "Spells of the Mark"
-        if anc: ro["ancestry"] = anc   # full {kind, choices, breath} — drives the ancestry picker + breath-weapon attack
-        nw = natural_weapons(ro["traits"])   # claws/horns/bite… → feature-attack rows
-        if nw: ro["naturalWeapons"] = nw
-        out.append(ro)
-    for s in raw.get("subrace", []):
-        if not is_src(s) or is_2024(s): continue
-        parent = s.get("raceName")
-        sdv, slc = s.get("darkvision") or 0, lang_choose(s)
-        if not s.get("name"):                       # unnamed "standard" subrace -> fold into base option
-            i = base_idx.get(parent)
-            if i is not None:
-                out[i]["ability"] = (out[i]["ability"] or []) + (s.get("ability") or [])
-                out[i]["traits"]  = (out[i]["traits"] or []) + _traits(s.get("entries", []))
-                out[i]["featGrants"] = (out[i].get("featGrants") or 0) + feat_grants(s)
-                out[i]["prof"]    = _merge_prof(out[i].get("prof"), prof_block(s))
-                out[i]["resist"]  = (out[i].get("resist") or []) + damage_resist(s)
-                out[i]["darkvision"] = max(out[i].get("darkvision") or 0, sdv)
-                out[i]["langChoose"] = (out[i].get("langChoose") or 0) + slc
-                out[i]["spells"] = (out[i].get("spells") or []) + _race_spell_names(s)
-            continue
-        base = bases.get(parent, {})               # named subrace -> "Race (Subrace)", base + subrace
-        sexp = (base.get("expanded") or []) + _extract_spells(s)[1]   # dragonmark subraces add a "Spells of the Mark" expanded list
-        so = {"name": f"{parent} ({s['name']})",
-              "ability": (base.get("ability") or []) + (s.get("ability") or []),
-              "size": base.get("size", ""), "speed": _speed(s) if s.get("speed") is not None else base.get("speed", 30),
-              "speedExtra": _speed_extra(s) if s.get("speed") is not None else base.get("speedExtra", ""),
-              "subraceOf": parent,
-              "traits": (base.get("traits") or []) + _traits(s.get("entries", [])),
-              "featGrants": (base.get("featGrants") or 0) + feat_grants(s),
-              "prof": _merge_prof(base.get("prof"), prof_block(s)),
-              "resist": (base.get("resist") or []) + damage_resist(s),
-              "darkvision": max(base.get("darkvision") or 0, sdv), "langChoose": (base.get("langChoose") or 0) + slc,
-              "spells": (base.get("spells") or []) + _race_spell_names(s),
-              "flavor": flavor.get(f"{parent} ({s['name']})", base.get("flavor", []))}
-        if sexp: so["expanded"] = sexp
-        sanc = dragon_ancestry(s) or base.get("ancestry")   # Draconblood/Ravenite inherit draconic ancestry from base Dragonborn
-        if sanc: so["ancestry"] = sanc
-        snw = natural_weapons(so["traits"])
-        if snw: so["naturalWeapons"] = snw
+    out, flavor = [], _race_flavor_map()
+    for m, source, parent in merged_races(raw):
+        if source != SRC_TAG: continue
+        if parent is None: out.append(_race_out(m, flavor.get((m["name"], SRC_TAG), []))); continue
+        fl = flavor.get((m["name"], SRC_TAG))
+        if fl is None: fl = flavor.get((parent["name"], parent.get("source")), [])   # a subrace with no lore of its own shows its parent's
+        so = _race_out(m, fl)
+        so["subraceOf"], so["psrc"] = parent["name"], parent.get("source")   # psrc: the parent's book. It also tells the app that this entry is whole (resolveSubraces adds nothing to it)
         out.append(so)
     for o in out:
         if "custom lineage" in o["name"].lower(): o["variableSkillDarkvision"] = True   # TCE: skill OR darkvision
@@ -618,7 +659,7 @@ def resolve_copy(e, pool, depth=0):
     """A `_copy` entry with the fields of its parent: {(name, source) lowercased: entry} is the pool. A variant background
     ("Variant Noble (Knight)") holds only what differs from its parent, so without this it is an empty shell: no skills,
     no tools, no feature, no equipment. Array mods: replaceArr and insertArr (the two that backgrounds use), appendArr
-    and prependArr."""
+    and prependArr, and replaceTxt (a race that swaps a word in the text it copies)."""
     c = e.get("_copy")
     if not c or depth > 5: return e
     parent = pool.get((str(c.get("name", "")).lower(), str(c.get("source", "")).lower()))
@@ -639,6 +680,18 @@ def resolve_copy(e, pool, depth=0):
             elif mode == "insertArr": i = m.get("index", len(arr)); arr[i:i] = items
             elif mode == "appendArr": arr.extend(items)
             elif mode == "prependArr": arr[0:0] = items
+            elif mode == "replaceTxt":                 # in each plain string of the list, and in the entries of each record
+                rx, to = re.compile(str(m.get("replace", "")), re.I if "i" in str(m.get("flags") or "") else 0), str(m.get("with", ""))
+                def swap(v):
+                    if isinstance(v, str): return rx.sub(lambda _: to, v)
+                    if isinstance(v, list): return [swap(x) for x in v]
+                    return {k: swap(x) for k, x in v.items()} if isinstance(v, dict) else v
+                props = m.get("props") or [None, "entries", "headerEntries", "footerEntries"]
+                for k, x in enumerate(arr):
+                    if isinstance(x, str): arr[k] = swap(x) if None in props else x
+                    elif isinstance(x, dict):
+                        for p in props:
+                            if p and x.get(p): x[p] = swap(x[p])
     return out
 
 def build_backgrounds(raw):

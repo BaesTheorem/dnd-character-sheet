@@ -19,7 +19,8 @@ BASE = "c41768e"   # 2.171.0
 LOST = "eccde6f"   # 2.171.1
 PREV = "9c82296"   # 2.181.0, the last release at text revision 1
 PREV_ITEMS = "6369c23"   # 2.183.0, the last release with 2024 values in the item tables
-REV = 3            # the text revision of this build (TEXT_REV in index.html)
+PREV_RACES = "5365a23"   # 2.184.0, the last release with the old race tables
+REV = 4            # the text revision of this build (TEXT_REV in index.html)
 ET_DATA = Path(os.path.expanduser(os.environ.get("FIVETOOLS_DATA", "~/My Drive/5etools/data")))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}   # the same list as tests/test_choices.py
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -55,8 +56,17 @@ def no_item_fix(d):   # the same data without those values, in the main tables a
             elif isinstance(v, list): src[t] = [e for e in v if (e.get("n") if isinstance(e, dict) else e) not in names]
     if isinstance(d.get("_meta"), dict): d["_meta"].pop("dropped2024", None)
     return d
-def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds
-    d = no_item_fix(dict(d)); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
+RACE_FIX = {}   # {book, or "" for the main list: names}: the races that 2.185.0 corrected by data (tests/test_races.py judges each one). main() reads the names from the two builds
+def no_race_fix(d):   # the same data without those races, in the main list and in each per-book copy, and without the carrier for older copies
+    keep = lambda L, names: [r for r in L if r.get("name") not in names]
+    if isinstance(d.get("races"), list): d["races"] = keep(d["races"], RACE_FIX.get("", ()))
+    m = d.get("_meta")
+    if isinstance(m, dict) and isinstance(m.get("raw"), dict):
+        d["_meta"] = dict(m, raw={bk: (dict(v, races=keep(v["races"], RACE_FIX.get(bk, ()))) if isinstance(v, dict) and isinstance(v.get("races"), list) else v) for bk, v in m["raw"].items()})
+    d.pop("bookRaces", None)
+    return d
+def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds, no corrected race
+    d = no_race_fix(no_item_fix(dict(d))); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
     solid = lambda bgs: [b for b in bgs if b["name"] not in VARIANT_BG]
     d["backgrounds"] = solid(d["backgrounds"])
@@ -418,7 +428,7 @@ async def t_rev2(pw, new, old):
         await page.evaluate("dismissIntro()")
         # 2. the data of the last revision 1 build, repaired in the page
         res = await page.evaluate(HEAL, blob_of(prev)); healed = json.loads(res["out"]); want = json.loads(blob_of(new))
-        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d)   # the item tables changed by data in 2.184.0
+        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0
         diff = [k for k in want if healed.get(k) != want[k]]
         check(f"rev 2 repair: the 2.181.0 data, repaired in the page, equals the shipped data in every field; a second pass changes nothing; one pass took {res['ms']:.0f} ms", healed == want and res["again"] and res["ms"] < 1500, (diff, res["ms"]))
         # 3. every stat block as a companion: the old build's companion, repaired, against a companion made now
@@ -436,7 +446,7 @@ async def t_rev2(pw, new, old):
         check(f"rev 2 character: each of {r['n']} stat blocks as a companion of the 2.181.0 build, repaired, equals the companion this build makes ({r['changed']} differed before the repair); a second repair changes nothing",
               r["n"] > 1000 and r["changed"] > 300 and r["nbad"] == 0 and r["twice"], (r["nbad"], r["bad"], r["twice"]))
         # 4. every class, race, feat and background text that revision 2 changed, as a feature card and as a limited-feature tooltip
-        pairs = [p for p in changed_texts(P, N, ("classes", "races", "feats", "backgrounds", "optionalFeatures")) if "\n\n" not in p[1] and ". " not in p[0]]
+        pairs = [p for p in changed_texts(no_race_fix(dict(P)), no_race_fix(dict(N)), ("classes", "races", "feats", "backgrounds", "optionalFeatures")) if "\n\n" not in p[1] and ". " not in p[0]]   # a race that 2.185.0 corrected is repaired by race, not by text (tests/test_races.py)
         data = {"features": "\n\n".join(f"{n}. {o}" for n, o, w in pairs), "lfDesc": [o for n, o, w in pairs]}
         data.update({f"lfname-{i}": n for i, (n, o, w) in enumerate(pairs)})
         d = await page.evaluate("(d) => { healCharacterText(d); return d; }", data)
@@ -533,7 +543,7 @@ async def t_items(pw, new, old):
         up = await boot(await b.new_context(user_agent=UA), (work / "updated.html").as_uri())
         r = await up.evaluate(STATE_ITEMS); ra = r["rows"]
         check(f"items update: the new file runs this build's code (text revision {REV}, the old copy ran {before.get('code')}), its data is at revision {REV}, and no per-book copy holds a 2024 Armor Class entry",
-              r["code"] == REV and before.get("code") == REV - 1 and r["rev"] == REV and r["rawAc"] == 0 and r["topAc"] == 0 and not up.errs, (r["code"], before.get("code"), r["rev"], r["rawAc"], up.errs))
+              r["code"] == REV and before.get("code") == 2 and r["rev"] == REV and r["rawAc"] == 0 and r["topAc"] == 0 and not up.errs, (r["code"], before.get("code"), r["rev"], r["rawAc"], up.errs))
         check("items update: the character's rows follow the 2014 text (3 charges on the Medallion of Thoughts, save DC 15 on the Wand of Web, 36 charges and no save DC on the Cube of Force, no row for the 2024 staff), and the repair is saved",
               r["name"] == "Item Holder" and ra.get("Medallion of Thoughts (save DC 13)") == "3 / Dawn" and ra.get("Wand of Web (save DC 15)") == "7 / Dawn" and "Wand of Web (save DC 13)" not in ra
               and ra.get("Cube of Force") == "36 / Dawn" and "Cube of Force (save DC 17)" not in ra and "Enspelled Staff (Level 1)" not in ra and r["crev"] == REV and r["saved"] == REV, (ra, r["crev"], r["saved"]))
@@ -582,6 +592,9 @@ async def main():
         flat = lambda v: {e["n"]: e["b"] for e in v} if isinstance(v, list) else (v or {})
         pairs = [(was.get(t), now.get(t))] + [(d.get(t), (now["_meta"]["raw"].get(bk) or {}).get(t)) for bk, d in was["_meta"]["raw"].items()]
         ITEM_FIX[t] = {n for a, b in pairs for n in set(flat(a)) | set(flat(b)) if flat(a).get(n) != flat(b).get(n)}
+    prev = json.loads(blob_of(old_html(PREV_RACES))); by = lambda L: {r["name"]: r for r in L or []}
+    for bk, (a, b) in [("", (prev.get("races"), now.get("races")))] + [(bk, ((prev["_meta"]["raw"].get(bk) or {}).get("races"), (now["_meta"]["raw"].get(bk) or {}).get("races"))) for bk in set(prev["_meta"]["raw"]) | set(now["_meta"]["raw"])]:
+        RACE_FIX[bk] = {n for n in set(by(a)) | set(by(b)) if by(a).get(n) != by(b).get(n)}
     VARIANT_BG.update(b["name"] for b in json.loads(blob_of(old))["backgrounds"] if not (b.get("feature") or {}).get("name") and b["name"] != "Custom Background")
     async with async_playwright() as pw:
         for n in names:
