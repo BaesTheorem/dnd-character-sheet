@@ -14,7 +14,7 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [equip] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -228,6 +228,60 @@ def expected_bg_languages():
             if lp.get("anyStandard") and re.match(r"(One of your choice|Choose one)\b", text): single.append(b["name"])
     return {"other": dict(sorted(other.items())), "single": sorted(set(single)), "either": dict(sorted(either.items())), "toolOrLang": sorted(set(tool_or_lang))}
 
+EQUIP_KIND = {"toolArtisan": "artisan", "instrumentMusical": "instrument", "setGaming": "gaming"}
+
+def _equip_entry(b, by, depth=0):
+    """the printed "Equipment" line of a background, tags removed (the line of the `_mod` of a `_copy` entry, or else the line of its parent)"""
+    found = []
+    def walk(e):
+        if isinstance(e, dict):
+            if str(e.get("name", "")).rstrip(":") == "Equipment" and "entry" in e: found.append(_strip_tags(json.dumps(e["entry"], ensure_ascii=False)).strip('"'))
+            for v in e.values(): walk(v)
+        elif isinstance(e, list):
+            for v in e: walk(v)
+    walk({k: v for k, v in b.items() if k != "fluff"})
+    if found or "_copy" not in b or depth > 4: return found[0] if found else ""
+    parent = by.get((b["_copy"]["name"], b["_copy"].get("source")))
+    return _equip_entry(parent, by, depth + 1) if parent else ""
+
+def expected_bg_equip():
+    """{background: [slot, …]}: the equipment of a 2014 background that the player chooses (2.190.0). A slot is a list
+       of options, and an option is {"n": item, "q": number} or {"t": kind} (one item of that kind: "artisan",
+       "instrument", "gaming", "weapon"). "more" holds the other items of an option with more than one item. The sources are the `startingEquipment` of backgrounds.json: a group with
+       more than one key is an either-or, and an `equipmentType` entry is one item of a kind. The first option of an
+       either-or is the item that the baked data holds. A variant whose printed Equipment line gives a weapon of the
+       player's choice where its parent gives an instrument has the kind "weapon" (the Gladiator)."""
+    all_bg = [b for b in json.loads((DATA_DIR / "backgrounds.json").read_text(encoding="utf-8"))["background"] if not is_2024(b)]
+    by = {(b["name"], b.get("source")): b for b in all_bg}
+    def equip(b, depth=0):
+        if "startingEquipment" in b or "_copy" not in b or depth > 4: return b.get("startingEquipment") or []
+        parent = by.get((b["_copy"]["name"], b["_copy"].get("source")))
+        return equip(parent, depth + 1) if parent else []
+    def option(es):
+        assert len(es) == 1, es
+        e = es[0]
+        if isinstance(e, str): return {"n": e.split("|")[0].strip(), "q": 1}
+        if "equipmentType" in e: return {"t": EQUIP_KIND[e["equipmentType"]]}
+        return {"n": (_strip_tags(e.get("displayName") or e.get("special") or "") or (e.get("item") or "").split("|")[0]).strip(), "q": e.get("quantity", 1) or 1}
+    out = {}
+    for b in all_bg:
+        slots = []
+        for g in equip(b):
+            if len(g) > 1: slots.append([option(g[k]) for k in sorted(g)])
+            else: slots += [[option([e])] for e in g.get("_", []) if isinstance(e, dict) and "equipmentType" in e]
+        line = _equip_entry(b, by)
+        kinds = [i for i, sl in enumerate(slots) if len(sl) == 1 and sl[0].get("t")]
+        if "_copy" in b and re.search(r"\bweapon\b[^()]*\(one of your choice\)", line):
+            assert len(kinds) == 1 and "instrument" not in line, (b["name"], line, slots)
+            slots[kinds[0]] = [{"t": "weapon"}]
+        if "_copy" in b and re.search(r"\(one of your choice\) or a mule and cart\b", line):   # the Guild Merchant: the two items in the place of the tools
+            assert len(kinds) == 1 and slots[kinds[0]] == [{"t": "artisan"}], (b["name"], line, slots)
+            slots[kinds[0]] = [{"t": "artisan"}, {"n": "Mule", "q": 1, "more": [{"n": "Cart", "q": 1}]}]
+        if slots:
+            assert out.get(b["name"], slots) == slots, b["name"]
+            out[b["name"]] = slots
+    return dict(sorted(out.items()))
+
 # ---- oracle 4: the choices of a background -------------------------------------------------------------------------
 ANY_TOOL = {"anyGamingSet": "gaming", "anyMusicalInstrument": "instrument", "anyArtisansTool": "artisan", "gaming set": "gaming", "musical instrument": "instrument"}
 ANY_TEXT = {"anyGamingSet": "gaming set of your choice", "anyMusicalInstrument": "musical instrument of your choice", "anyArtisansTool": "artisan's tools of your choice"}
@@ -352,6 +406,7 @@ def emit():
     print("  const SUBCLASS_SPELL_GROUPS = /*@GEN*/" + dumps(expected_groups()) + "/*@END*/;")
     print("  const LANGUAGE_TYPES = /*@GEN*/" + dumps(expected_languages()) + "/*@END*/;")
     print("  const BG_LANGUAGE_FACTS = /*@GEN*/" + dumps(expected_bg_languages()) + "/*@END*/;")
+    print("  const BG_EQUIP_PICKS = /*@GEN*/" + dumps(expected_bg_equip()) + "/*@END*/;")
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     print("  const BG_TOOL_SETS = /*@GEN*/" + dumps(expected_bg_tool_sets(html)) + "/*@END*/;")
     print("  const FEAT_SKILLS = /*@GEN*/" + dumps(expected_feat_skills(html)) + "/*@END*/;")
@@ -1327,12 +1382,63 @@ async def run_origin(page, get_prev, html):
     check("origin: a class changed after the Skills step does not keep the picks of the first class; 2.188.0 keeps them (control)", w1 == [] and len(w0) == 4, (w1, w0))
     check("origin: no page error in the control build", old.errs == [], old.errs)
 
+# ---- equipment picks of a background (2.190.0) ----------------------------------------------------------------------
+PREV_EQUIP = "511c0e8"   # 2.189.0, the control for these checks
+JS_EINV = r"""() => [...document.querySelectorAll('input[id^="invname-"]')].filter(e => e.value).map(e => (($("invqty-" + e.id.slice(8)) || {}).value || "1") + " " + e.value)"""
+JS_EPICKERS = r"""() => [...document.querySelectorAll(".bg-equip")].map(s => ({v: s.value, first: s.options[0].textContent, groups: [...s.querySelectorAll("optgroup")].map(g => g.label), opts: [...s.options].map(o => o.value).filter(Boolean)}))"""
+JS_ETABLE = r"""() => { const names = new Set(DATA.itemNames.map(x => String(x.name || x).toLowerCase())), out = {badFirst: [], unknown: [], n: 0};
+  DATA.backgrounds.forEach(b => { const slots = BG_EQUIP_PICKS[b.name]; if(!slots) return; out.n++;
+    slots.forEach(sl => { const a = sl[0]; if(a.n != null && !(b.equip.items || []).some(i => i.n === a.n && (i.q || 1) === a.q)) out.badFirst.push(b.name);
+      sl.forEach(o => { if(o.t) (o.t === "weapon" ? DATA.weapons.map(w => w.name) : toolKindNames(o.t)).forEach(n => { if(!names.has(n.toLowerCase())) out.unknown.push(n); });
+        (o.more || []).concat(o.more ? [o] : []).forEach(x => { if(!names.has(x.n.toLowerCase())) out.unknown.push(x.n); }); }); }); });
+  return out; }"""
+
+async def run_equip(page, get_prev, html):
+    old = await get_prev(PREV_EQUIP); table = expected_bg_equip()
+    t = await page.evaluate(JS_ETABLE)
+    check(f"equip: for each baked background with a pick ({t['n']}), the first item of an either-or is in the baked items, and each item of a kind is an item of the data", t["n"] >= 20 and t["badFirst"] == [] and t["unknown"] == [], t)
+    async def build(p, bg, picks, new=True):
+        """a new Human Fighter with the background: [the pickers, what the build put in the inventory]"""
+        await p.evaluate(JS_OSTART, ["Human", "Fighter"]); await p.evaluate("() => { wizEquip = 'gold'; }")   # no class equipment: its picks are the state of the page, not of the build
+        before = await p.evaluate(JS_EINV); await p.evaluate(JS_OBG, bg)
+        shown = await p.evaluate(JS_EPICKERS) if new else []
+        for i, v in picks: await p.evaluate(JS_OSET, [".bg-equip", i, v])
+        await p.evaluate(JS_OCLOSE); after = await p.evaluate(JS_EINV)
+        for x in before: after.remove(x)
+        return shown, after
+    def minus(a, b):
+        a = list(a)
+        for x in b: a.remove(x)
+        return sorted(a)
+    for bg, picks, gain, lose, why in (
+        ("Entertainer", [(0, "Lute")], ["1 Lute"], [], "an Entertainer gets the instrument"),
+        ("Variant Entertainer (Gladiator)", [(0, "Trident")], ["1 Trident"], [], "a Gladiator gets the weapon"),
+        (GUILD_MERCHANT, [(0, "i:1")], ["1 Cart", "1 Mule"], [], "a Guild Merchant gets the mule and the cart"),
+        ("Folk Hero", [(0, "Smith's Tools")], ["1 Smith's Tools"], [], "a Folk Hero gets the tools"),
+        ("Far Traveler", [(0, "Dice Set")], ["1 Dice Set"], [], "a Far Traveler gets the gaming set"),
+        ("Acolyte", [(0, "i:1")], ["1 prayer wheel"], ["1 prayer book"], "an Acolyte gets the prayer wheel and no prayer book"),
+        ("Charlatan", [(0, "i:2")], ["1 deck of marked cards"], ["10 stoppered bottles filled with colored liquid"], "a Charlatan gets the cards and no bottles"),
+        ("Acolyte", [], [], [], "an Acolyte with no change gets the items of the older version"),
+        ("Entertainer", [], [], [], "an Entertainer with no pick gets the items of the older version"),
+        ("Sage", [], [], [], "a Sage has no picker and gets the items of the older version")):
+        _, was = await build(old, bg, [], new=False); shown, now = await build(page, bg, picks)
+        ok = len(shown) == len(table.get(bg, [])) and minus(now + lose, was) == sorted(gain)
+        check(f"equip: {why} ({bg})", ok, (shown, was, now))
+    shown, _ = await build(page, "Variant Entertainer (Gladiator)", [])
+    check("equip: the Gladiator's picker gives the simple and the martial weapons, the trident and the net with them", len(shown) == 1 and shown[0]["groups"] == ["Simple weapons", "Martial weapons"] and {"Trident", "Net"} <= set(shown[0]["opts"]) and "Lute" not in shown[0]["opts"], shown)
+    await build(page, "Entertainer", [(0, "Lute")]); inv = await page.evaluate(JS_EINV)
+    await page.evaluate("openWizard()"); await page.evaluate(JS_OSTEP, 5); n = len(await page.evaluate(JS_EPICKERS)); await page.evaluate(JS_OCLOSE)
+    check("equip: an Edit shows no equipment picker and changes no inventory row", n == 0 and await page.evaluate(JS_EINV) == inv, (n, inv))
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if "registry" in which:
         check("SUBCLASS_SPELL_GROUPS = the table computed from the class files", js_table(html, "SUBCLASS_SPELL_GROUPS") == expected_groups())
         check("LANGUAGE_TYPES = the PHB rows of languages.json", js_table(html, "LANGUAGE_TYPES") == expected_languages())
         check("BG_LANGUAGE_FACTS = the printed Languages lines of backgrounds.json", js_table(html, "BG_LANGUAGE_FACTS") == expected_bg_languages())
+        eq = expected_bg_equip()
+        check("BG_EQUIP_PICKS = the either-or groups and the items of a kind in the startingEquipment of backgrounds.json (the Gladiator: a weapon, the Guild Merchant: a mule and a cart)",
+              js_table(html, "BG_EQUIP_PICKS") == eq and eq.get("Variant Entertainer (Gladiator)") == [[{"t": "weapon"}]] and eq.get(GUILD_MERCHANT, [[]])[0][1:] == [{"n": "Mule", "q": 1, "more": [{"n": "Cart", "q": 1}]}], eq.get(GUILD_MERCHANT))
         sets = expected_bg_tool_sets(html)
         check("BG_TOOL_SETS = the tool table of each background with more than one tool block (House Agent: 13 houses)", js_table(html, "BG_TOOL_SETS") == sets and len(sets.get("House Agent", {}).get("sets", [])) == 13, sets)
         n, bad = baker_backgrounds(html)
@@ -1364,6 +1470,7 @@ async def main(which):
             if "feats" in which: await run_feats(page, get_prev, html)
             if "oldtext" in which: await run_oldtext(page, base, get_prev)
             if "origin" in which: await run_origin(page, get_prev, html)
+            if "equip" in which: await run_equip(page, get_prev, html)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -1371,5 +1478,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin", "equip"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

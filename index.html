@@ -2526,7 +2526,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.189.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.190.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3774,11 +3774,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v675 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v676 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.189.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.190.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3786,6 +3786,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v676", semver:"2.190.0", items:[
+      "The Background step of a new character now lets you choose the equipment that a background leaves to you: the musical instrument of an Entertainer, the artisan's tools of a Folk Hero or Guild Artisan, the gaming set of a Gambler, and the same for 15 backgrounds in all. Before this change, these items did not go in the inventory.",
+      "A Gladiator chooses a weapon in the place of the Entertainer's instrument, and a Guild Merchant can take a mule and a cart in the place of the artisan's tools.",
+      "A background with an either-or item now asks which one you want (the prayer book or prayer wheel of an Acolyte, the dice or cards of a Soldier, the con tools of a Charlatan). The first item stays the default."]},
     {v:"v675", semver:"2.189.0", items:[
       "The builder now offers a second proficiency when your background gives a skill or tool that your race or class also gives (Player's Handbook, chapter 4). A rogue with the Criminal background, for example, can take a different tool in the place of the second thieves' tools. The pickers are on the Background step. Choose \"No other\" to keep things as they are.",
       "A proficiency from two sources with no answer shows in the banner at the top. An older character shows it after the next Edit Character.",
@@ -16069,6 +16073,10 @@
   // if you already speak X", and a tool pick that a language can take ("…, or an additional language", toolOrLang).
   const LANGUAGE_TYPES = /*@GEN*/{"standard":["Common","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Orc"],"exotic":["Abyssal","Celestial","Deep Speech","Draconic","Infernal","Primordial","Sylvan","Undercommon"],"secret":["Druidic","Thieves' Cant"],"monster":["Aarakocra","Blink Dog","Bullywug","Deep Crow","Giant Eagle","Giant Elk","Giant Owl","Gith","Gnoll","Grell","Grung","Homarid","Hook Horror","Ice Toad","Ixitxachitl","Kruthik","Modron","Otyugh","Qualith","Sahuagin","Slaad","Thri-kreen","Tlincalli","Troglodyte","Umber Hulk","Vegepygmy","Winter Wolf","Worg","Yeti","Yikaria"]}/*@END*/;
   const BG_LANGUAGE_FACTS = /*@GEN*/{"other":{"Boros Legionnaire":"Minotaur","Golgari Agent":"Kraul","Izzet Engineer":"Vedalken","Selesnya Initiate":"Loxodon"},"single":["Feylost"],"either":{"Clan Crafter":"Dwarvish"},"toolOrLang":["Variant Guild Artisan (Guild Merchant)"]}/*@END*/;
+  // The equipment of a background that the player chooses (2.190.0), from the startingEquipment of the source data. One
+  // slot = a list of options. An option is {n, q} (an item; "more" = its other items) or {t} (one item of a kind:
+  // "artisan", "instrument", "gaming", "weapon"). The first option of an either-or is the item in the baked data.
+  const BG_EQUIP_PICKS = /*@GEN*/{"Acolyte":[[{"n":"prayer book","q":1},{"n":"prayer wheel","q":1}]],"Athlete":[[{"n":"bronze discus","q":1},{"n":"leather ball","q":1}],[{"n":"lucky charm","q":1},{"n":"past trophy","q":1}]],"Baldur's Gate Acolyte":[[{"n":"prayer book","q":1},{"n":"prayer wheel","q":1}]],"Baldur's Gate Charlatan":[[{"n":"stoppered bottles filled with colored liquid","q":10},{"n":"set of weighted dice","q":1},{"n":"deck of marked cards","q":1},{"n":"signet ring of an imaginary duke","q":1}]],"Baldur's Gate Entertainer":[[{"t":"instrument"}]],"Baldur's Gate Folk Hero":[[{"t":"artisan"}]],"Baldur's Gate Guild Artisan":[[{"t":"artisan"}]],"Baldur's Gate Soldier":[[{"n":"bone dice set","q":1},{"n":"playing card set","q":1}]],"Charlatan":[[{"n":"stoppered bottles filled with colored liquid","q":10},{"n":"set of weighted dice","q":1},{"n":"deck of marked cards","q":1},{"n":"signet ring of an imaginary duke","q":1}]],"Clan Crafter":[[{"t":"artisan"}]],"Entertainer":[[{"t":"instrument"}]],"Failed Merchant":[[{"t":"artisan"}]],"Far Traveler":[[{"t":"instrument"},{"t":"gaming"}]],"Feylost":[[{"t":"instrument"}]],"Fisher":[[{"n":"favorite fishing lure","q":1},{"n":"oiled leather wading boots","q":1}]],"Folk Hero":[[{"t":"artisan"}]],"Gambler":[[{"t":"gaming"}]],"Gate Warden":[[{"n":"ink pen","q":1},{"n":"quill","q":1}]],"Giant Foundling":[[{"n":"small stone that reminds you of home","q":1},{"n":"sprig that reminds you of home","q":1}]],"Golgari Agent":[[{"n":"pet beetle","q":1},{"n":"pet spider","q":1}]],"Grinner":[[{"t":"instrument"}]],"Guild Artisan":[[{"t":"artisan"}]],"Inheritor":[[{"t":"gaming"},{"t":"instrument"}]],"Initiate":[[{"t":"gaming"}]],"Initiate (Dissenter)":[[{"t":"gaming"}]],"Izzet Engineer":[[{"t":"artisan"}]],"Luxonborn (Acolyte)":[[{"n":"prayer book","q":1},{"n":"prayer wheel","q":1}]],"Mercenary Veteran":[[{"t":"gaming"}]],"Plaintiff":[[{"t":"artisan"}]],"Prismari Student":[[{"t":"artisan"},{"t":"instrument"}]],"Rakdos Cultist":[[{"t":"instrument"}]],"Rewarded":[[{"t":"gaming"}]],"Rival Intern":[[{"t":"artisan"}]],"Ruined":[[{"t":"gaming"}]],"Rune Carver":[[{"t":"artisan"}]],"Smuggler":[[{"n":"fancy leather vest","q":1},{"n":"pair of leather boots","q":1}]],"Soldier":[[{"n":"bone dice set","q":1},{"n":"playing card set","q":1}]],"Uthgardt Tribe Member":[[{"n":"totemic token","q":1},{"n":"set of tattoos marking your loyalty to Uthgar and your tribal totem","q":1}]],"Variant Entertainer (Gladiator)":[[{"t":"weapon"}]],"Variant Guild Artisan (Guild Merchant)":[[{"t":"artisan"},{"n":"Mule","q":1,"more":[{"n":"Cart","q":1}]}]],"Vizier":[[{"t":"artisan"},{"t":"instrument"}]],"Vizier (Dissenter)":[[{"t":"artisan"},{"t":"instrument"}]],"Waterdhavian Noble":[[{"n":"signet ring","q":1},{"n":"brooch","q":1}]],"Witchlight Hand":[[{"n":"disguise kit","q":1},{"t":"instrument"}]]}/*@END*/;
   const LANG_GRANT_RE = /of your choice|^\s*choose \d+ \(/i;   // a language the player still has to pick (never a language name)
   const LANG_HINT = "Standard languages come first. A language from the GM approval list needs your GM's permission.";
   function langGroups(){   // [{label, names}]: the Standard table, then each other language a character can learn
@@ -16285,9 +16293,29 @@
     const box = $("wiz-bg-own");
     if(box && box.dataset.bg === name) return {skills:[...box.querySelectorAll(".bg-skill-cb:checked")].map(cb => cb.value), toolSet:($("bg-toolset")||{}).value || "",
       tools:[...box.querySelectorAll(".bg-tool")].reduce((o, s) => { if(s.value) o[s.dataset.key] = s.value; return o; }, {}),
-      dups:[...box.querySelectorAll(".bg-dup")].reduce((o, s) => { if(s.value) o[s.dataset.kind + "s"][s.dataset.id] = s.value; return o; }, {skills:{}, tools:{}})};
+      dups:[...box.querySelectorAll(".bg-dup")].reduce((o, s) => { if(s.value) o[s.dataset.kind + "s"][s.dataset.id] = s.value; return o; }, {skills:{}, tools:{}}),
+      equip:[...box.querySelectorAll(".bg-equip")].reduce((o, s) => { o[s.dataset.slot] = s.value; return o; }, {})};
     const sv = (characterCreated && name === wizOrigBg && charBgChoices) || {}, dp = sv.dups || {};
-    return {skills:(sv.skills||[]).slice(), toolSet:sv.toolSet || "", tools:Object.assign({}, sv.tools||{}), dups:{skills:Object.assign({}, dp.skills||{}), tools:Object.assign({}, dp.tools||{})}};
+    return {skills:(sv.skills||[]).slice(), toolSet:sv.toolSet || "", tools:Object.assign({}, sv.tools||{}), dups:{skills:Object.assign({}, dp.skills||{}), tools:Object.assign({}, dp.tools||{})}, equip:{}};
+  }
+  // ---- Equipment of the player's choice (2.190.0). The pickers show for a new character only: an Edit gives no equipment.
+  function bgEquipSlots(b){ return (b && !characterCreated && BG_EQUIP_PICKS[b.name]) || []; }
+  function bgEquipLabel(o){ return o.n != null ? [o].concat(o.more || []).map(x => (x.q > 1 ? x.q + " " : "") + x.n).join(" and ") : (o.t === "weapon" ? "Weapon" : (_TOOL_KIND_LABEL[o.t] || o.t)); }
+  function bgEquipSelect(slot, si, val){   // one <select>: an item is an option, and a kind is its list of items
+    const opt = n => `<option value="${esc(n)}">${esc(n)}</option>`, fixedA = slot[0].n != null;
+    const kind = o => o.t === "weapon" ? [["simple", "Simple weapons"], ["martial", "Martial weapons"]].map(([c, l]) => `<optgroup label="${l}">${byName(weaponsFor({cat:c})).map(w => opt(w.name)).join("")}</optgroup>`).join("")
+      : (slot.length === 1 ? toolKindNames(o.t).map(opt).join("") : `<optgroup label="${esc(bgEquipLabel(o))}">${toolKindNames(o.t).map(opt).join("")}</optgroup>`);
+    return `<select class="bg-equip" data-slot="${si}" data-val="${esc(val != null ? val : (fixedA ? "i:0" : ""))}">` + (fixedA ? "" : `<option value="">${esc(slot.map(bgEquipLabel).join(" or "))}…</option>`)
+      + slot.map((o, oi) => o.n != null ? `<option value="i:${oi}">${esc(bgEquipLabel(o))}</option>` : kind(o)).join("") + `</select> `;
+  }
+  function bgEquipItems(b){   // [{n, q}]: the items of the background, with the picks of the Background step in them
+    const items = ((b.equip && b.equip.items) || []).map(it => ({n:it.n, q:it.q || 1})), own = bgOwnPicks(b.name).equip;
+    bgEquipSlots(b).forEach((slot, si) => { const a = slot[0], v = own[si] != null ? own[si] : (a.n != null ? "i:0" : ""), m = /^i:(\d+)$/.exec(v), o = m ? slot[+m[1]] : null;
+      if(o === a) return;                                                        // the baked data holds the first item
+      if(a.n != null){ const k = items.findIndex(it => it.n === a.n); if(k >= 0) items.splice(k, 1); }
+      if(o && o.n != null) [o].concat(o.more || []).forEach(x => items.push({n:x.n, q:x.q || 1}));
+      else if(v && !m) items.push({n:v, q:1}); });
+    return items;
   }
   // ---- The same proficiency from two sources (2.189.0). The rule is in the background rules of the Player's Handbook (the
   // "Proficiencies" entry of chapter 4): the player can choose a different proficiency of the same kind. One slot for
@@ -16318,8 +16346,8 @@
   function renderBgOwnChoices(){
     const box = $("wiz-bg-own"); if(!box) return;
     const name = $("wiz-bg").value, b = DATA && !isCustomBg() && findBy(DATA.backgrounds, name), sc = bgSkillChoose(b), ts = b && BG_TOOL_SETS[b.name];
-    const cur = b ? bgOwnPicks(name) : null, grants = b ? bgToolGrants(b, cur.toolSet) : [], dups = b ? bgDupSlots(b, cur.toolSet) : [];
-    if(!b || (!sc && !ts && !grants.length && !dups.length)){ box.innerHTML = ""; box.dataset.bg = ""; return; }
+    const cur = b ? bgOwnPicks(name) : null, grants = b ? bgToolGrants(b, cur.toolSet) : [], dups = b ? bgDupSlots(b, cur.toolSet) : [], eqs = bgEquipSlots(b);
+    if(!b || (!sc && !ts && !grants.length && !dups.length && !eqs.length)){ box.innerHTML = ""; box.dataset.bg = ""; return; }
     const word = t => t.replace(/^1 (.+) of your choice$/i, "one $1");
     let h = "";
     if(ts) h += `<div class="wiz-racechoice"><label class="lbl" for="bg-toolset">${esc(ts.label)}</label><select id="bg-toolset"><option value="">Choose…</option>`
@@ -16336,8 +16364,11 @@
       + dups.map(d => `<div class="bg-dup-row"><span>${esc(d.label)}</span><select class="bg-dup${d.kind === "tool" ? " bg-dup-tool" : ""}" data-kind="${d.kind}" data-id="${esc(d.id)}" data-val="${esc(cur.dups[d.kind + "s"][d.id] || "")}">`
         + `<option value="">Another ${d.kind}…</option><option value="-">No other ${d.kind}</option>`
         + (d.kind === "tool" ? anyToolOptions() : SKILLS.map(s => `<option value="${esc(s[0])}">${esc(s[1])}</option>`).join("")) + `</select></div>`).join("") + `</div>`;
+    if(eqs.length) h += `<div class="wiz-racechoice"><label class="lbl">Equipment of your choice</label>` + eqs.map((sl, si) => bgEquipSelect(sl, si, cur.equip[si])).join("")
+      + `<p class="wiz-hint" style="margin:4px 0 0">The background gives one item of each list. The item goes in the inventory with the other equipment of the background.</p></div>`;
     box.innerHTML = h; box.dataset.bg = name;
     box.querySelectorAll(".bg-tool, .bg-dup").forEach(s => { if(s.dataset.val) setPick(s, s.dataset.val); });
+    box.querySelectorAll(".bg-equip").forEach(s => { if([...s.options].some(o => o.value === s.dataset.val)) s.value = s.dataset.val; });
     updateBgSkillLimit(); refreshBgDups(); refreshToolPickers(); refreshLangPickers();   // a tool slot can hold a language
   }
   function updateBgSkillLimit(){   // the same rules as updateCustomBgLimit, for the "choose N" skills of a standard background
@@ -17761,7 +17792,7 @@
         ? {languages: bgLangs, skills: own.skills, toolSet: own.toolSet, tools: own.tools, dups} : null;   // remember them so Edit can re-show them
       const b = DATA && findBy(DATA.backgrounds, bg);                            // deposit background's provided items + gold (one-time, fresh build only)
       if(!editing && b && b.equip){
-        (b.equip.items||[]).forEach(it => addInvItem(it.n, it.q||1));
+        bgEquipItems(b).forEach(it => addInvItem(it.n, it.q||1));               // with the equipment picks of the Background step
         if(b.equip.gold){ const cp = Math.round(b.equip.gold * 100), gp = Math.floor(cp / 100), sp = Math.floor(cp % 100 / 10), c = cp % 10;   // adds on top of any class starting gold. "1 sp" goes to SP, not "0.1" GP
           if(gp) $("gp").value = num($("gp").value,0) + gp;
           if(sp) $("sp").value = num($("sp").value,0) + sp;
