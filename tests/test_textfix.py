@@ -77,6 +77,10 @@ def no_bg_growth(d):   # the same data without the 2.186.0 background growth (th
     for v in ((d.get("_meta") or {}).get("raw") or {}).values():
         if isinstance(v, dict): bare(v.get("backgrounds"))
     return d
+def no_upcast_top(d):   # the same data without the last slot level that 2.192.1 put in the upcast table (Hail of Thorns; tests/test_tags.py judges it)
+    if isinstance(d.get("spellUpcast"), dict):
+        d["spellUpcast"] = {k: ({f: x for f, x in u.items() if f != "top"} if isinstance(u, dict) else u) for k, u in d["spellUpcast"].items()}
+    return d
 def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds, no corrected race, no brew book (test_brew.py)
     d = no_brew(no_race_fix(no_item_fix(dict(d)))); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
@@ -201,7 +205,8 @@ async def t_update(pw, new, old, live=False):
     r = await page.evaluate("""() => { const raw = DATA._meta.raw || {}; let rawGb = null, stale = 0;
         for(const bk in raw) (raw[bk].spells || []).forEach(x => { if(x.name === "Guiding Bolt") rawGb = x.higher; if(/increases by 4d6 for each slot level above 1st/.test(x.higher || "")) stale++; });
         return { ver: APP_SEMVER, higher: spellData("Guiding Bolt").higher, rawGb, stale, rev: DATA._meta.textRev, inflict: spellData("Inflict Wounds").dmg.dice, hadar: DATA.spellUpcast["Hunger of Hadar"] || null, poison: DATA.attackSpells.includes("Poison Spray"), jim: DATA.attackSpells.includes("Jim's Magic Missile"),
-                 sw: [2, 3, 4].map(L => upcastAt("1d8", DATA.spellUpcast["Spiritual Weapon"], L, spellData("Spiritual Weapon"))).join(" "), features: document.getElementById("features").value, name: document.getElementById("charname").value,
+                 sw: [2, 3, 4].map(L => upcastAt("1d8", DATA.spellUpcast["Spiritual Weapon"], L, spellData("Spiritual Weapon"))).join(" "),
+                 hail: [6, 9].map(L => upcastAt("1d10", DATA.spellUpcast["Hail of Thorns"], L, spellData("Hail of Thorns"))).join(" "), features: document.getElementById("features").value, name: document.getElementById("charname").value,
                  gen: genFeatures, crev: charTextRev, saved: JSON.parse(csGet(KEY) || "{}").textRev, sharp: DATA.feats.find(x => x.name === "Sharpshooter").text }; }""")
     if live: check(f"{tag}: the file the old copy wrote is this build ({VERSION})", r["ver"] == VERSION, r["ver"])
     shells = sum(1 for bk in (made["_meta"].get("raw") or {}).values() for x in bk.get("backgrounds", []) if not (x.get("feature") or {}).get("name") and x["name"] != "Custom Background")
@@ -212,8 +217,8 @@ async def t_update(pw, new, old, live=False):
     check(f"{tag}: a variant background has the fields of its parent in the main data and in the per-book copy, where the older build's merge left {shells} empty ones (2.180.0); the wizard list holds Frost Fingers (2.178.0)",
           shells >= 10 and v["top"] == ["history+persuasion", "Retainers"] and v["shells"] == 0 and v["n"] > 40 and v["wiz"], (shells, v))
     check(f"{tag}: the new file opens with the spell text right in the main data AND in the per-book copy", "increases by 1d6" in r["higher"] and r["rawGb"] and "increases by 1d6" in r["rawGb"] and r["stale"] == 0 and r["rev"] == REV, (r["higher"], r["rawGb"], r["stale"]))
-    check(f"{tag}: 2014 spell damage reaches the new file through the older build's merge (Inflict Wounds 3d10, no 2024 upcast or attack flag, Spiritual Weapon per two levels)",
-          r["inflict"] == "3d10" and r["hadar"] is None and r["poison"] is False and r["jim"] is True and r["sw"] == "1d8 1d8 2d8", (r["inflict"], r["hadar"], r["poison"], r["jim"], r["sw"]))
+    check(f"{tag}: 2014 spell damage reaches the new file through the older build's merge (Inflict Wounds 3d10, no 2024 upcast or attack flag, Spiritual Weapon per two levels, Hail of Thorns stops at 6d10)",
+          r["inflict"] == "3d10" and r["hadar"] is None and r["poison"] is False and r["jim"] is True and r["sw"] == "1d8 1d8 2d8" and r["hail"] == "6d10 6d10", (r["inflict"], r["hadar"], r["poison"], r["jim"], r["sw"], r["hail"]))
     check(f"{tag}: the character's frozen feat card is corrected, still matches its generated block, and the repair is saved", r["name"] == "Old Copy Hero" and r["features"] == f"Sharpshooter. {r['sharp']}" and r["gen"] == [r["features"]] and "ignore half cover and three-quarters cover" in r["features"] and r["crev"] == REV and r["saved"] == REV, (r["features"][:200], r["crev"], r["saved"]))
     check(f"{tag}: no page errors", not page.errs, page.errs)
     await b.close()
@@ -441,7 +446,7 @@ async def t_rev2(pw, new, old):
         await page.evaluate("dismissIntro()")
         # 2. the data of the last revision 1 build, repaired in the page
         res = await page.evaluate(HEAL, blob_of(prev)); healed = json.loads(res["out"]); want = json.loads(blob_of(new))
-        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d); no_bg_growth(d); no_brew(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0, the backgrounds in 2.186.0, the brew books came in 2.192.0
+        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d); no_bg_growth(d); no_brew(d); no_upcast_top(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0, the backgrounds in 2.186.0, the brew books came in 2.192.0, the upcast table's last slot level in 2.192.1
         diff = [k for k in want if healed.get(k) != want[k]]
         check(f"rev 2 repair: the 2.181.0 data, repaired in the page, equals the shipped data in every field; a second pass changes nothing; one pass took {res['ms']:.0f} ms", healed == want and res["again"] and res["ms"] < 1500, (diff, res["ms"]))
         # 3. every stat block as a companion: the old build's companion, repaired, against a companion made now

@@ -10,6 +10,8 @@ Three judges, strongest first:
 5. Item tables (2.184.0): the text, granted spells, advantage lines, Armor Class bonuses and names of the baked items
    against the 2014 entries of the 5etools item files, for the main data, each per-book copy and the in-page loader.
    The control is the data and the loader of the last release before the correction, read from git.
+6. Upcast (2.192.1): the dice of each baked spell at each slot level against 5etools' scaling prompt for the spell's
+   2014 entry, and a rule that stops at a slot level (Hail of Thorns, to a maximum of 6d10). The control is 2.192.0.
 Needs `pip install playwright` and `playwright install chromium`.
 Usage: python3 tests/test_tags.py [items]"""
 import asyncio, collections, difflib, glob, importlib.util, json, os, re, subprocess, sys
@@ -86,32 +88,59 @@ def dice_sum(expr):   # "4d6+1d6" / "2d8 + 1d6" -> {6: 5} / {8: 2, 6: 1}: enough
     for n, d in re.findall(r"(\d+)d(\d+)", expr): out[int(d)] += int(n)
     return dict(out)
 
+PREV_UPCAST = "9c89968"   # 2.192.0, the last release that read no last slot level from a scaling rule (Hail of Thorns rolled 9d10)
+UPCAST_ROWS = """(names) => { const out = {}; names.forEach(n => { const d = spellData(n), up = (DATA.spellUpcast || {})[n];
+    if(!d || !d.dmg || !d.dmg.dice || d.dmg.scale || !up) return; const row = {};
+    for(let L = d.level; L <= 9; L++) row[L] = L > up.at ? upcastAt(d.dmg.dice, up, L, d) : d.dmg.dice; out[n] = { base: d.dmg.dice, level: d.level, row }; }); return out; }"""
+UPCAST_CAP = """() => { const text = {higher: "At Higher Levels. If you cast this spell using a spell slot of 2nd level or higher, the damage increases by 1d10 for each slot level above 1st (to a maximum of 6d10)."};
+    return [upcastAt("1d10", {up: "1d10", at: 1, top: 6}, 9, {higher: ""}), upcastAt("1d10", {up: "1d10", at: 1}, 9, text), upcastAt("1d10", {up: "1d10", at: 1}, 4, text),
+            upcastAt("8d6", {up: "1d6", at: 3}, 9, {higher: "the damage increases by 1d6 for each slot level above 3rd."})]; }"""
+
+def prev_index(rev):   # a sync helper: git runs outside the event loop
+    f = ROOT / "tmp" / "test-out" / f"tags-{rev}.html"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:index.html"], capture_output=True, check=True).stdout.decode("utf-8"), encoding="utf-8")
+    return f
+
+async def upcast_rows(browser, path, names):   # a build's dice at each slot level, and its answers for the capped cases
+    page = await browser.new_page()
+    await page.goto(path.as_uri(), wait_until="load", timeout=180000)
+    await page.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
+    rows = await page.evaluate(UPCAST_ROWS, names); cap = await page.evaluate(UPCAST_CAP)
+    await page.close()
+    return rows, cap
+
 async def upcast_table(browser, oracle):
-    """Every baked spell with a scaling tag: the sheet's dice at each slot level against 5etools' own scaling prompt."""
+    """Every baked spell with a scaling tag: the sheet's dice at each slot level against 5etools' own scaling prompt for
+    the spell's 2014 entry. Until 2.192.1 a 2024 reprint also counted as agreement, so the 2024 Hail of Thorns (no
+    maximum) hid the 2014 rule (to a maximum of 6d10). The control is 2.192.0, which must fail for that spell alone."""
     src = collections.defaultdict(list)
     for path in sorted(glob.glob(str(ET / "data" / "spells" / "spells-*.json"))):
         for sp in json.load(open(path, encoding="utf-8")).get("spell", []):
+            if bd.is_2024(sp): continue
             m = re.search(r"(?:\b(\w+) )?\{@scaledamage ([^{}]*)\}", json.dumps(sp.get("entriesHigherLevel") or ""))
             if m and m.group(1) != "to": src[sp["name"]].append(m.group(2))   # "increases TO" spells are fixed tiers: judged in test_textfix.py
-    page = await browser.new_page()
-    await page.goto((ROOT / "index.html").as_uri(), wait_until="load", timeout=180000)
-    await page.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
-    mine = await page.evaluate("""(names) => { const out = {}; names.forEach(n => { const d = spellData(n), up = (DATA.spellUpcast || {})[n];
-        if(!d || !d.dmg || !d.dmg.dice || d.dmg.scale || !up) return; const row = {};
-        for(let L = d.level; L <= 9; L++) row[L] = L > up.at ? upcastAt(d.dmg.dice, up, L, d) : d.dmg.dice; out[n] = { base: d.dmg.dice, level: d.level, row }; }); return out; }""", sorted(src))
-    await page.close()
+    mine, cap = await upcast_rows(browser, ROOT / "index.html", sorted(src))
+    was, cap_was = await upcast_rows(browser, prev_index(PREV_UPCAST), sorted(src))
     bodies = sorted({b for bs in src.values() for b in bs})
     opts = dict(zip(bodies, await oracle.evaluate("(bs) => bs.map(b => Renderer.parseScaleDice('@scaledamage', b).prompt.options)", bodies), strict=True))
-    wrong = []
-    for name, m in mine.items():
-        ok = False
-        for body in src[name]:   # a reprint can tag the rule differently: any source that agrees is enough
-            o = {int(k): v for k, v in opts[body].items()}; base = body.split("|")[0]
-            if dice_sum(base) != dice_sum(m["base"]): continue   # this tag scales another of the spell's damage lines
-            def extra(lvl, o=o): ks = [k for k in o if k <= lvl]; return o[max(ks)] if ks else ""
-            if all(dice_sum(m["row"][str(lvl)]) == dice_sum(m["base"] + "+" + extra(lvl)) for lvl in range(max(m["level"], min(o)), 10)): ok = True; break
-        if not ok and any(dice_sum(b.split("|")[0]) == dice_sum(m["base"]) for b in src[name]): wrong.append((name, m["row"], src[name]))
-    check(f"rolled upcast damage matches 5etools at every slot level ({len(mine)} spells)", not wrong and len(mine) > 60, wrong[:4])
+    def wrong_of(rows):
+        wrong = []
+        for name, m in rows.items():
+            ok = False
+            for body in src[name]:   # a reprint can tag the rule differently: any 2014 source that agrees is enough
+                o = {int(k): v for k, v in opts[body].items()}; base = body.split("|")[0]
+                if dice_sum(base) != dice_sum(m["base"]): continue   # this tag scales another of the spell's damage lines
+                def extra(lvl, o=o): ks = [k for k in o if k <= lvl]; return o[max(ks)] if ks else ""
+                if all(dice_sum(m["row"][str(lvl)]) == dice_sum(m["base"] + "+" + extra(lvl)) for lvl in range(max(m["level"], min(o)), 10)): ok = True; break
+            if not ok and any(dice_sum(b.split("|")[0]) == dice_sum(m["base"]) for b in src[name]): wrong.append((name, m["row"], src[name]))
+        return wrong
+    wrong, wrong_was = wrong_of(mine), wrong_of(was)
+    check(f"rolled upcast damage matches the 2014 entry of 5etools at every slot level ({len(mine)} spells)", not wrong and len(mine) > 60, wrong[:4])
+    check("upcast dice stop at the last slot level of the rule, read from the table or from the text (to a maximum of 6d10), and only there", cap == ["6d10", "6d10", "4d10", "14d6"], cap)
+    check("control: 2.192.0 fails both upcast checks, for Hail of Thorns alone (9d10 from a 9th-level slot)",
+          [w[0] for w in wrong_was] == ["Hail of Thorns"] and cap_was == ["9d10", "9d10", "4d10", "14d6"], ([w[0] for w in wrong_was], cap_was))
 
 async def spell_tables(browser):
     """2014 rules only: every baked spell's damage, upcast entry and attack-roll flag against its 2014 source entry."""
@@ -424,11 +453,12 @@ async def main():
         cases = [{"name": "A", "level": 5, "source": "T", "entriesHigherLevel": ["increases by {@scaledamage 6d6|5-7|1d6|psi} for each"]},
                  {"name": "B", "level": 2, "source": "T", "entriesHigherLevel": ["increases by {@scaledamage 1d8|2,4,6,8|1d8} for every two slot levels above 2nd."]},
                  {"name": "C", "level": 3, "source": "T", "entriesHigherLevel": ["using a spell slot of 5th or 6th level, the bonus increases to +2 and the extra damage increases to {@scaledamage 1d4|3-9|2d4}. When you use a spell slot of 7th level or higher, the extra damage increases to {@scaledamage 1d4|3-9|3d4}."]},
-                 {"name": "D", "level": 1, "source": "T", "entriesHigherLevel": ["no dice here"]}]
-        want = {"A": {"up": "1d6", "at": 5}, "B": {"up": "1d8", "at": 2, "step": 2}, "C": {"at": 3, "tiers": [[5, "2d4"], [7, "3d4"]]}}
+                 {"name": "D", "level": 1, "source": "T", "entriesHigherLevel": ["no dice here"]},
+                 {"name": "E", "level": 1, "source": "T", "entriesHigherLevel": ["the damage increases by {@scaledamage 1d10|1-6|1d10} for each slot level above 1st (to a maximum of {@damage 6d10})."]}]
+        want = {"A": {"up": "1d6", "at": 5, "top": 7}, "B": {"up": "1d8", "at": 2, "step": 2}, "C": {"at": 3, "tiers": [[5, "2d4"], [7, "3d4"]]}, "E": {"up": "1d10", "at": 1, "top": 6}}
         jsup = await page.evaluate("(sp) => etSpellUpcast({spell: sp}, 'T')", cases)
         pyup = {c["name"]: u for c in cases if (u := bd.spell_upcast(c))}
-        check("upcast extractor: per level, per two levels and fixed tiers, the same in JavaScript and Python", jsup == want == pyup, (jsup, pyup))
+        check("upcast extractor: per level, per two levels, fixed tiers and a last slot level (2.192.1), the same in JavaScript and Python", jsup == want == pyup, (jsup, pyup))
         await page.close()
 
         if have_mirror:

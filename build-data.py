@@ -1100,6 +1100,7 @@ def spell_upcast(sp):
     out = {"up": m.group(4).strip(), "at": at}
     gaps = {lv[i + 1] - lv[i] for i in range(len(lv) - 1)}
     if len(gaps) == 1 and gaps != {1}: out["step"] = gaps.pop()
+    if lv and lv[-1] + out.get("step", 1) <= 9: out["top"] = lv[-1]   # "1-6": the dice stop growing at that slot level (Hail of Thorns, to a maximum of 6d10)
     return out
 def build_spell_upcast(spell_names):
     out = {}

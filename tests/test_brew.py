@@ -34,6 +34,7 @@ ET = Path(os.path.expanduser(os.environ.get("FIVETOOLS_ROOT", "~/My Drive/5etool
 BREW = Path(os.path.expanduser(os.environ.get("BREW_DIR", "~/Documents/5etools-2014/homebrew")))
 OUT = ROOT / "tmp" / "test-out" / "brew"
 PREV = "a06290f"   # 2.191.1, the last release without the books
+LATER = {("spellUpcast", "Hail of Thorns")}   # changed by data after the splice, in 2.192.1 (tests/test_tags.py judges the upcast table)
 BOOKS = list(_BOOKS)
 ARTIFACT = "The Griffon's Saddlebag"   # printed in both books; the later book wins
 NAMED = ["races", "backgrounds", "feats", "spells", "weapons", "armor", "monsters", "classes"]
@@ -85,6 +86,7 @@ def blob_checks(N, O):
         held = set(O.get(cat, [])); gone += [(cat, "order")] if [x for x in N.get(cat, []) if x in held] != O.get(cat, []) else []
     for cat in ("acItems", "spellBonusItems"):
         new = {x["n"]: x for x in N.get(cat, [])}; gone += [(cat, x["n"]) for x in O.get(cat, []) if canon(new.get(x["n"])) != canon(x)]
+    gone = [g for g in gone if g not in LATER]
     om = O["_meta"]; same_meta = {k: v for k, v in m.items() if k not in ("books", "raw")} == {k: v for k, v in om.items() if k not in ("books", "raw")}
     check("shipped: each entry that 2.191.1 held is still there and the same, the string lists keep their order, and the rest of _meta is the same (the splice only adds)",
           not gone and same_meta and m["books"][:-2] == om["books"] and all(canon(m["raw"][bk]) == canon(v) for bk, v in om["raw"].items()), (gone[:8], same_meta))
