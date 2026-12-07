@@ -1522,7 +1522,8 @@ def build_variant_weapons(items_base):   # magic-variant templates × base weapo
             if not any(_variant_matches(c, b) for c in req): continue
             exc = v.get("excludes")
             if exc and _variant_matches(exc, b): continue
-            full = (pre + b["name"]) if pre else (b["name"] + suf) if suf else b["name"]
+            body = b["name"].replace(inh["nameRemove"], "") if inh.get("nameRemove") else b["name"]
+            full = (pre or "") + body + (suf or "")   # 5etools: the removal, then prefix AND suffix ("Dragonkin Longsword +2")
             out.setdefault(full.lower(), {"base": b["name"], "bonus": bonus, "rider": rider})
     return out
 

@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from brewlib import BOOKS as BREW_BOOKS
 from playwright.async_api import async_playwright
 from test_choices import (
     DATA_DIR,
@@ -384,7 +385,8 @@ async def run_cases(page, get_prev, table):
     check("Kensei: one of calligrapher's or painter's supplies; control: 2.176.0 gives both", mine == ["Tools: Calligrapher's Supplies (Way of the Kensei)"] and len(old) == 1 and "Painter" in old[0] and "Calligrapher" in old[0], (mine, old))
     diff = await page.evaluate("() => { const o = {}; DATA.classes.forEach(c => (c.subclasses||[]).forEach(s => (s.features||[]).forEach(f => { o[c.name + '|' + s.name + '|' + f.name] = JSON.stringify(scanFeatureProf(f.text)); }))); return o; }")
     was = await prev.evaluate("() => { const o = {}; DATA.classes.forEach(c => (c.subclasses||[]).forEach(s => (s.features||[]).forEach(f => { o[c.name + '|' + s.name + '|' + f.name] = JSON.stringify(scanFeatureProf(f.text)); }))); return o; }")
-    changed = sorted(k for k in diff if diff[k] != was.get(k))
+    brew_subs = set(await page.evaluate("(books) => books.flatMap(bk => Object.values((DATA._meta.raw[bk] || {}).subclasses || {}).flat().map(s => s.name))", list(BREW_BOOKS)))
+    changed = sorted(k for k in diff if diff[k] != was.get(k) and k.split("|")[1] not in brew_subs)   # the subclasses of the brew books (2.192.0) are new
     check("the armor, weapon and tool scan changed for the Kensei feature only", changed == ["Monk|Way of the Kensei|Path of the Kensei"], changed)
     # Expertise needs the proficiency
     await page.evaluate(JS_RESET); await page.evaluate(JS_BUILD, ["Rogue", 1, ""])

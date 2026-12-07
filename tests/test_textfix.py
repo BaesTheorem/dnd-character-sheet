@@ -13,6 +13,8 @@ import asyncio, collections, glob, importlib.util, json, os, re, shutil, socket,
 from pathlib import Path
 from playwright.async_api import async_playwright
 
+from brewlib import no_brew  # the brew books of 2.192.0 (tests/test_brew.py judges them)
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tmp" / "test-out"; OUT.mkdir(parents=True, exist_ok=True)   # tmp/ is gitignored
 BASE = "c41768e"   # 2.171.0
@@ -75,8 +77,8 @@ def no_bg_growth(d):   # the same data without the 2.186.0 background growth (th
     for v in ((d.get("_meta") or {}).get("raw") or {}).values():
         if isinstance(v, dict): bare(v.get("backgrounds"))
     return d
-def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds, no corrected race
-    d = no_race_fix(no_item_fix(dict(d))); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
+def strip(d):   # leave only what the text repair is responsible for: no table, no revision, no spell tables (test_tags.py judges those), no weight tables, no class spell lists, no variant backgrounds, no corrected race, no brew book (test_brew.py)
+    d = no_brew(no_race_fix(no_item_fix(dict(d)))); d.pop("textFixes", None); d.pop("spellUpcast", None); d.pop("attackSpells", None); d.pop(CLASS_LISTS, None)
     for k in WEIGHT_TABLES: d.pop(k, None)
     bare = lambda b: {k: (dict(v, gold=None) if k == "equip" and isinstance(v, dict) else v) for k, v in b.items() if k != "extra"}   # 2.186.0 data growth, not text repair: the extra blocks and the coins of a background
     solid = lambda bgs: [bare(b) for b in bgs if b["name"] not in VARIANT_BG]
@@ -439,7 +441,7 @@ async def t_rev2(pw, new, old):
         await page.evaluate("dismissIntro()")
         # 2. the data of the last revision 1 build, repaired in the page
         res = await page.evaluate(HEAL, blob_of(prev)); healed = json.loads(res["out"]); want = json.loads(blob_of(new))
-        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d); no_bg_growth(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0, the backgrounds in 2.186.0
+        for d in (healed, want): d.pop("textFixes", None); d["_meta"].pop("textRev", None); no_item_fix(d); no_race_fix(d); no_bg_growth(d); no_brew(d)   # the item tables changed by data in 2.184.0, the race tables in 2.185.0, the backgrounds in 2.186.0, the brew books came in 2.192.0
         diff = [k for k in want if healed.get(k) != want[k]]
         check(f"rev 2 repair: the 2.181.0 data, repaired in the page, equals the shipped data in every field; a second pass changes nothing; one pass took {res['ms']:.0f} ms", healed == want and res["again"] and res["ms"] < 1500, (diff, res["ms"]))
         # 3. every stat block as a companion: the old build's companion, repaired, against a companion made now
@@ -457,7 +459,7 @@ async def t_rev2(pw, new, old):
         check(f"rev 2 character: each of {r['n']} stat blocks as a companion of the 2.181.0 build, repaired, equals the companion this build makes ({r['changed']} differed before the repair); a second repair changes nothing",
               r["n"] > 1000 and r["changed"] > 300 and r["nbad"] == 0 and r["twice"], (r["nbad"], r["bad"], r["twice"]))
         # 4. every class, race, feat and background text that revision 2 changed, as a feature card and as a limited-feature tooltip
-        pairs = [p for p in changed_texts(no_race_fix(dict(P)), no_race_fix(dict(N)), ("classes", "races", "feats", "backgrounds", "optionalFeatures")) if "\n\n" not in p[1] and ". " not in p[0]]   # a race that 2.185.0 corrected is repaired by race, not by text (tests/test_races.py)
+        pairs = [p for p in changed_texts(no_race_fix(dict(P)), no_brew(no_race_fix(dict(N))), ("classes", "races", "feats", "backgrounds", "optionalFeatures")) if "\n\n" not in p[1] and ". " not in p[0]]   # a race that 2.185.0 corrected is repaired by race, not by text (tests/test_races.py)
         data = {"features": "\n\n".join(f"{n}. {o}" for n, o, w in pairs), "lfDesc": [o for n, o, w in pairs]}
         data.update({f"lfname-{i}": n for i, (n, o, w) in enumerate(pairs)})
         d = await page.evaluate("(d) => { healCharacterText(d); return d; }", data)

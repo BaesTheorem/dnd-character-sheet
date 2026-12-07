@@ -16,6 +16,8 @@ import asyncio, collections, difflib, glob, importlib.util, json, os, re, subpro
 from pathlib import Path
 from playwright.async_api import async_playwright
 
+from brewlib import no_brew  # the brew books of 2.192.0: no 5etools entry judges them (tests/test_brew.py does)
+
 ROOT = Path(__file__).resolve().parents[1]
 ET = Path(os.path.expanduser(os.environ.get("FIVETOOLS_ROOT", "~/My Drive/5etools")))
 _argv, sys.argv = sys.argv, ["build-data.py"]
@@ -331,7 +333,7 @@ ROWS_JS = """(pairs) => { const row = (n, t) => { if(!t) return null; const r = 
     return {same, other, list: ITEM_USES_2014}; }"""
 async def item_tables(browser):
     """2014 rules only: each item table against the 2014 entries of the 5etools item files."""
-    D = blob_of((ROOT / "index.html").read_text(encoding="utf-8"))
+    D = no_brew(blob_of((ROOT / "index.html").read_text(encoding="utf-8")))   # a brew item can share a name with a 2024 item ("Bolt", a crossbow of Book 1)
     old_html = subprocess.run(["git", "-C", str(ROOT), "show", f"{PREV_ITEMS}:index.html"], capture_output=True, check=True).stdout.decode("utf-8")
     OLD = blob_of(old_html)
     now, was = item_judge(D), item_judge(OLD)

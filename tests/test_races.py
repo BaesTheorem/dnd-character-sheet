@@ -57,6 +57,7 @@ PREV_TOOL = "31cb059"  # 2.187.0, the last release where the dialog after the bu
 REV = 5            # the text revision of this build (TEXT_REV in index.html)
 FIELDS = ["entries", "ability", "speed", "darkvision", "resist", "size", "languageProficiencies", "skillProficiencies", "toolProficiencies",
           "weaponProficiencies", "armorProficiencies", "feats", "additionalSpells", "immune", "vulnerable", "conditionImmune"]
+BREW = {"Feathren", "Etherean", "Geleton"}   # 2.192.0: the races of the two Griffon's Saddlebag books, after the 130 of the official books
 NO_LIST = {"The Wild Beyond the Witchlight"}   # the build holds no race list for this book: its two races are the ones Monsters of the Multiverse prints again
 
 fails = []
@@ -266,7 +267,7 @@ async def t_books(pw, new, old):
     rule = rebuilt(D)
     moved = [n for n in mid if canon(bare(mid[n])) != canon(bare(was[n]))]; value = [n for n in moved if effect(mid[n]) != effect(was[n])]
     check(f"control: {len(stale)} entries of the per-book lists of 2.184.0 are not what the loader reads, and {len(moved)} of its {len(was)} main races differ from the ones of 2.185.0: {len(value)} in a value, {len(moved) - len(value)} in the shape of the data alone (one record for the ability bonuses, no empty list of innate spell rows, the new key for the parent's book)",
-          len(stale) >= 60 and list(main) == list(was) == list(mid) and len(was) == 130 and len(moved) == 68 and len(value) == 55, (len(stale), len(moved), len(value)))
+          len(stale) >= 60 and [n for n in main if n not in BREW] == list(was) == list(mid) and len(was) == 130 and len(moved) == 68 and len(value) == 55, (len(stale), len(moved), len(value)))
     ctx, page, errs = await mirror_page(b, OUT / f"races-{PREV}.html")
     oldjs = await page.evaluate("""async () => { const base = "http://mirror.test"; await fetchBookCatalog(base);
         const J = async f => (await fetch(base + "/data/" + f)).json(), L = etRaces(await J("races.json"), "ERLW", await J("fluff-races.json")), g = n => L.find(r => r.name === n) || {};
@@ -289,7 +290,7 @@ async def t_shipped(pw, new, old):
     D = blob(new); rule = rebuilt(D); m = D["_meta"]
     names = [r["name"] for r in D["races"]]
     off = [n for n, r in zip(names, D["races"], strict=True) if n not in rule or canon(r) != canon(rule[n][1])]
-    check(f"shipped: the {len(names)} main races are the races a rebuild makes from the per-book lists (the enabled books in order, the later book wins)", len(names) == 130 and names == list(rule) and not off, off[:6])
+    check(f"shipped: the {len(names)} main races are the races a rebuild makes from the per-book lists (the enabled books in order, the later book wins)", len(names) == 133 and names == list(rule) and not off, off[:6])
     car = D.get("bookRaces") or {}; main = {r["name"]: r for r in D["races"]}
     back = {bk: [main.get(x) if isinstance(x, str) else x for x in L] for bk, L in car.items()}
     lists = {bk: d["races"] for bk, d in m["raw"].items() if d.get("races") and bk in car}
@@ -299,8 +300,8 @@ async def t_shipped(pw, new, old):
     b = await pw.chromium.launch(headless=True); page = await tf.boot(await b.new_context(), (ROOT / "index.html").as_uri())
     r = await page.evaluate(SHIPPED_JS)
     check(f"shipped: the open page holds no carrier, its data is at revision {REV}, a second pass changes nothing, and a file saved from it has no carrier",
-          r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["pass"] is False and r["baked"] is False and r["bakedRev"] == REV and r["races"] == 130 and r["books"] == 19 and r["total"] == 176 and not page.errs, (r, page.errs))
-    check("shipped: a rebuild from the per-book lists in the page gives the same 130 races", r["after"] == 130 and r["diff"] == [], r["diff"][:8])
+          r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["pass"] is False and r["baked"] is False and r["bakedRev"] == REV and r["races"] == 133 and r["books"] == 21 and r["total"] == 179 and not page.errs, (r, page.errs))
+    check("shipped: a rebuild from the per-book lists in the page gives the same 133 races", r["after"] == 133 and r["diff"] == [], r["diff"][:8])
     await b.close()
 
 # ---- table: what an old character keeps -----------------------------------------------------------------------------------
@@ -428,7 +429,7 @@ async def t_update(pw, new, old):
         check("update (control): the merge of 2.184.0 takes the corrected main races and carries the per-book lists along as a key it does not know. It leaves its own per-book lists and its revision as they were",
               made["_meta"].get("textRev") == PREV_REV and stale >= 1 and "bookRaces" in made and not any(t["name"] == "Dwarven Toughness" for t in top["traits"]), (made["_meta"].get("textRev"), stale, "bookRaces" in made))
         check(f"update: the new file opens at revision {REV} with no carrier, and its main races and its {len(r['lists'])} per-book lists are the ones of this build",
-              r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 19 and not page.errs,
+              r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 21 and not page.errs,
               (r["rev"], r["carrier"], [a[0] for a, w in zip(r["main"], want["main"], strict=False) if a != w][:6], [bk for bk in want["lists"] if r["lists"].get(bk) != want["lists"][bk]][:6], page.errs))
         check("update: the Mountain Dwarf of the old copy opens with no Dwarven Toughness block and Max HP 28, and the repair is saved",
               r["name"] == "Old Dwarf" and r["race"] == "Dwarf (Mountain)" and "Dwarven Toughness" not in r["titles"] and "Dwarven Resilience" in r["titles"] and r["hp"] == "28" and r["crev"] == REV and r["saved"] == REV, (r["name"], r["hp"], r["titles"][:12], r["crev"], r["saved"]))
@@ -484,10 +485,12 @@ async def t_stored(pw, new, old):
         norm = lambda r: json.dumps(sorted([k, v] for k, v in bare(r).items()), ensure_ascii=False, separators=(",", ":"))
         clean = await tf.boot(await b.new_context(), (ROOT / "index.html").as_uri())   # this build with no stored library
         want = dict((await clean.evaluate(RACES_JS))["main"]); got = dict(s["main"])
-        bad = [n for n in want if got.get(n) != want[n]]
+        bad = [n for n in want if n not in BREW and got.get(n) != want[n]]
+        check("stored: the races of the Griffon's Saddlebag books (2.192.0) are not in a stored library of 2.184.0, because the stored library wins at boot and holds no brew book (a known limit)",
+              set(want) - set(got) == BREW, sorted(set(want) - set(got)))
         lists_ok = all([x[1] for x in s["lists"][bk]] == [norm(r) for r in D["_meta"]["raw"][bk]["races"]] for bk in held)
         check("stored: a library of 2.184.0 in the browser's storage opens with the main races of this build and with the race lists of this build in the three per-book copies it holds. The player's own race stays",
-              s["rev"] == REV and s["carrier"] is False and not bad and len(want) == 130 and len(got) == 131 and "Zz Player's Own Race" in got and s["rawBooks"] == sorted(held) and lists_ok and not page.errs, (s["rev"], bad[:6], len(got), s["rawBooks"], lists_ok, page.errs))
+              s["rev"] == REV and s["carrier"] is False and not bad and len(want) == 133 and len(got) == 131 and "Zz Player's Own Race" in got and s["rawBooks"] == sorted(held) and lists_ok and not page.errs, (s["rev"], bad[:6], len(got), s["rawBooks"], lists_ok, page.errs))
         tough = lambda L: sum(1 for r in L if r["name"] == "Dwarf (Mountain)" and any(t["name"] == "Dwarven Toughness" for t in r["traits"]))
         check("stored: the corrected library is written back with no carrier, so this runs once (control: the stored library gave the Mountain Dwarf Dwarven Toughness in the main list and in the Player's Handbook copy)",
               s["st"] == [REV, False, 0, True] and s["sr"] == [0, 0, 0] and tough(lean["races"]) == 1 and tough(raw["Player's Handbook (2014)"]["races"]) == 1, (s["st"], s["sr"]))
@@ -553,9 +556,9 @@ async def t_lineage(pw, new, old):
         # the race picker
         ol, nl = await op.evaluate(JS_RACELIST), await np.evaluate(JS_RACELIST)
         check(f"lineage: the race picker shows {len(nl['names'])} races and none of the {len(top_npc)} monster entries (control: 2.186.1 shows {len(ol['names'])}, with each of them)",
-              len(nl["names"]) == len(main) - len(top_npc) == 122 and not set(nl["names"]) & set(top_npc) and len(ol["names"]) == 130 and set(top_npc) <= set(ol["names"]), (len(nl["names"]), len(ol["names"])))
+              len(nl["names"]) == len(main) - len(top_npc) == 125 and not set(nl["names"]) & set(top_npc) and len(ol["names"]) == 130 and set(top_npc) <= set(ol["names"]), (len(nl["names"]), len(ol["names"])))
         await np.evaluate(JS_LANGNEW, ["Barbarian", "Skeleton", "", ""]); sk = await np.evaluate(JS_RACELIST)
-        check("lineage: a character that is a skeleton still has its race in the picker, and no other monster entry", "Skeleton" in sk["names"] and sk["active"] == "Skeleton" and set(sk["names"]) & set(top_npc) == {"Skeleton"} and len(sk["names"]) == 123, (sk["active"], len(sk["names"])))
+        check("lineage: a character that is a skeleton still has its race in the picker, and no other monster entry", "Skeleton" in sk["names"] and sk["active"] == "Skeleton" and set(sk["names"]) & set(top_npc) == {"Skeleton"} and len(sk["names"]) == 126, (sk["active"], len(sk["names"])))
         # the builder
         async def make(page, *args):
             r = await page.evaluate(JS_LANGNEW, list(args)); s = await page.evaluate(tc.JS_SHEET); s["picks"] = r["picks"]; s["data"] = r["data"]; return s
@@ -604,7 +607,7 @@ async def t_lineage(pw, new, old):
         want_page = await tf.boot(await b.new_context(), (ROOT / "index.html").as_uri()); want = await want_page.evaluate(RACES_JS)
         page = await tf.boot(await b.new_context(user_agent=tf.UA), upd.as_uri()); r = await page.evaluate(RACES_JS); s = await page.evaluate(tc.JS_SHEET)
         check(f"update: the new file opens at revision {REV} with no carrier, and its main races and its {len(r['lists'])} per-book lists are the ones of this build",
-              r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 19 and not page.errs,
+              r["code"] == REV and r["rev"] == REV and r["carrier"] is False and r["main"] == want["main"] and r["lists"] == want["lists"] and len(r["lists"]) == 21 and not page.errs,
               (r["rev"], r["carrier"], [a[0] for a, w in zip(r["main"], want["main"], strict=False) if a != w][:6], [bk for bk in want["lists"] if r["lists"].get(bk) != want["lists"][bk]][:6], page.errs))
         check("update: the tabaxi of the old copy opens with Common and the open pick in the banner",
               r["name"] == "Old Tabaxi" and r["race"] == "Tabaxi" and s["lang"] == "Common" and s["due"] == {"race": 1, "bg": 0} and "Tabaxi: 1 language to choose" in s["flag"] and s["rev"] == 5, (r["name"], s["lang"], s["due"], s["flag"], s["rev"]))
