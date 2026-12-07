@@ -12,9 +12,10 @@ Parts, by name (default: all):
            2.191.1, which keyed such a variant by its prefix alone (all three bonuses on one name).
   update   A 2.191.1 copy and a 2.171.0 copy, each with a character, run their own Update against this build. The file
            that each one writes has both books, enabled for that character.
+  live     (by name only, after a deploy) the same, from the real site with no stand-in; the file is this version.
 Needs the repo's history, playwright with chromium, the 5etools mirror (FIVETOOLS_ROOT, default ~/My Drive/5etools)
 and the brew file of Book 1 (BREW_DIR, default ~/Documents/5etools-2014/homebrew).
-Usage: python3 tests/test_brew.py [shipped] [names] [update]"""
+Usage: python3 tests/test_brew.py [shipped] [names] [update] [live]"""
 import asyncio
 import json
 import os
@@ -180,8 +181,8 @@ AFTER_JS = """(books) => { renderCharSourceToggles();
         ghost: (DATA.monsters || []).filter(x => /^Ghost Dragon/.test(x.name)).map(x => x.name), weapon: w ? w.magicBonus : null,
         official: JSON.stringify(Object.fromEntries(Object.entries((DATA.monsters || []).find(x => x.name === "Ghost Dragon") || {}).filter(([k]) => k.charAt(0) !== "_"))) }; }"""
 
-async def t_update(pw):
-    OUT.mkdir(parents=True, exist_ok=True)
+async def t_update(pw, live=False):
+    OUT.mkdir(parents=True, exist_ok=True); tag = "live update" if live else "update"
     build = (ROOT / "index.html").read_bytes()
     official = {k: v for k, v in next(x for x in json.loads(tf.blob_of(build.decode("utf-8")))["monsters"] if x["name"] == "Ghost Dragon").items() if not k.startswith("_")}
     b = await pw.chromium.launch(headless=True)
@@ -189,22 +190,23 @@ async def t_update(pw):
         await page.evaluate(SEED_JS); await page.wait_for_timeout(1200); await page.evaluate("flushSave()")
     for rev, label in ((PREV, "2.191.1"), (tf.BASE, "2.171.0")):
         upd = OUT / f"updated-{rev}.html"
-        await tf.press_update(b, prev_file(rev), upd, build=build, prep=seed)
+        await tf.press_update(b, prev_file(rev), upd, build=None if live else build, prep=seed)
         ctx = await b.new_context(user_agent=tf.UA); page = await tf.boot(ctx, upd.as_uri())
         r = await page.evaluate(AFTER_JS, BOOKS); errs = page.errs; await ctx.close()
-        check(f"update: a {label} copy runs its own Update; the character keeps its name and has both books loaded, enabled and ticked",
-              r["name"] == "Saddlebag Tester" and r["books"] == [[True, False, False, True]] * 2, (r["name"], r["books"]))
-        check(f"update: in the {label} copy the races, the subclasses and the Dragonkin weapon of the books resolve, and the official Ghost Dragon is the one of this build beside the Book 2 one",
+        check(f"{tag}: a {label} copy runs its own Update; the character keeps its name and has both books loaded, enabled and ticked",
+              r["name"] == "Saddlebag Tester" and r["books"] == [[True, False, False, True]] * 2 and (not live or r["ver"] == tf.VERSION), (r["ver"], r["name"], r["books"]))
+        check(f"{tag}: in the {label} copy the races, the subclasses and the Dragonkin weapon of the books resolve, and the official Ghost Dragon is the one of this build beside the Book 2 one",
               r["races"] == ["Feathren", "Etherean", "Geleton"] and r["subs"] == 2 and r["weapon"] == 2 and r["ghost"] == ["Ghost Dragon", "Ghost Dragon (TGS2)"]
               and json.loads(r["official"]) == official, {k: r[k] for k in ("races", "subs", "weapon", "ghost")})
-        check(f"update: no page errors in the file the {label} copy wrote", not errs, errs)
+        check(f"{tag}: no page errors in the file the {label} copy wrote", not errs, errs)
     await b.close()
     shutil.rmtree(OUT, ignore_errors=True)
 
 TESTS = {"shipped": t_shipped, "names": t_names, "update": t_update}
+BY_NAME = {"live": lambda pw: t_update(pw, live=True)}   # needs the network and a deployed build
 
 async def main():
-    names = sys.argv[1:] or list(TESTS)
+    names = sys.argv[1:] or list(TESTS); TESTS.update(BY_NAME)
     async with async_playwright() as pw:
         for n in names:
             print(f"--- {n}")
