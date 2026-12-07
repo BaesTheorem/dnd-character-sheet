@@ -1727,9 +1727,14 @@
     .hp-tempcol{margin-left:2px}
     .hp-readout{position:static}   /* let the absolute death saves anchor to .combat-left, not the readout */
     .deathsaves{display:flex !important; flex-direction:column; align-items:flex-start; gap:1px; margin:0; position:absolute; left:12px; right:auto; bottom:8px}   /* pinned to the combat card's bottom-left, in the open space under the HP/AC column */   /* pinned into the reserved strip at the bottom of the HP/AC column — inline in the readout it was wider than the narrow horizontal-combat column and bled into the Defenses card */   /* death saves ALWAYS print — blank bubbles to mark at the table (screen hides them above 0 HP via inline style; !important beats it) */
+    .deathsaves{flex-direction:row; align-items:center; justify-content:flex-start; width:auto; gap:6px}   /* title BESIDE the two pip rows: stacked under it, the block was taller than the strip below the AC row and the title printed over the Armor Class box */
     .deathsaves .ds-title{font-size:7px; margin:0}
+    .deathsaves .ds-rows{gap:2px}
     .deathsaves .grp{gap:4px}
-    .deathsaves .grp .k{font-size:6px}
+    .deathsaves .grp .k{font-size:6px; width:46px; text-align:left}   /* one label column so both pip rows line up */
+    .deathsaves .pips{gap:3px}
+    .deathsaves .pips input{width:9px; height:9px; margin:0}
+    #hpcur{color:transparent !important; -webkit-text-fill-color:transparent !important}   /* Current HP prints blank: it changes at the table, so the player writes it in pencil */
     /* Defenses / Senses / Conditions chips: the screen-size 11-12px pills wrap into giant boxes in the narrow
        printed column — print them at table-row size */
     .def-chips,.sense-chips,.cond-active{gap:3px; margin:0 0 4px}
@@ -1764,7 +1769,7 @@
     .slot-io .io span{font-size:5px}
     .slot-io .io input{font-size:9px; padding:0}
     .spellhead .stat .calc{min-height:17px}   /* keep DC / Attack / Can Prepare writable in print */
-    .spelltable .sp-section td{font-size:7px; padding:2px 4px; border-top-width:1px}
+    .spelltable .sp-section td{font-size:7px; padding:1px 4px; border-top-width:1px}   /* 1px: a blank sheet's ten level headers then fit the spell list on two sheets at full print scale */
     #page-spells .spell-list, .spell-extra .spell-list{break-inside:auto}     /* let the spell list flow onto extra sheets */
     .spelltable tr{break-inside:avoid}              /* don't split a spell row across pages */
     .spelltable .sp-section td{break-after:avoid}   /* keep a level header with its first rows */
@@ -2534,7 +2539,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.191.0", date:"2026-12-06", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.191.1", date:"2026-12-07", mb:17 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3782,11 +3787,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v677 (2026-12-06)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v678 (2026-12-07)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.191.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.191.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3794,6 +3799,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v678", semver:"2.191.1", items:[
+      "Print: Current HP prints blank, so you can write it in pencil at the table. Max and Temp HP still print.",
+      "Print: the death saves no longer print over the Armor Class box. The title now sits beside the Successes and Failures rows."]},
     {v:"v677", semver:"2.191.0", items:[
       "The Ability Scores step of the builder has a Score column. It shows each final score and its modifier, and it follows each change you make.",
       "Fixed: a race did not put its traits in Features when the box already had text, and an Edit to another race kept the traits of the old race. The builder now adds each trait that is missing (the Shapechanger of a Changeling, for example) and takes back the traits of a race you leave. A trait block that you changed or removed stays as you left it. Open Edit Character and close it to get the missing traits of an existing character.",
