@@ -4,12 +4,12 @@
 # The files run in sequence because each one starts a browser, and two at a time is too much for a small machine.
 # A full run takes several minutes: start it in the background, and do not edit index.html or a test while it runs.
 # Exit code 1 when a file fails.
-# usage: tests/run_all.sh [name ...]      names: races choices features weights tags textfix brew saveas landing pdf
+# usage: tests/run_all.sh [name ...]      names: races choices features weights tags textfix brew switch saveas landing pdf
 cd "${0:A:h}/.." || exit 1
 out=tmp/test-out/run
 mkdir -p $out
 names=("$@")
-(( $#names )) || names=(races choices features weights tags textfix brew saveas landing pdf)
+(( $#names )) || names=(races choices features weights tags textfix brew switch saveas landing pdf)
 bad=0
 for t in $names; do
   if [[ $t == pdf ]]; then

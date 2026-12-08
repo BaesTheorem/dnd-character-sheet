@@ -2539,7 +2539,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.192.1", date:"2026-12-07", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.192.2", date:"2026-12-07", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3787,11 +3787,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v681 (2026-12-07)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v682 (2026-12-07)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.192.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.192.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3799,6 +3799,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v682", semver:"2.192.2", items:[
+      "Fixed: a character chosen in Manage Characters did not always open, and the sheet sometimes loaded the character that was open before. The choice no longer depends on the page address after the reload.",
+      "The Back and Forward buttons of the browser now open the character of that step."]},
     {v:"v681", semver:"2.192.1", items:[
       "Fixed: Hail of Thorns cast with a spell slot of 7th level or higher rolled more than 6d10 (9d10 from a 9th-level slot). The 2014 Player's Handbook stops the damage at 6d10."]},
     {v:"v679", semver:"2.192.0", items:[
@@ -5074,7 +5077,27 @@
     {v:"v236", items:["Opening a saved file now auto-frees redundant browser storage."]},
     {v:"v234", items:["Importing into an opened file prompts you to Save a durable combined file so nothing is lost."]}
   ];
-  const SLOT = (location.hash.match(/slot=([\w-]+)/) || [])[1] || "";   // each "New" tab gets its own slot
+  // Which character this page shows. The address (#slot=<id>) is the usual source. A switch from Manage Characters
+  // also leaves a note in sessionStorage (gotoSlot), and the note wins: the reload after a switch does not always come
+  // back at the new address, and the page then opened the character it had before. The note is for one load of this
+  // file in this tab, and it is removed when it is read.
+  const GOTO_KEY = "dnd-sheet-goto";
+  function hashSlot(){ return (location.hash.match(/slot=([\w-]+)/) || [])[1] || ""; }
+  const SLOT = (() => {
+    let slot = hashSlot();
+    try{
+      const raw = sessionStorage.getItem(GOTO_KEY);
+      if(raw != null){
+        sessionStorage.removeItem(GOTO_KEY);
+        const g = JSON.parse(raw);
+        if(g && typeof g.slot === "string" && /^[\w-]*$/.test(g.slot) && g.path === location.pathname && Date.now() - g.t < 120000 && g.slot !== slot){
+          slot = g.slot;
+          try{ history.replaceState(history.state, "", location.href.split("#")[0] + (slot ? "#slot=" + slot : "")); }catch(e){}   // make the address agree
+        }
+      }
+    }catch(e){}
+    return slot;
+  })();
   const KEY = SLOT ? BASE_KEY + "::" + SLOT : BASE_KEY;                  // namespaced character storage
   const DATA_VERSION = 33;   // extractor shape version (mirror of build-data.py DATA_VERSION); bump when extracted data gains/changes fields so stale loads are flagged. v20: items with spell attack / save DC bonuses (spellBonusItems). v27: itemSpells (magic-item spell grants → Granted Spells table). v28: attackSpells (spell-attack-roll names → Spell Sniper cantrip filter). v29: spellUpcast {name:{up,at}} (per-slot-level damage scaling → upcast picker). v30: itemAdvText {name:text} (item advantage sentences → Defenses item line). v31: the in-browser loader now ALSO produces the v24–v30 item/spell detail fields (magicWeapons/itemSpells/attackSpells/spellUpcast/itemAdvText) — previously only build-data.py did, so a freshly loaded book was missing them; bump prompts a reload to pick them up. v32: the loader now also produces the last two hand-patched race fields (`ancestry` = Draconic Ancestry breath weapon, `naturalWeapons` = claws/horns/bite) — so a reload no longer drops Dragonborn breath weapons or racial natural-weapon attacks; loader↔build-data.py parity is now complete.
   const SOURCES_KEY = "dnd-sheet-sources";   // imported sourcebook data — shared across all slots
@@ -19879,10 +19902,15 @@
   }
   function gotoSlot(slot){            // switch the view to another character (autosaves the current one first)
     flushSave();
+    slot = slot || "";
+    try{ sessionStorage.setItem(GOTO_KEY, JSON.stringify({ slot, path: location.pathname, t: Date.now() })); }catch(e){}   // the next load reads this first (see SLOT)
     const base = location.href.split("#")[0];
     location.href = base + (slot ? "#slot=" + slot : "#");
     location.reload();               // a hash-only change won't reload on its own; force it so init() re-reads the new slot
   }
+  // The address changed with no load (the Back or Forward button, an address typed by hand): show the character of
+  // the address. Each page shows one character from load to unload, so this is a reload.
+  window.addEventListener("hashchange", () => { if(hashSlot() !== SLOT){ flushSave(); location.reload(); } });
   function storageChars(){   // total localStorage size in UTF-16 code units (keys + values)
     let n = 0;
     try{ for(let i=0; i<localStorage.length; i++){ const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k)||"").length); } }catch(e){}
