@@ -2077,6 +2077,9 @@
      is hidden in Classic (applyLayout). Universal theme is untouched.
      ============================================================================ */
   #blank-print{ display:none; }
+  .blankkind-opts{ display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
+  .blankkind-opt{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; min-height:44px; }
+  .blankkind-opt .wiz-hint{ text-transform:none; }
   #mini-print{ display:none; }
   .mini-actions{display:flex; justify-content:flex-end; padding:0 2px 6px}
   #page-mini.excluded .mini-actions{display:none}
@@ -2397,7 +2400,7 @@
       var keep = de.className.split(/\s+/).filter(function(c){ return c && c !== "landing" && c.indexOf("lp-") !== 0 && c.indexOf("dev-") !== 0; });
       var hosted = /^https?:$/.test(location.protocol);
       var installed = navigator.standalone === true || mm("(display-mode: standalone)");   // the manifest asks for standalone. A browser window in full screen can match "fullscreen", so that one is not a sign of an install
-      var stay = /[?&]web\b/.test(location.search), back = false;
+      var stay = /[?&](web|blankprint)\b/.test(location.search), back = false;
       try{ stay = stay || localStorage.getItem("dnd-sheet-web") === "1"; back = !!(localStorage.getItem("introSeenVersion") || localStorage.getItem("introSeen")); }catch(e){}
       // The device, worked out on EVERY load (2.175.0): the download page and the sheet's welcome guide both read it, as
       // window.SHEET_DEVICE and as dev-* classes (dev-ios, dev-ipad, dev-app = an installed Home Screen app, dev-inapp, dev-file).
@@ -2539,7 +2542,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.192.2", date:"2026-12-07", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.193.0", date:"2026-12-09", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -2630,7 +2633,7 @@
         <button class="btn menu-item" id="btn-manage" title="See all your characters and switch between them">Manage Characters</button>
         <button class="btn menu-item" id="btn-hb-studio-top" type="button" title="Create and manage your custom spells, items, feats, and more">Homebrew Studio</button>
         <button class="btn menu-item" id="btn-print">Print / PDF</button>
-        <button class="btn menu-item" id="btn-print-blank" type="button" title="Print the official three-page blank character sheet (Classic) to fill in by hand. Your open character is not changed.">Quick Print Blank Sheet</button>
+        <button class="btn menu-item" id="btn-print-blank" type="button" title="Print a blank character sheet to fill in by hand: the official three-page sheet (Classic) or this app's sheet (Universal). Your open character is not changed.">Quick Print Blank Sheet</button>
         <button class="btn menu-item" id="btn-rolllog" type="button" title="This character's recent dice rolls (last 50)">Roll Log</button>
         <button class="btn menu-item" id="btn-verhist" type="button" title="Roll this character back to an earlier state">Version History</button>
         <button class="btn menu-item" id="btn-settings" title="Sheet settings (page layout)">Settings</button>
@@ -3787,11 +3790,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v682 (2026-12-07)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v683 (2026-12-09)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.192.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.193.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3799,6 +3802,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v683", semver:"2.193.0", items:[
+      "Quick Print Blank Sheet now asks which sheet to print: Classic (the official three-page sheet) or Universal (this app's own sheet, all its pages). Your open character is not changed."]},
     {v:"v682", semver:"2.192.2", items:[
       "Fixed: a character chosen in Manage Characters did not always open, and the sheet sometimes loaded the character that was open before. The choice no longer depends on the page address after the reload.",
       "The Back and Forward buttons of the browser now open the character of that step."]},
@@ -5082,8 +5087,13 @@
   // back at the new address, and the page then opened the character it had before. The note is for one load of this
   // file in this tab, and it is removed when it is read.
   const GOTO_KEY = "dnd-sheet-goto";
+  // Quick Print Blank Sheet → Universal (2.193.0) loads this same file in a hidden frame with ?blankprint. That copy shows
+  // a blank character, prints it and tells the page that opened it. It reads and writes NO stored data: its own slot
+  // that is never saved, no IndexedDB (idb), no character store (csInit, csSet), no roster unpack, no source write.
+  const BLANK_PRINT = /[?&]blankprint\b/.test(location.search);
   function hashSlot(){ return (location.hash.match(/slot=([\w-]+)/) || [])[1] || ""; }
   const SLOT = (() => {
+    if(BLANK_PRINT) return "blankprint";   // no stored character has this slot, and the note of a switch stays for the real page
     let slot = hashSlot();
     try{
       const raw = sessionStorage.getItem(GOTO_KEY);
@@ -6604,6 +6614,7 @@
     unionWeightTables();   // keep weights that only the merged top level carries (older raw copies lack them)
   }
   function persistSources(){                      // save merged DATA (lean) + per-book raw, separately so quota issues can't lose both
+    if(BLANK_PRINT) return;
     if(!DATA){ try{ localStorage.removeItem(SOURCES_KEY); localStorage.removeItem(SOURCES_RAW_KEY); }catch(e){} return; }
     const raw = DATA._meta && DATA._meta.raw;
     let ok = true;
@@ -12298,7 +12309,7 @@
     maybeShowBanner(latest);
   }
 
-  let _suppressSave = false;   // set when we've just deleted the current character and are navigating away — don't resurrect it
+  let _suppressSave = BLANK_PRINT;   // a blank-print frame never saves. Also set when we've just deleted the current character and are navigating away — don't resurrect it
   function save(){
     if(_suppressSave) return;
     const d = collect();
@@ -12745,6 +12756,7 @@
      new storage goes in the existing `chars` store under its own key prefix, not a new store. */
   function idb(){
     if(_idb) return _idb;
+    if(BLANK_PRINT) return (_idb = Promise.resolve(null));   // every IndexedDB read and write then does nothing
     _idb = new Promise(resolve => {
       let done = false;
       const finish = db => { if(!done){ done = true; if(!db) _idbFailed = true; resolve(db || null); } };
@@ -12793,8 +12805,8 @@
       tx.oncomplete = () => res(); tx.onerror = () => res(); })).catch(() => {}); }
   function _isCharKey(k){ return /^dnd-sheet-2014-v1(::|_|$)/.test(k) || /^dnd-sheet-file-/.test(k); }
   function csGet(key){ return _cs.has(key) ? _cs.get(key) : null; }
-  function csSet(key, val){ if(val == null) return csDel(key); _cs.set(key, String(val)); idbCharsPut(key, String(val)); }
-  function csDel(key){ _cs.delete(key); idbCharsDel(key); }
+  function csSet(key, val){ if(BLANK_PRINT) return; if(val == null) return csDel(key); _cs.set(key, String(val)); idbCharsPut(key, String(val)); }
+  function csDel(key){ if(BLANK_PRINT) return; _cs.delete(key); idbCharsDel(key); }
   function csKeys(){ return [..._cs.keys()]; }
   async function csInit(){
     let all = {}; try{ all = await idbCharsAll(); }catch(e){}
@@ -17998,7 +18010,7 @@
     if(tb && tb.parentNode) tb.parentNode.insertBefore(bar, tb.nextSibling); else document.body.appendChild(bar);
   }
   async function init(){
-    try{ await csInit(); }catch(e){}   // storage trouble must never stop the rest of init (menu wiring lives below)
+    if(!BLANK_PRINT) try{ await csInit(); }catch(e){}   // storage trouble must never stop the rest of init (menu wiring lives below)
     if(_idbFailed) setTimeout(() => showNotice("Your characters are still here",
       "<p>This copy of the sheet couldn't reach its storage, so it has opened without your characters. "
       + "<strong>Nothing has been deleted.</strong></p>"
@@ -18761,7 +18773,57 @@
       afterPrintOnce(() => { document.body.classList.remove("mini-printing"); box.remove(); });
       window.print();
     });
-    $("btn-print-blank").addEventListener("click", () => {
+    // Quick Print Blank Sheet asks which sheet first (2.193.0). Classic = the official art below. Universal = this file
+    // loaded again in a hidden frame with ?blankprint (runBlankPrint): a real blank character in the Universal theme,
+    // so the printed pages follow every change to the layout. The frame keeps no data and prints only itself.
+    function askBlankKind(){   // → Promise of "classic", "ucs" or null
+      return new Promise(resolve => {
+        const old = $("blankkind-modal"); if(old) old.remove();
+        const m = document.createElement("div"); m.className = "modal open noprint"; m.id = "blankkind-modal"; m.dataset.transient = "1";
+        m.innerHTML = `<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="blankkind-title" style="max-width:460px">`
+          + `<div class="modal-head"><h2 id="blankkind-title">Print a blank sheet</h2></div>`
+          + `<div class="modal-body"><div class="blankkind-opts">`
+          + `<button type="button" class="btn blankkind-opt" data-kind="classic"><b>Classic</b><span class="wiz-hint">The official three-page character sheet.</span></button>`
+          + `<button type="button" class="btn blankkind-opt" data-kind="ucs"><b>Universal</b><span class="wiz-hint">This app's own sheet, with all its pages.</span></button>`
+          + `</div><p class="wiz-hint">Your open character is not changed.</p></div>`
+          + `<div class="modal-foot"><button type="button" class="btn" id="blankkind-cancel">Cancel</button></div></div>`;
+        document.body.appendChild(m);
+        const done = v => { document.removeEventListener("keydown", onKey, true); m.remove(); if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock(); resolve(v); };
+        const onKey = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); done(null); } };
+        document.addEventListener("keydown", onKey, true);
+        m.addEventListener("mousedown", e => { if(e.target === m) done(null); });
+        $("blankkind-cancel").addEventListener("click", () => done(null));
+        m.querySelectorAll(".blankkind-opt").forEach(b => b.addEventListener("click", () => done(b.dataset.kind)));
+        if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock();
+        const first = m.querySelector(".blankkind-opt"); if(first) first.focus();
+      });
+    }
+    let _blankFrameMsg = null;
+    function printBlankUniversal(){
+      const old = $("blank-frame"); if(old) old.remove();
+      if(_blankFrameMsg) window.removeEventListener("message", _blankFrameMsg);
+      const f = document.createElement("iframe"); f.id = "blank-frame"; f.setAttribute("data-transient", ""); f.setAttribute("aria-hidden", "true"); f.tabIndex = -1;
+      f.style.cssText = "position:fixed; left:-20000px; top:0; width:1300px; height:1000px; border:0; visibility:visible";
+      const q = location.search ? location.search + "&" : "?";
+      f.src = location.href.split("#")[0].split("?")[0] + q + "web&blankprint";
+      let timer = 0;
+      const end = () => { clearTimeout(timer); window.removeEventListener("message", _blankFrameMsg); _blankFrameMsg = null; f.remove(); };
+      _blankFrameMsg = e => {
+        if(e.source !== f.contentWindow || !e.data || !e.data.dndBlankPrint) return;
+        const s = e.data.dndBlankPrint;
+        if(s === "printing") clearTimeout(timer);
+        else if(s === "done") setTimeout(end, 500);
+        else if(s === "failed"){ end(); flashStatus("The blank Universal sheet could not be made. Print a blank Classic sheet, or reload and try again."); }
+      };
+      window.addEventListener("message", _blankFrameMsg);
+      timer = setTimeout(() => { end(); flashStatus("The blank Universal sheet did not load. Reload the page and try again."); }, 90000);
+      document.body.appendChild(f);
+      flashStatus("Preparing the blank sheet…", 8000);
+    }
+    $("btn-print-blank").addEventListener("click", async () => {
+      const kind = await askBlankKind();
+      if(kind === "ucs"){ printBlankUniversal(); return; }
+      if(kind !== "classic") return;
       const art = typeof window.classicBlankPages === "function" ? window.classicBlankPages() : [];
       if(!art.length){ flashStatus("This copy of the sheet has no Classic page art to print"); return; }
       const old = $("blank-print"); if(old) old.remove();
@@ -19170,11 +19232,28 @@
     $("wiz-equip-choices").addEventListener("change", e => {   // changing an option re-renders its weapon sub-pickers
       if(e.target.classList.contains("equip-pick")){ const lineEl = e.target.closest(".equip-line"); renderEquipSub(lineEl, e.target.value); }
     });
+    if(BLANK_PRINT){ _initDone = true; runBlankPrint(); return; }   // no install hint, guide, update check or service worker
     setupInstallHelper();
     setupOverlayScrollLock();
     if(!onLanding()) maybeShowIntro();   // behind the landing page the guide waits (landingLeft shows it)
     checkForUpdate();   // background: poll for a newer published build and surface the update banner
     _initDone = true; landingReady();
+  }
+  // The frame side of Quick Print Blank Sheet → Universal: the blank character in the Universal theme, light, then the
+  // print dialog. The messages tell the page that opened the frame when the dialog opens and when it closes.
+  function runBlankPrint(){
+    const tell = s => { try{ window.parent.postMessage({dndBlankPrint:s}, "*"); }catch(e){} };
+    try{
+      theme = "ucs"; applyThemeSetting();
+      darkMode = false; applyDarkSetting();
+      compute();
+      if(typeof window._ucsSync === "function") window._ucsSync();
+    }catch(e){ tell("failed"); return; }
+    window.addEventListener("afterprint", () => tell("done"), {once:true});
+    const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    // A timer, not requestAnimationFrame: Chrome pauses animation frames in a frame that is off screen and from another
+    // origin (a file:// page counts as one), so a frame callback never ran there.
+    fonts.then(() => setTimeout(() => { tell("printing"); window.print(); }, 300));
   }
 
   // ===== Overlay scroll lock =====
@@ -19621,6 +19700,7 @@
     // opened by slot landed in a partition this browser had never seen AND skipped the restore — an empty
     // library that reads exactly like "all my characters were deleted" (they were never gone; the roster
     // simply never unpacked).
+    if(BLANK_PRINT) return null;
     let roster=null; try{ roster = JSON.parse(($("embedded-roster")||{}).textContent || "null"); }catch(e){}
     if(!roster || !Array.isArray(roster.chars) || !roster.chars.length) return null;
     if(characterSlots().some(s => !s.unsaved)) return null;       // don't clobber a library this browser already has
