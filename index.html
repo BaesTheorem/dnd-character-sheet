@@ -2190,8 +2190,8 @@
        2. LANDSCAPE LAYOUT — gated on body.ucs-layout AND @media screen only. The
           layout engine (JS, below) relocates the Core cards into the #ucs-* scaffold
           and builds the centre tab bar; this CSS places that scaffold on a grid.
-          Print is intentionally NOT reflowed — the engine restores the canonical
-          DOM on beforeprint, so printing uses the standard one-page-per-tab flow.
+          Since 2.194.0 the dashboard also prints, on landscape sheets: see
+          "UNIVERSAL ON PAPER" at the end of this style block.
      ============================================================================ */
   body[data-theme="ucs"]{
     --bg:#e9eaec;            /* desk behind the sheet (light) */
@@ -2276,6 +2276,7 @@
      a time by the existing showPage()/.active mechanism.
      ============================================================================ */
   #ucs-tabbar{ display:none; }            /* only shown under the landscape layout */
+  #ucs-dash{ display:contents; }          /* the parts sit on the .sheet grid by area name; on paper (body.ucs-print) this is the page-1 grid */
   @media screen{
     body.ucs-layout .sheet{
       max-width:1500px;
@@ -2371,6 +2372,129 @@
     body.ucs-layout #ucs-rail, body.ucs-layout #ucs-skills, body.ucs-layout #ucs-main{ display:block; }
     body.ucs-layout #ucs-topbar > .card, body.ucs-layout #ucs-rail > .card,
     body.ucs-layout #ucs-skills > .card, body.ucs-layout #ucs-main > .card{ margin:0 0 12px; }
+  }
+
+  /* ============================================================================
+     UNIVERSAL ON PAPER (2.194.0) — the dashboard printed on landscape sheets.
+     beforeprint (startPaper in the layout engine) keeps or builds the #ucs-*
+     scaffold, adds body.ucs-print and a transient @page rule (letter landscape,
+     8mm margins: 263.4 x 199.9mm to print on), and takes html.mobile off.
+     Sheet 1 = the dashboard: identity + abilities, Combat, then three columns
+     (saves/senses/proficiencies, skills, attacks/actions/limited features).
+     Every other tab follows on its own landscape sheet, in the tab bar's order.
+     PAGE BUDGET: the floors below are the landscape height (197mm), the same
+     law as the portrait 261mm floors in the main print block.
+     ============================================================================ */
+  @media print{
+    body[data-theme="ucs"].ucs-print:not(.print-dark){ background:#fff !important; }
+    body[data-theme="ucs"].ucs-print.dark:not(.print-dark){   /* dark mode on screen, light print: the light Universal palette */
+      --bg:#fff; --card:#fff; --ink:#1d1f23; --muted:#6a6f78; --line:#dadde2; --line2:#9a7c33;
+      --accent:#8a6d22; --accent-soft:#f3eedf; --field:#f5f6f8; --ucs-panel:#f4f5f7; --ucs-gold:#a07d22; --ucs-hp:#9e2b25;
+    }
+    body.ucs-print .sheet{ display:flex; flex-direction:column; width:263mm; max-width:none; margin:0; padding:0; }
+    body.ucs-print #page-core, body.ucs-print #ucs-tabbar, body.ucs-print .ucs-flag-moved{ display:none !important; }
+    /* print sizes for the Universal panels (the screen padding and 11px headings would cost a sheet) */
+    body.ucs-print .card{ padding:4px 7px; }
+    body.ucs-print .card > h2, body.ucs-print .atk-top h2{ font-size:8px; letter-spacing:.12em; margin:0 0 3px; padding-bottom:2px; }
+    body.ucs-print table th{ font-size:6.5px; }
+    body.ucs-print .charname input{ font-size:17px; border-bottom-width:1.5px; }
+
+    /* ---- sheet 1: the dashboard ---- */
+    body.ucs-print #ucs-dash{ order:0; display:grid !important; min-height:197mm;
+      grid-template-columns:50mm 60mm minmax(0,1fr); grid-template-rows:max-content auto;
+      grid-template-areas:"top top top" "rail skills main"; gap:3mm; align-items:stretch; align-content:stretch; }
+    /* rows: the top band is max-content, so only the auto row of columns takes the rest of the sheet. With "auto 1fr",
+       Chrome's paged layout gave the free space to the top band (stretch only grows auto tracks, and the fr row stayed
+       at its content size there), and Combat came out twice its height. */
+    body.ucs-print #ucs-topbar{ grid-area:top; display:grid !important; gap:3mm; align-items:stretch;
+      grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"ident abilities" "combat combat"; }
+    body.ucs-print #ucs-topbar > .card, body.ucs-print #ucs-rail > .card,
+    body.ucs-print #ucs-skills > .card, body.ucs-print #ucs-main > .card{ margin:0; }
+    body.ucs-print #ucs-topbar .ucs-ident{ grid-area:ident; min-width:0; }
+    body.ucs-print #ucs-topbar .ucs-abilstrip{ grid-area:abilities; display:flex; gap:3mm; align-items:stretch; }
+    body.ucs-print #ucs-topbar [data-csec="combat"]{ grid-area:combat; }
+    body.ucs-print #ucs-rail{ grid-area:rail; display:flex !important; flex-direction:column; gap:3mm; min-width:0; }
+    body.ucs-print #ucs-skills{ grid-area:skills; display:flex !important; flex-direction:column; min-width:0; }
+    body.ucs-print #ucs-main{ grid-area:main; display:flex !important; flex-direction:column; gap:3mm; min-width:0; }
+    body.ucs-print #ucs-rail > .card:last-child, body.ucs-print #ucs-skills > .card,
+    body.ucs-print #ucs-main > .card:last-child{ flex:1 1 auto; }   /* each column reaches the bottom of the sheet */
+    /* identity: a smaller portrait that takes the card's height, so the row is no taller than the abilities beside it */
+    body.ucs-print #ucs-topbar .ucs-ident .portrait{ width:64px; min-width:64px; height:auto; min-height:0; flex:0 0 64px; align-self:stretch; }
+    /* abilities: six tiles in a row, as on screen */
+    body.ucs-print [data-csec="abilities"] > h2, body.ucs-print [data-csec="abilities"] .ability-head{ display:none; }
+    body.ucs-print [data-csec="abilities"] #abilities{ display:flex; gap:6px; height:100%; align-items:center; }
+    body.ucs-print [data-csec="abilities"] .ability{ flex:1 1 0; flex-direction:column; align-items:center; gap:3px; padding:0; border:none; min-width:46px; }
+    body.ucs-print [data-csec="abilities"] .ability .name{ order:0; }
+    body.ucs-print [data-csec="abilities"] .ability .mod{ order:1; width:32px; height:32px; font-size:15px; display:flex; align-items:center; justify-content:center; }
+    body.ucs-print [data-csec="abilities"] .ability .score-out{ order:2; width:24px; height:16px; font-size:10px; }
+    body.ucs-print #ucs-topbar [data-csec="topstats"]{ display:flex; flex-direction:column; justify-content:center; }
+    /* Combat in one band: Hit Points beside Armor Class / Initiative / Speed, the death saves inside the HP box (the
+       portrait print reserves a strip under the AC row for them), then Defenses and Conditions */
+    body.ucs-print .combat-left{ display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-areas:"hd hd" "hp top" "os os";
+      column-gap:6px; row-gap:2px; align-items:stretch; padding-bottom:0; flex:1.4 1 0; }
+    body.ucs-print .combat-left > .hp-head{ grid-area:hd; margin:0; }
+    body.ucs-print .combat-left > .hpbox{ grid-area:hp; margin:0; }
+    body.ucs-print .combat-left > .combat-top{ grid-area:top; margin:0; }
+    body.ucs-print .combat-left > .otherspeeds{ grid-area:os; }
+    body.ucs-print .combat-left .combat-top .stat{ display:flex; flex-direction:column; justify-content:center; }
+    body.ucs-print .hp-readout{ display:flex; flex-direction:column; gap:3px; }
+    body.ucs-print .deathsaves{ position:static; margin:0; }
+    body.ucs-print .combat-row{ margin-top:0; }
+    body.ucs-print .defenses-sub .ta-print{ min-height:34px; }
+    body.ucs-print .conditions-sub .cond-box{ height:auto !important; flex:1 1 auto !important; }   /* beats any inline size fitDefenses left from the screen */
+    body.ucs-print #portrait-empty-sub{ display:none; }   /* no "(click to upload)" on paper */
+    body.ucs-print .attacks th:nth-child(4){ width:46%; }   /* the main column is wide: room for "1d8+4 piercing, range 150/600" */
+
+    /* ---- every other tab, one landscape sheet each, in the tab bar's order ---- */
+    body.ucs-print #page-spells, body.ucs-print .page.spell-extra{ order:1; }
+    body.ucs-print #page-inv, body.ucs-print .pf-cont{ order:2; }
+    body.ucs-print #page-feat{ order:3; }
+    body.ucs-print #page-bg{ order:4; }
+    body.ucs-print #page-notes{ order:5; }
+    body.ucs-print #page-log{ order:6; }
+    body.ucs-print #page-story{ order:7; }
+    body.ucs-print #page-companion{ order:8; }
+    body.ucs-print #page-mini{ order:9; }
+    body.ucs-print #page-aw{ order:10; }
+    body.ucs-print .page:not(.excluded), body.ucs-print #page-inv:not(.excluded),
+    body.ucs-print #page-notes:not(.excluded), body.ucs-print #page-bg:not(.excluded){ min-height:197mm; }
+    body.ucs-print #page-feat .feat-blank{ min-height:182mm; }
+    body.ucs-print #page-story .ta-print{ min-height:182mm; }
+    /* Inventory: the item list on the left, the money, armor, weight and notes beside it */
+    body.ucs-print #page-inv:not(.excluded){ display:grid !important; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
+      grid-template-rows:auto auto auto minmax(0,1fr); gap:3mm; align-content:stretch; }
+    body.ucs-print #page-inv > .card, body.ucs-print #page-inv > .armor-attune{ grid-column:2; margin:0; }
+    body.ucs-print #page-inv > .card:has(.invtable){ grid-column:1; grid-row:1 / -1; }
+    body.ucs-print #page-inv > .card.grow{ grid-row:4; }
+    /* Spells: the spell table in two columns, so a blank sheet's ten levels fit two sheets (as in portrait) and not three */
+    body.ucs-print #page-spells .spell-list, body.ucs-print .spell-extra .spell-list{ display:block; column-count:2; column-gap:6mm; }
+    body.ucs-print .spell-list > h2{ column-span:all; }
+    body.ucs-print .spelltable th.col-prep{ width:22px !important; }   /* narrower fixed columns (inline widths are for the screen), so Name keeps ~55mm of each 129mm column */
+    body.ucs-print .spelltable th.col-dmg{ width:54px !important; }
+    body.ucs-print .spelltable th.col-comp{ width:32px !important; }
+    body.ucs-print .spelltable th.col-time, body.ucs-print .spelltable th.col-range, body.ucs-print .spelltable th.col-dur{ width:42px !important; }
+    body.ucs-print .spelltable th.col-school{ width:52px !important; }
+    body.ucs-print .spelltable td.col-dmg, body.ucs-print .spelltable td.col-comp, body.ucs-print .spelltable td.col-time,
+    body.ucs-print .spelltable td.col-range, body.ucs-print .spelltable td.col-dur, body.ucs-print .spelltable td.col-school{ font-size:8px; }
+    /* Features & Traits: the feature cards in two columns */
+    body.ucs-print #feat-cards{ display:block; column-count:2; column-gap:6mm; }
+    body.ucs-print #feat-cards .feat-card{ margin:0 0 8px; }
+    body.ucs-print #feat-cards .feat-blank{ column-span:all; }
+    /* Background: Appearance across the top, the six text cards in a 3 x 2 grid that fills the sheet */
+    body.ucs-print #page-bg:not(.excluded){ display:grid !important; grid-template-columns:repeat(3, minmax(0,1fr));
+      grid-template-rows:auto minmax(0,1fr) minmax(0,1fr); gap:3mm; }
+    body.ucs-print #page-bg > .card{ margin:0; }
+    body.ucs-print #page-bg > .card:first-child{ grid-column:1 / -1; }
+    /* Notes: Extra Equipment and Notes side by side */
+    body.ucs-print #page-notes:not(.excluded){ display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:3mm; align-items:stretch; }
+    body.ucs-print #page-notes > .card{ margin:0; display:flex; flex-direction:column; }
+    body.ucs-print #page-notes > .card .ta-print{ flex:1 1 auto; }
+    body.ucs-print #page-notes .xeqtable td input{ padding:3px 2px; }   /* the same row height as the Inventory sheet, so its 30 write-in rows fit one sheet */
+    /* Backstory: one box, the text in two columns */
+    body.ucs-print #page-story .ta-print{ column-count:2; column-gap:8mm; }
+    /* the overflow sheets: Limited Features and Inventory side by side */
+    body.ucs-print .pf-cont:not(.excluded){ display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:3mm; align-items:start; }
+    body.ucs-print .pf-cont > .card{ margin:0; }
   }
 </style>
 </head>
@@ -2542,7 +2666,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.193.0", date:"2026-12-09", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.194.0", date:"2026-12-09", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3790,11 +3914,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v683 (2026-12-09)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v684 (2026-12-09)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.193.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.194.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3802,6 +3926,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v684", semver:"2.194.0", items:[
+      "The Universal sheet now prints on landscape pages. Page 1 is the dashboard: your name, abilities and Combat across the top, then Saving Throws, Senses and Proficiencies, Skills, and Attacks with Limited Features in three columns. Each other tab prints on its own landscape page, in two columns where the content permits (spells, features, inventory, notes).",
+      "On the printed Universal sheet, Inventory, Attacks, Limited Features and Extra Equipment have blank rows to write in. The Classic sheet and the mini print stay portrait."]},
     {v:"v683", semver:"2.193.0", items:[
       "Quick Print Blank Sheet now asks which sheet to print: Classic (the official three-page sheet) or Universal (this app's own sheet, all its pages). Your open character is not changed."]},
     {v:"v682", semver:"2.192.2", items:[
@@ -5146,6 +5273,7 @@
   const LIM_MAIN = 1, LIM_GROW = 1;     // Limited Features: ONE continuous list like Inventory — starts at one blank row, grows as it fills, drag/delete/add-row (print pads to LIM_PRINT1 independently)
   // print-only pagination — rows past the first sheet flow onto continuation sheets at print time (buildPrintFlow); nothing to manage on screen
   const INV_PRINT1 = 20, INV_PRINTN = 24, LIM_PRINT1 = 8, LIM_PRINTN = 8;   // primary sheet caps; per overflow sheet = 8 Limited + 24 Inventory (the original overflow-page format)
+  const INV_LAND1 = 30, INV_LANDN = 30, ATK_LAND = 6, XEQ_LAND = 30;   // a Universal print (landscape, 2.194.0): the item list has the full height of its sheet, so 30 rows fit on the Inventory sheet and on each overflow sheet; Attacks and Extra Equipment pad to 6 and 30 write-in rows
   let NINV = INV_MAIN, NLIMITED = LIM_MAIN;
   const invRowHTML = i =>
     `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
@@ -5197,27 +5325,39 @@
   function pfEsc(v){ return String(v==null?"":v).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
   function pfInvRow(i){ return `<tr><td class="invitem"><input value="${pfEsc($("invname-"+i).value)}" readonly></td><td><input value="${pfEsc($("invqty-"+i).value)}" readonly></td><td><input value="${pfEsc($("invwt-"+i).value)}" readonly></td></tr>`; }
   function pfLimRow(i){ return `<tr><td><input value="${pfEsc($("lfname-"+i).value)}" readonly></td><td><input value="${pfEsc($("lfmax-"+i).value)}" readonly></td><td><input value="${pfEsc($("lfrec-"+i).value)}" readonly></td><td><input value="${pfEsc($("lfused-"+i).value)}" readonly></td></tr>`; }
-  function teardownPrintFlow(){ document.querySelectorAll(".pf-cont").forEach(e => e.remove()); document.querySelectorAll("tr.pf-hide").forEach(e => e.classList.remove("pf-hide")); }
+  function teardownPrintFlow(){ document.querySelectorAll(".pf-cont, tr.pf-pad").forEach(e => e.remove()); document.querySelectorAll("tr.pf-hide").forEach(e => e.classList.remove("pf-hide")); }
   function pfContPage(prev, cardHtml){ const sec = document.createElement("section"); sec.className = "page pf-cont"; sec.dataset.transient = "1"; sec.innerHTML = cardHtml; prev.insertAdjacentElement("afterend", sec); return sec; }
   function pfBlankInvRow(){ return `<tr><td class="invitem"><input readonly></td><td><input readonly></td><td><input readonly></td></tr>`; }
   function pfBlankLimRow(){ return `<tr><td><input readonly></td><td><input readonly></td><td><input readonly></td><td><input readonly></td></tr>`; }
   function pfPad(rows, n, blank){ const out = rows.slice(); while(out.length < n) out.push(blank()); return out.join(""); }
+  // Landscape (Universal) sheets: blank write-in rows appended to the LIVE lists, so each box on the sheet has lines to the bottom.
+  // Print only: class pf-pad, no ids and no data-save, so the save, compute and drag code never see them; teardownPrintFlow removes them.
+  const PF_CELL = `<td><input readonly tabindex="-1"></td>`;
+  const PF_PAD_ROW = {
+    inv:      `<tr class="pf-pad"><td class="invdrag noprint"></td><td class="invitem"><input readonly tabindex="-1"></td>${PF_CELL}${PF_CELL}<td class="noprint"></td></tr>`,
+    xeq:      `<tr class="pf-pad"><td class="invdrag noprint"></td><td class="invitem"><input readonly tabindex="-1"></td>${PF_CELL}${PF_CELL}</tr>`,
+    attacks:  `<tr class="pf-pad"><td class="invdrag noprint"></td><td class="atkitem"><input readonly tabindex="-1"></td>${PF_CELL}${PF_CELL}</tr>`,
+    limited:  `<tr class="pf-pad"><td class="invdrag noprint"></td><td class="lfitem"><input readonly tabindex="-1"></td>${PF_CELL}${PF_CELL}${PF_CELL}</tr>` };
+  function pfPadLive(id, want){ const tb = $(id); if(!tb) return; const have = [...tb.rows].filter(r => !r.classList.contains("pf-hide")).length; if(have < want) tb.insertAdjacentHTML("beforeend", PF_PAD_ROW[id].repeat(want - have)); }
   // The Overflow continuation sheet keeps the ORIGINAL overflow-page format: a Limited Features card + an Inventory card bundled per sheet,
   // fixed slots padded with blank write-in rows. Print only (no on-screen tab/buttons); populated from the continuous on-screen lists.
   function buildPrintFlow(){
     teardownPrintFlow();
+    const land = !!window.__ucsPaper;   // set by the Universal layout's beforeprint listener, which runs before this one
+    const inv1 = land ? INV_LAND1 : INV_PRINT1, invN = land ? INV_LANDN : INV_PRINTN;
     const invOv=[], limOv=[];
-    for(let i=0;i<NINV;i++){ const el=$("invname-"+i); if(!el) continue; const tr=el.closest("tr"); const ov = i>=INV_PRINT1; if(tr) tr.classList.toggle("pf-hide", ov); if(ov && invFilled(i)) invOv.push(i); }
+    for(let i=0;i<NINV;i++){ const el=$("invname-"+i); if(!el) continue; const tr=el.closest("tr"); const ov = i>=inv1; if(tr) tr.classList.toggle("pf-hide", ov); if(ov && invFilled(i)) invOv.push(i); }
     for(let i=0;i<NLIMITED;i++){ const el=$("lfname-"+i); if(!el) continue; const tr=el.closest("tr"); const ov = i>=LIM_PRINT1; if(tr) tr.classList.toggle("pf-hide", ov); if(ov && limFilled(i)) limOv.push(i); }
+    if(land){ pfPadLive("inv", inv1); pfPadLive("limited", LIM_PRINT1); pfPadLive("attacks", ATK_LAND); pfPadLive("xeq", XEQ_LAND); }
     if(!invOv.length && !limOv.length) return;
-    const sheets = Math.max(Math.ceil(limOv.length/LIM_PRINTN), Math.ceil(invOv.length/INV_PRINTN), 1);
+    const sheets = Math.max(Math.ceil(limOv.length/LIM_PRINTN), Math.ceil(invOv.length/invN), 1);
     let prev = $("page-inv");
     for(let k=0;k<sheets;k++){ const n = k+1;
       const ls = limOv.slice(k*LIM_PRINTN, (k+1)*LIM_PRINTN).map(pfLimRow);
-      const is = invOv.slice(k*INV_PRINTN, (k+1)*INV_PRINTN).map(pfInvRow);
+      const is = invOv.slice(k*invN, (k+1)*invN).map(pfInvRow);
       prev = pfContPage(prev,
         `<div class="card"><h2>Limited Features (overflow ${n})</h2><table class="lftable">${PF_LF_HEAD}<tbody>${pfPad(ls, LIM_PRINTN, pfBlankLimRow)}</tbody></table></div>`
-        + `<div class="card grow"><h2>Inventory (overflow ${n})</h2><table class="invtable">${PF_INV_HEAD}<tbody>${pfPad(is, INV_PRINTN, pfBlankInvRow)}</tbody></table></div>`);
+        + `<div class="card grow"><h2>Inventory (overflow ${n})</h2><table class="invtable">${PF_INV_HEAD}<tbody>${pfPad(is, invN, pfBlankInvRow)}</tbody></table></div>`);
     }
   }
 
@@ -6443,12 +6583,11 @@
   // theme must ship both palettes. "universal" is the built-in baseline (the original flat/sharp
   // look): it rides on the default :root / body.dark palette, so it needs no extra CSS. Add a theme
   // by pushing an entry here AND adding its two CSS blocks. Theme is stored per-character (data.theme).
-  // "Universal Character Sheet" = the landscape dashboard ON SCREEN, and the original portrait sheet ON PRINT (the layout engine
-  // drops back to the canonical portrait DOM + default palette in beforeprint). Its id is "ucs"; legacy saves with
-  // theme:"universal" or the old "ucs" id are migrated to it on load, and "universal" survives only as the
-  // default :root palette used for printing.
+  // "Universal Character Sheet" = the landscape dashboard, on screen and (since 2.194.0) on paper, printed on landscape
+  // sheets. Its id is "ucs"; legacy saves with theme:"universal" or the old "ucs" id are migrated to it on load, and
+  // "universal" survives only as the default :root palette (the Classic blank art and the minis print with it).
   const THEMES = [
-    { id:"ucs", name:"Universal Character Sheet" },        // landscape on screen, portrait on print
+    { id:"ucs", name:"Universal Character Sheet" },        // landscape on screen and on paper (2.194.0)
     { id:"classic",   name:"Classic (Official 5e Sheet)" },     // WotC 2014 sheet look — ivory paper, black ruled frames
   ];
   const DEFAULT_THEME = "ucs";
@@ -12420,8 +12559,10 @@
     // floor is meaningless and, worse, mutating these heights DURING printing re-lays-out the combat card mid-render
     // and the first (Core) sheet comes out BLANK (same class as the old _ucsAfterPrint focus bug). Clear our inline
     // sizing so the printed boxes size to their content via CSS, and bail — the resize/ResizeObserver refit below is
-    // already gated on print, so this only runs on the deterministic beforeprint call.
-    if(window.matchMedia && window.matchMedia("print").matches){
+    // already gated on print, so this only runs on the deterministic beforeprint call. A Universal print (__ucsPaper,
+    // set by the layout engine's beforeprint) clears too: print media need not match yet at beforeprint, and sizing
+    // then measured the screen dashboard and printed a Conditions box three times its height.
+    if(window.__ucsPaper || (window.matchMedia && window.matchMedia("print").matches)){
       ta.style.height = ""; ta.style.minHeight = "";
       const cbp = row && row.querySelector(".conditions-sub .cond-box");
       if(cbp){ cbp.style.height = ""; cbp.style.flex = ""; }
@@ -20679,7 +20820,8 @@
        ============================================================ -->
   <script>
   (function(){
-    var SCAFFOLD_IDS = ['ucs-topbar','ucs-rail','ucs-skills','ucs-tabbar','ucs-main'];
+    var PARTS = ['ucs-topbar','ucs-rail','ucs-skills','ucs-tabbar','ucs-main'];
+    var SCAFFOLD_IDS = PARTS.concat(['ucs-dash']);   // #ucs-dash wraps the parts: display:contents on screen, the page-1 grid on paper
     // [tabKey, label, page key it drives]. "actions" = the relocated attacks/limited cards (shown via #ucs-main).
     var TABS = [
       ['actions','Actions','core'], ['spells','Spells','spells'], ['inv','Inventory','inv'],
@@ -20719,9 +20861,15 @@
       });
       SCAFFOLD_IDS.forEach(function(id){ var n=el(id); if(n && n.parentNode) n.parentNode.removeChild(n); });
     }
+    // The parts sit in one wrapper, #ucs-dash, placed BEFORE the tab pages (2.194.0). On screen the wrapper is
+    // display:contents and each part keeps its named area on the .sheet grid, so its place in the DOM changes nothing
+    // there. On paper the wrapper is the page-1 grid, and its place puts the dashboard first.
     function ensureScaffold(){
       var s=sheet(); if(!s) return null; var made={};
-      SCAFFOLD_IDS.forEach(function(id){ var n=el(id); if(!n){ n=document.createElement('div'); n.id=id; n.className='noprint'; s.appendChild(n); } made[id]=n; });
+      var dash=el('ucs-dash');
+      if(!dash){ dash=document.createElement('div'); dash.id='ucs-dash'; s.insertBefore(dash, s.querySelector(':scope > .page')); }
+      PARTS.forEach(function(id){ var n=el(id); if(!n){ n=document.createElement('div'); n.id=id; n.className='noprint'; } if(n.parentNode!==dash) dash.appendChild(n); made[id]=n; });
+      made['ucs-dash']=dash;
       return made;
     }
     function buildTabbar(bar){
@@ -20759,14 +20907,14 @@
         Array.prototype.forEach.call(bar.children, function(b){ b.classList.toggle('active', b.getAttribute('data-tab')===want); });
       }
     }
-    function activate(){
+    function activate(force){
       if(active()) return;
-      // Never build the landscape scaffold while printing. UCS prints as the canonical portrait sheet (beforeprint
-      // deactivates), but Chrome's interactive print preview fires resize/focus MID-print — and a resize reaches
-      // _ucsSync, which would relocate the Core cards back into the now-hidden scaffold after the first sheet was
-      // laid out → the Core page prints blank while every other page prints fine. Guarding the mutation itself (not
-      // just each trigger) covers any future reflow-driven caller. _ucsAfterPrint re-activates once printing ends.
-      if(window.matchMedia && window.matchMedia('print').matches) return;
+      // Never build the landscape scaffold while printing. Chrome's interactive print preview fires resize/focus
+      // MID-print, and a layout change then blanks the first printed sheet (the print invariant). Guarding the
+      // mutation itself (not just each trigger) covers any future reflow-driven caller. The one exception is the
+      // deterministic beforeprint call of a Universal print (startPaper, force=true), which builds the scaffold on a
+      // phone or in a narrow window before the print lays out.
+      if(!force && window.matchMedia && window.matchMedia('print').matches) return;
       restoreCanonical();                                   // start from a clean canonical DOM
       var sc=ensureScaffold(); if(!sc) return;
       relocate(findCard('ident'), sc['ucs-topbar'], 'ident');
@@ -20787,6 +20935,7 @@
       syncFromActive();
     }
     function deactivate(){
+      if(window.__ucsPaper) return;   // the dashboard is on paper: never take it apart mid-print (the mobile listener and resizes call this)
       if(!active() && !document.querySelector('template.ucs-ph')) return;
       document.body.classList.remove('ucs-layout');
       restoreCanonical();
@@ -20801,8 +20950,8 @@
       var osp=window.showPage;
       window.showPage=function(){ var r=osp.apply(this,arguments); try{ if(active()) syncFromActive(); }catch(e){} return r; };
     }
-    // "Universal Character Sheet" prints as the portrait sheet: drop the landscape DOM (deactivate restores the canonical
-    // pages) AND swap the dashboard palette out for the clean default one, then restore the dashboard once printing ends.
+    // A print that is NOT the sheet (the Classic blank art, the minis) prints alone in a transient sibling. For those the
+    // old path stays: drop the landscape DOM and the dashboard palette for the print, restore them once it ends.
     function _ucsAfterPrint(){
       if(!window.__ucsPrint) return;
       // A `focus` event can fire DURING an interactive print preview (opening it, changing print settings). If we
@@ -20812,9 +20961,40 @@
       if(window.matchMedia && window.matchMedia('print').matches) return;
       window.__ucsPrint=false; document.body.dataset.theme='ucs'; if(isUcs()) activate();
     }
-    window.addEventListener('beforeprint', function(){ if(active()){ window.__ucsPrint=true; deactivate(); document.body.dataset.theme='universal'; } });
-    window.addEventListener('afterprint', _ucsAfterPrint);
-    window.addEventListener('focus', _ucsAfterPrint);   // some Safari/mobile skip afterprint — restore on refocus too
+    // Universal on paper (2.194.0): the dashboard prints as itself, on landscape sheets. beforeprint keeps the scaffold
+    // (or builds it, on a phone or in a narrow window), adds body.ucs-print for the print CSS and a transient @page rule,
+    // and takes html.mobile off for the print, because the paper is the same on every device. Until the print ends
+    // nothing may take the scaffold apart or put html.mobile back: deactivate(), _ucsSync and the mobile listener all
+    // check window.__ucsPaper.
+    function paperWanted(){ var c=document.body.classList; return isUcs() && !c.contains('blank-printing') && !c.contains('mini-printing'); }
+    function startPaper(){
+      var de=document.documentElement;
+      window.__ucsPaperMobile = de.classList.contains('mobile');
+      window.__ucsPaper = true;
+      de.classList.remove('mobile');
+      if(!active()) activate(true);
+      document.body.classList.add('ucs-print');
+      if(!el('ucs-print-page')){
+        var st=document.createElement('style'); st.id='ucs-print-page'; st.setAttribute('data-transient','');
+        st.textContent='@page{ size:letter landscape; margin:8mm; }';   // after the main sheet's @page in the cascade, so it wins
+        document.head.appendChild(st);
+      }
+    }
+    function endPaper(){
+      if(!window.__ucsPaper) return;
+      if(window.matchMedia && window.matchMedia('print').matches) return;   // a focus during the preview: still printing
+      window.__ucsPaper = false;
+      document.body.classList.remove('ucs-print');
+      var st=el('ucs-print-page'); if(st && st.parentNode) st.parentNode.removeChild(st);
+      if(typeof window._mobileApply==='function') window._mobileApply();   // html.mobile as the screen wants it; this also re-syncs the scaffold (a phone drops it again)
+      else { if(window.__ucsPaperMobile) document.documentElement.classList.add('mobile'); window._ucsSync(); }
+    }
+    window.addEventListener('beforeprint', function(){
+      if(paperWanted()){ startPaper(); return; }
+      if(active()){ window.__ucsPrint=true; deactivate(); document.body.dataset.theme='universal'; }
+    });
+    window.addEventListener('afterprint', function(){ endPaper(); _ucsAfterPrint(); });
+    window.addEventListener('focus', function(){ endPaper(); _ucsAfterPrint(); });   // some Safari/mobile skip afterprint — restore on refocus too
 
     document.body.classList.remove('ucs-layout');           // a file saved WHILE the layout was active carries the class; clear it before self-healing so boot()'s activate() actually rebuilds the scaffold (else active() short-circuits and the cards stay stranded in the now-hidden page-core → blank sheet)
     restoreCanonical();                                     // self-heal a file saved while the layout was active
@@ -20824,7 +21004,7 @@
     // keep the canonical pages, which the html.mobile CSS is designed to drive. The mobile
     // toggle calls window._ucsSync() so flipping mobile re-activates/deactivates live.
     function wantUcs(){ return isUcs() && !document.documentElement.classList.contains('mobile'); }
-    window._ucsSync = function(){ try{ if(wantUcs()) activate(); else deactivate(); }catch(e){} };
+    window._ucsSync = function(){ try{ if(window.__ucsPaper) return; if(wantUcs()) activate(); else deactivate(); }catch(e){} };
     window._ucsTabsSync = syncTabs;
     function boot(){ try{ if(wantUcs()) activate(); }catch(e){} }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot,0);
@@ -20853,6 +21033,7 @@
     function effective(){ if(phoneWidth()) return true;   // never strand a phone in the cramped desktop layout, whatever the stored preference
       var p = pref(); if(p === "on") return true; if(p === "off") return false; return mq.matches; }
     function apply(){
+      if(window.__ucsPaper) return;   // a Universal print is on paper: html.mobile stays off until it ends (endPaper calls this again)
       var on = effective();
       document.documentElement.classList.toggle("mobile", on);
       var btn = document.getElementById("btn-mobile");
@@ -20861,6 +21042,7 @@
       }
       if(typeof window._ucsSync === "function") window._ucsSync();   // mobile uses the canonical layout; flip the Universal landscape scaffold on/off to match
     }
+    window._mobileApply = apply;
     var btn = document.getElementById("btn-mobile");
     if(btn) btn.addEventListener("click", function(){
       try{ localStorage.setItem(MV_KEY, effective() ? "off" : "on"); }catch(e){}   // flip relative to what's showing now

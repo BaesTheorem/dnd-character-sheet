@@ -2,7 +2,7 @@
 Universal loads this same file in a hidden frame with ?blankprint, and that copy prints a blank character. The checks:
 the chooser, each path, that the frame prints only itself and is removed after, that the open character and ALL stored
 data (localStorage and the IndexedDB character store) are the same after, on file:// and served over http (where the
-frame shares storage with the page), and the page count of the frame's print (the blank sheet's 8 pages).
+frame shares storage with the page), and the frame's print: the blank sheet's 8 pages, on letter landscape since 2.194.0.
 window.print is replaced in every frame by a stub that writes a line to the console and fires afterprint.
 Before 2.193.0 there is no chooser, so every check of the chooser fails on that build.
 Needs `pip install playwright` and `playwright install chromium`.
@@ -141,7 +141,7 @@ async def part_hosted(b):
         server.terminate()
 
 async def part_render(b):
-    # The frame's own print, as a top-level page: the same 8 pages as a blank sheet.
+    # The frame's own print, as a top-level page: the same 8 landscape pages as a blank sheet (prefer_css_page_size: else Chrome ignores the @page size).
     ctx = await b.new_context(viewport={"width": 1300, "height": 900})
     await ctx.add_init_script("window.__noAfter = true;" + STUB)
     page, errs, prints = await open_sheet(ctx, FILE_URL + "?blankprint")
@@ -150,9 +150,11 @@ async def part_render(b):
             break
         await page.wait_for_timeout(250)
     check("render: ?blankprint prints by itself", len(prints) == 1 and prints[0]["blank"], prints)
-    pdf = await page.pdf(format="Letter")
+    pdf = await page.pdf(format="Letter", prefer_css_page_size=True)
     n = len(re.findall(rb"/Type\s*/Page[^s]", pdf))
     check("render: the blank Universal print has 8 pages", n == 8, n)
+    boxes = set(re.findall(rb"/MediaBox\s*\[\s*([^\]]*?)\s*\]", pdf))
+    check("render: every sheet is letter landscape", boxes == {b"0 0 792 612"}, boxes)
     check("render: no page errors", not errs, errs)
     await ctx.close()
 
