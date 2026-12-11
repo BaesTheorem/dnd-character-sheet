@@ -538,6 +538,14 @@
   body.dark .combat-top .stat input, body.dark .hp-grid .stat input{border:none !important; background:transparent !important}
   .ac-noarmor{display:block; margin:2px auto 0; padding:0; border:0; background:none; color:var(--accent); font:inherit; font-size:10px; font-weight:600; text-decoration:underline; text-underline-offset:2px; cursor:pointer}   /* AC computed as unarmored because no armor is chosen: a link to the picker */
   .ac-noarmor[hidden]{display:none}
+  /* Carried items whose bonus is not active (not equipped, or not attuned), with a button that makes each one active */
+  .buff-hints{margin:0 0 8px; font-size:12px; line-height:1.35}
+  .buff-hints[hidden]{display:none}
+  .buff-line{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line)}
+  .buff-line:first-child{border-top:0}
+  .buff-go{flex:none; font:inherit; font-size:11px; font-weight:700; padding:3px 8px; border:1px solid var(--accent); background:none; color:var(--accent); cursor:pointer; min-height:28px}
+  html.mobile .buff-go{min-height:44px; padding:3px 12px}
+  .feat-scale{font-weight:600; color:var(--muted)}
   .combat-top:not(.hd-grid) .stat{justify-content:flex-start}   /* labels (Armor Class/Initiative/Speed) pinned to the top of their boxes */
   .combat-top.hd-grid{grid-template-columns:repeat(4,1fr); gap:8px}   /* Hit Dice: all 4 boxes on one line */
   .stat.toggle-stat{cursor:pointer; user-select:none}
@@ -2666,7 +2674,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.195.0", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.196.0", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3351,6 +3359,7 @@
         <div class="card">
           <h2>Armor</h2>
           <p class="wiz-hint noprint" id="armor-hint" style="display:none; margin:0 0 8px; color:#b45309"></p>
+          <div class="buff-hints noprint" id="buff-hints" hidden></div>
           <div><label class="lbl" for="armorsel">Armor (sets base AC)</label><select data-save="" id="armorsel"><option value=""></option><option value="Unarmored">Unarmored</option><option value="Custom">Custom…</option></select>
             <input data-save="" id="armor-custom" placeholder="custom armor + AC" title="Type your armor and its AC; the number is used as the base AC (bonuses below still add)" style="display:none; margin-top:6px">
             <div id="armormod-wrap" style="display:none; margin-top:6px"><label class="lbl" for="armormod">Material / Enchantment</label>
@@ -3913,11 +3922,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v685 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v686 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.195.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.196.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3925,6 +3934,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v686", semver:"2.196.0", items:[
+      "Magic items now change more of the sheet. A Ring or Cloak of Protection, a Stone of Good Luck and similar items add to your saving throws. Gauntlets of Ogre Power, the giant strength belts, the Amulet of Health, the Headband of Intellect and the Ioun stones set or raise the ability score. The Ioun Stone of Mastery raises your proficiency bonus. As before, an item counts when it is equipped and, if it needs attunement, attuned.",
+      "The sheet now tells you when you carry an item whose bonus is not active. The Inventory page lists each such item above the Armor box, and a spell sheet lists the ones that change your spell save DC or spell attack. One button equips the item and attunes it.",
+      "A feature that grows with your level shows its current amount after its name, on the feature card and on its Limited Features row: Arcane Recovery (4 lvls), Sneak Attack (3d6), Lay on Hands (35 HP), Rage (+2 dmg), Wild Shape (CR 1/2) and others."]},
     {v:"v685", semver:"2.195.0", items:[
       "The Mobile button is gone from the toolbar. The sheet picks the phone layout by itself: on a phone, and in a window 820 pixels wide or less. A choice that the button stored in this browser no longer applies.",
       "An Android phone held sideways now gets the phone layout. Before this, a wide phone (a Pixel 7, for example) got the desktop layout in landscape."]},
@@ -5739,7 +5752,7 @@
     return classLevelNamed("Barbarian") >= 20 ? 4 : 0;
   }
   function totalBonus(k){ let s = 0; for(const [c] of BONUS_CATS) s += (bonusVals[c][k] || 0); return s + classScoreBonus(k); }
-  function rawFinalScore(k){ const b = baseScore(k); return b == null ? null : b + totalBonus(k); }   // base + ASI/racial/magical/misc, before any override
+  function rawFinalScore(k){ const b = baseScore(k); return b == null ? null : itemScore(k, b + totalBonus(k)); }   // base + ASI/racial/magical/misc, before any override
   function finalScore(k){
     if(hasOv("score-"+k+"-out")){ const v = ovInt("score-"+k+"-out"); if(v != null) return v; }   // a pinned score feeds the modifier, carrying capacity, etc.
     return rawFinalScore(k);
@@ -5749,7 +5762,7 @@
     const s = finalScore(k); return s == null ? 0 : Math.floor((s - 10) / 2);
   }
   function profBonus(){                                   // proficiency bonus, honoring a manual override (feeds saves/skills/attacks/spell DC)
-    const lvl = charLevel(); const base = (lvl == null) ? null : 2 + Math.floor((lvl - 1) / 4);
+    const lvl = charLevel(); const base = (lvl == null) ? null : 2 + Math.floor((lvl - 1) / 4) + itemBonusState().pb;   // + Ioun Stone, Mastery
     if(hasOv("pb")){ const v = ovInt("pb"); if(v != null) return v; }
     return base;
   }
@@ -8285,7 +8298,7 @@
   function scrubCharacterDom(root){
     root.querySelectorAll(".ta-print").forEach(m => { m.textContent = ""; });
     ["#feat-cards", "#companion-list", "#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl",   // rendered from character data,
-     "#action-econ", "#ac-items-auto", "#search-results",
+     "#action-econ", "#ac-items-auto", "#search-results", "#buff-hints",
      "#optfeat-inner", "#wiz-chosen", "#wiz-hp", "#wiz-spells", "#wiz-optfeats", "#wiz-pending", "#wiz-bg-lang", "#wiz-bg-own"   /* the builder's panels and the optional-feature card: the class build, spell picks, invocations */].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // all rebuilt on open
     const ah = root.querySelector("#armor-hint"); if(ah){ ah.textContent = ""; ah.style.display = "none"; }
     root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });   // the Mini cut-outs paint the portrait as a background
@@ -8874,7 +8887,7 @@
       if(typeof data.proficiencies === "string"){ const L = data.proficiencies.split("\n"), K = L.filter(stays); if(K.length !== L.length){ data.proficiencies = K.join("\n"); n++; } }
       if(Array.isArray(data.genProf)){ const K = data.genProf.filter(stays); if(K.length !== data.genProf.length){ data.genProf = K; n++; } }
     }
-    const rowOf = name => { const q = name.toLowerCase(); for(const k in data){ const m = /^lfname-(\d+)$/.exec(k); if(m && String(data[k] || "").trim().toLowerCase() === q) return +m[1]; } return -1; };
+    const rowOf = name => { const q = lfBare(name); for(const k in data){ const m = /^lfname-(\d+)$/.exec(k); if(m && lfBare(data[k]) === q) return +m[1]; } return -1; };
     const clearRow = i => { ["lfname-", "lfmax-", "lfrec-", "lfused-"].forEach(p => { if((p + i) in data) data[p + i] = ""; }); if(Array.isArray(data.lfDesc) && data.lfDesc[i] != null) data.lfDesc[i] = ""; n++; };
     cut.forEach(name => { const i = rowOf(name); if(i >= 0) clearRow(i); });   // the row of a trait that is gone (Relentless Endurance, Infernal Legacy)
     (fix.s || []).forEach(name => { const i = rowOf(name);                     // an innate spell that the 2014 race does not give: only the row that the race made
@@ -8913,7 +8926,7 @@
       ["traits", "actions"].forEach(f => { let t = fixBlocks(c[f], mon); if(typeof t === "string" && mon) t = fixNamed(t, mon); c[f] = t; }); });   // a stat block's own lines are filed under the creature
     Object.keys(data).forEach(k => { const v = data[k];   // a starting-equipment name that kept markup (the table files those under "n", the field of a background's item)
       if(typeof v === "string" && v.indexOf("{@") >= 0 && /^invname-\d+$/.test(k)){ const p = FIX.get("n"), s = etTags(v); data[k] = p ? fixTextBy(s, p) : s; } });
-    if(Array.isArray(data.lfDesc)) data.lfDesc = data.lfDesc.map((d, i) => (typeof d === "string" && d) ? fixNamed(d, String(data["lfname-" + i] || "")) : d);   // limited-feature tooltips
+    if(Array.isArray(data.lfDesc)) data.lfDesc = data.lfDesc.map((d, i) => (typeof d === "string" && d) ? fixNamed(d, (v => v.trim().slice(0, lfBare(v).length))(String(data["lfname-" + i] || ""))) : d);   // limited-feature tooltips
     if((data.textRev || 0) < 3) ITEM_USES_2014.forEach(n => {   // revision 3: only a row that the item made (gen-item-limited), found by its label
       const d = ((DATA && DATA.itemText) || {})[n], r = d && limitedFromText(n, d); if(!r) return;
       const dc = itemFixedDC(d), label = (dc != null ? `${r.name} (save DC ${dc})` : r.name).toLowerCase();
@@ -11416,8 +11429,10 @@
   }
   function compute(){
     // Everything is BLANK until its inputs are filled — so an untouched sheet prints empty.
+    _ibMemo = null;                                           // the equipped and attuned items are read again on each pass
+    const ib = itemBonusState();
     const level = charLevel();
-    const pbBase = (level == null) ? null : 2 + Math.floor((level - 1) / 4);
+    const pbBase = (level == null) ? null : 2 + Math.floor((level - 1) / 4) + ib.pb;
     const pb = profBonus();                                   // honors a manual override
     const pbAdd = pb || 0;
     _rawCalc = {};
@@ -11437,14 +11452,16 @@
     updateHoodTotals();
 
     ABILITIES.forEach(([k]) => {
-      $("savetot-"+k).textContent = (mods[k] == null) ? "" : sgn(mods[k] + ($("savep-"+k).checked ? pbAdd : 0));
+      const st = $("savetot-"+k);
+      st.textContent = (mods[k] == null) ? "" : sgn(mods[k] + ($("savep-"+k).checked ? pbAdd : 0) + ib.sv);
+      if(ib.from.sv.length) st.title = "Includes item bonuses: " + ib.from.sv.join("; "); else if(/^Includes item bonuses/.test(st.title)) st.removeAttribute("title");
     });
 
     let perceptionTotal = null;
     SKILLS.forEach(([k,,ab]) => {
       if(mods[ab] == null){ $("sktot-"+k).textContent = ""; if(k==="perception") perceptionTotal = null; return; }
       const exp = $("ske-"+k).checked, prof = $("skp-"+k).checked;
-      const t = mods[ab] + (exp ? pbAdd*2 : (prof ? pbAdd : 0));
+      const t = mods[ab] + (exp ? pbAdd*2 : (prof ? pbAdd : 0)) + ib.ck;   // + Stone of Good Luck and the like
       $("sktot-"+k).textContent = sgn(t);
       if(k === "perception") perceptionTotal = t;
     });
@@ -11457,7 +11474,7 @@
     const passAdj = (_pcAdv && !_pcDis) ? 5 : (_pcDis && !_pcAdv) ? -5 : 0;
     $("passive").textContent = (perceptionTotal == null) ? "" : (10 + perceptionTotal + (observant ? 5 : 0) + passAdj);
 
-    $("init").textContent = (mods.dex == null) ? "" : sgn(mods.dex + featInitBonus());   // + Alert etc.
+    $("init").textContent = (mods.dex == null) ? "" : sgn(mods.dex + featInitBonus() + ib.ck);   // + Alert etc.; initiative is a Dexterity check, so an item bonus to ability checks applies
 
     // Armor Class: selected armor's base + Dex (per armor type) + AC-bonus items
     {
@@ -11702,7 +11719,8 @@
       if(sig !== _lastLimSig){ _lastLimSig = sig; refreshLimitedFeatures(); syncFeatSpells(); renderGrantedSpells(); renderActionEconomy(); } }   // only recompute when its inputs changed (skip on Notes/Backstory keystrokes)
     { let esp = ""; for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = ($("invname-"+i).value||"").trim(); if(cb && cb.checked && ELSEWHERE_ITEMS[nm]) esp += nm + "|"; }   // equipping a spellbook item changes the class spell list → re-render the spell sheets
       if(esp !== _lastEspSig){ _lastEspSig = esp; renderAllSpellSheets(false); } }
-    { const fv = $("features").value; if(fv !== _lastFeatSig){ _lastFeatSig = fv; renderFeatureCards(); } }   // rebuild Feature cards only when the text changed (action economy is rebuilt in the lim-sig block, which also fires on equip/attune)
+    { const fv = $("features").value + "\u0001" + featScaleSig(); if(fv !== _lastFeatSig){ _lastFeatSig = fv; renderFeatureCards(); } }
+    syncLfScale(); renderBuffHints();   // rebuild Feature cards only when the text changed (action economy is rebuilt in the lim-sig block, which also fires on equip/attune)
     { const aaSig = (isArmorer()?"1":"0")+"|"+arcaneArmor+"|"+(($("armorsel")||{}).value||"")+"|"+armorerArmorOptions().join(","); if(aaSig !== _lastAaSig){ _lastAaSig = aaSig; renderArcaneArmor(); } }   // Armorer Arcane Armor picker
     { const el = $("attacks-per"); if(el) el.textContent = (charLevel()==null) ? "" : String(attacksPerAction()); }   // blank → writable box on a pen-and-paper sheet
     renderWeaponFireButtons();   // per-weapon fire/throw button + live ammo badge in the Attacks table
@@ -15330,6 +15348,128 @@
   // a Wis-based monk equals the ki DC, so the bonus lands there. Attunement is enforced by spellItemBonus() (all of these
   // are reqAttune → in ATTUNE_ALL_NAMES → only count once actually attuned). Add prose-only DC/attack items here.
   const EXTRA_SPELL_DC_ITEMS = { "+1 dragonhide belt":{atk:0,dc:1}, "+2 dragonhide belt":{atk:0,dc:2}, "+3 dragonhide belt":{atk:0,dc:3} };
+  // ===== Item bonuses to saving throws, ability checks, proficiency bonus and ability scores =====
+  // Generated by tests/test_items.py from the 2014 items of 5etools (names and numbers only): sv = each saving throw,
+  // ck = each ability check, pb = proficiency bonus, st = "your score is N" (no effect on a higher score),
+  // ad = "your score increases by N" with its maximum (0 = none). Only the constant effect of an item that the character
+  // wears or holds. An item counts when its Equip box is ticked and, if it needs attunement, it is in an attunement slot.
+  const ITEM_BONUSES = /*@GEN*/{"amulet of health":{"st":{"con":19}},"belt of cloud giant strength":{"st":{"str":27}},"belt of dwarvenkind":{"ad":{"con":[2,20]}},"belt of fire giant strength":{"st":{"str":25}},"belt of frost giant strength":{"st":{"str":23}},"belt of hill giant strength":{"st":{"str":21}},"belt of stone giant strength":{"st":{"str":23}},"belt of storm giant strength":{"st":{"str":29}},"blackstaff":{"sv":2},"chronolometer":{"sv":1},"cloak of protection":{"sv":1},"dimensional loop":{"sv":1},"far gear":{"sv":1},"gauntlets of ogre power":{"st":{"str":19}},"gloves of soul catching":{"st":{"con":20}},"hand of vecna":{"st":{"str":20}},"harkon's bite":{"sv":1,"ck":1},"headband of intellect":{"st":{"int":19}},"ioun stone of vitality":{"sv":1},"ioun stone, agility":{"ad":{"dex":[2,20]}},"ioun stone, fortitude":{"ad":{"con":[2,20]}},"ioun stone, insight":{"ad":{"wis":[2,20]}},"ioun stone, intellect":{"ad":{"int":[2,20]}},"ioun stone, leadership":{"ad":{"cha":[2,20]}},"ioun stone, mastery":{"pb":1},"ioun stone, self-preservation":{"sv":1},"ioun stone, strength":{"ad":{"str":[2,20]}},"netherese ring of protection":{"sv":4},"orb of the veil":{"ad":{"wis":[2,0]}},"powered armor":{"st":{"str":18}},"ring of protection":{"sv":1},"robe of stars":{"sv":1},"rotor of return":{"sv":1},"staff of power":{"sv":2},"statuette of saint markovia":{"sv":1},"stone of good luck":{"sv":1,"ck":1},"stone of ill luck":{"sv":-2,"ck":-2},"stormgirdle (dormant)":{"st":{"str":21}},"sword of zariel":{"st":{"cha":20}},"timepiece of travel":{"sv":1},"wheel of stars":{"sv":1},"wrought-iron tower":{"sv":2}}/*@END*/;
+  let _ibMemo = null;   // one read of the inventory for each compute pass (finalScore runs many times in a pass)
+  function itemBonusState(){
+    if(_ibMemo) return _ibMemo;
+    const r = {sv:0, ck:0, pb:0, st:{}, ad:[], from:{sv:[], ck:[], pb:[], ab:[]}};
+    try{
+      const aset = attuneSet(), attuned = attunedNames(), seen = new Set();
+      for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(!cb || !cb.checked || !nm) continue;
+        const name = (nm.value||"").trim(), lc = name.toLowerCase(), b = ITEM_BONUSES[lc]; if(!b || seen.has(lc)) continue; seen.add(lc);
+        if(aset.has(lc) && !attuned.has(lc)) continue;   // needs attunement and has none: no bonus yet
+        if(b.sv){ r.sv += b.sv; r.from.sv.push(`${name} (${sgn(b.sv)})`); }
+        if(b.ck){ r.ck += b.ck; r.from.ck.push(`${name} (${sgn(b.ck)})`); }
+        if(b.pb){ r.pb += b.pb; r.from.pb.push(`${name} (${sgn(b.pb)})`); }
+        for(const k in (b.st||{})){ if(r.st[k] == null || b.st[k] > r.st[k]) r.st[k] = b.st[k]; r.from.ab.push(`${name} (${k} ${b.st[k]})`); }
+        for(const k in (b.ad||{})){ r.ad.push([k, b.ad[k][0], b.ad[k][1]]); r.from.ab.push(`${name} (${k} ${sgn(b.ad[k][0])})`); }
+      }
+    }catch(e){ return r; }   // the inventory is not built yet (a call during start-up): no item, and no memo
+    _ibMemo = r; Promise.resolve().then(() => { _ibMemo = null; });   // a later task reads the inventory again
+    return r;
+  }
+  function itemScore(k, s){   // an ability score with the worn items applied: increases first, then "your score is N"
+    const ib = itemBonusState();
+    ib.ad.forEach(([key, n, cap]) => { if(key === k) s = cap ? (s >= cap ? s : Math.min(cap, s + n)) : s + n; });
+    return (ib.st[k] != null && s < ib.st[k]) ? ib.st[k] : s;
+  }
+  // What a carried item gives when it is active, as text for the hint. null = the sheet applies nothing for this item.
+  // AC items count only when they need attunement: a plain shield left unequipped is a choice, not an oversight.
+  function buffItemInfo(lc){
+    const parts = [], sp = spellBonusItemMap()[lc], b = ITEM_BONUSES[lc], ac = acItemMap()[lc];
+    if(sp && sp.dc) parts.push(`${sgn(sp.dc)} spell save DC`);
+    if(sp && sp.atk) parts.push(`${sgn(sp.atk)} spell attack`);
+    if(ac && attuneSet().has(lc)) parts.push(`${sgn(ac)} AC`);
+    if(b){ if(b.sv) parts.push(`${sgn(b.sv)} saving throws`); if(b.ck) parts.push(`${sgn(b.ck)} ability checks`); if(b.pb) parts.push(`${sgn(b.pb)} proficiency bonus`);
+      for(const k in (b.st||{})) parts.push(`${ABBR[k] || k} ${b.st[k]}`);
+      for(const k in (b.ad||{})) parts.push(`${ABBR[k] || k} ${sgn(b.ad[k][0])}`); }
+    return parts.length ? {text:parts.join(", "), spell:!!sp} : null;
+  }
+  function inactiveBuffItems(){   // carried items whose bonus does not apply now: [{name, text, spell, need}]
+    const out = [], seen = new Set(), aset = attuneSet(), attuned = attunedNames();
+    for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(!cb || !nm) continue;
+      const name = (nm.value||"").trim(), lc = name.toLowerCase(); if(!lc || seen.has(lc)) continue;
+      const info = buffItemInfo(lc); if(!info) continue; seen.add(lc);
+      const needAtt = aset.has(lc) && !attuned.has(lc);
+      if(cb.checked && !needAtt) continue;
+      out.push({name, text:info.text, spell:info.spell, need:(!cb.checked && needAtt) ? "equip and attune" : needAtt ? "attune" : "equip"});
+    }
+    return out;
+  }
+  function buffLineHtml(x){ return `<div class="buff-line" data-item="${esc(x.name)}"><span><b>${esc(x.name)}</b> is not active (${esc(x.text)}).</span> <button type="button" class="buff-go">${x.need[0].toUpperCase() + x.need.slice(1)}</button></div>`; }
+  function renderBuffHints(){   // Inventory: every inactive item. Each spell sheet: the items with a spell bonus, next to the numbers they change.
+    const list = inactiveBuffItems(), box = $("buff-hints");
+    if(box){ box.innerHTML = list.map(buffLineHtml).join(""); box.hidden = !list.length; }
+    const sp = list.filter(x => x.spell);
+    for(let inst=0; inst<spellSheets; inst++){ const note = sEl(inst, "cast-note") || (sEl(inst, "spelldc") && sEl(inst, "spelldc").closest(".spellhead")); if(!note) continue;
+      let h = note.parentNode.querySelector(":scope > .buff-hint");
+      if(!h){ if(!sp.length) continue; h = document.createElement("div"); h.className = "buff-hint buff-hints noprint"; h.setAttribute("data-transient", ""); note.parentNode.insertBefore(h, note.nextSibling); }
+      h.innerHTML = sp.map(buffLineHtml).join(""); h.hidden = !sp.length; }
+  }
+  function activateBuffItem(name){   // the hint's button: tick Equip, then take the first free attunement slot when the item needs one
+    const lc = String(name).toLowerCase(); let row = -1;
+    for(let i=0;i<NINV;i++){ const nm = $("invname-"+i); if(nm && (nm.value||"").trim().toLowerCase() === lc){ row = i; break; } }
+    if(row < 0) return;
+    const cb = $("invequip-"+row); if(cb && !cb.checked){ cb.checked = true; }
+    compute();   // the attunement pickers now hold the item
+    if(attuneSet().has(lc) && !attunedNames().has(lc)){
+      const slot = ["0","1","2"].map(k => $("attune-"+k)).find(s => s && !s.value);
+      if(!slot){ save(); flashStatus(`${name} is equipped. All three attunement slots are in use: free one on the Inventory page to attune it.`, 7000); return; }
+      slot.value = (nm => [...slot.options].find(o => o.value.toLowerCase() === nm) || {value:""})(lc).value;
+    }
+    compute(); save();
+  }
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".buff-go"); if(!b) return;
+    const line = b.closest(".buff-line"); if(line) activateBuffItem(line.dataset.item); });
+  // ===== Level-scaled feature labels =====
+  // The amount that a feature gives at the character's level in its class, shown in brackets after the feature's name
+  // on its card and on its Limited Features row: "Arcane Recovery (4 lvls)". Display only: the Features text never holds
+  // the label, and a row is still found by its plain name (lfBare). Formulas are from the 2014 class tables and feature
+  // text (tests/test_items.py scale compares them with the 5etools data). l = the level in the class, m = ability modifiers.
+  const FEATURE_SCALE = {
+    "arcane recovery":["Wizard", l => `${Math.ceil(l/2)} lvls`],
+    "natural recovery":["Druid", l => l >= 2 ? `${Math.ceil(l/2)} lvls` : ""],
+    "sneak attack":["Rogue", l => `${Math.ceil(l/2)}d6`],
+    "martial arts":["Monk", l => `1d${l>=17?10:l>=11?8:l>=5?6:4}`],
+    "unarmored movement":["Monk", l => l >= 2 ? `+${l>=18?30:l>=14?25:l>=10?20:l>=6?15:10} ft` : ""],
+    "rage":["Barbarian", l => `+${l>=16?4:l>=9?3:2} dmg`],
+    "bardic inspiration":["Bard", l => l>=15?"d12":l>=10?"d10":l>=5?"d8":"d6"],
+    "lay on hands":["Paladin", l => `${l*5} HP`],
+    "second wind":["Fighter", l => `1d10+${l}`],
+    "wild shape":["Druid", l => l < 2 ? "" : "CR " + (hasFeatBlock("circle forms") ? (l>=6 ? Math.floor(l/3) : 1) : (l>=8?"1":l>=4?"1/2":"1/4"))],
+    "divine intervention":["Cleric", l => (l >= 10 && l < 20) ? `${l}%` : ""],
+    "divine strike":["Cleric", l => l >= 8 ? `${l>=14?2:1}d8` : ""],
+    "channel divinity: preserve life":["Cleric", l => l >= 2 ? `${l*5} HP` : ""],
+    "wholeness of body":["Monk", l => l >= 6 ? `${l*3} HP` : ""],
+    "healing light":["Warlock", l => `${l+1}d6`],
+    "dark one's blessing":["Warlock", (l, m) => `${Math.max(1, (m.cha||0) + l)} temp HP`],
+    "arcane ward":["Wizard", (l, m) => l >= 2 ? `${2*l + (m.int||0)} HP` : ""],
+    "eldritch cannon":["Artificer", l => l >= 3 ? `${l*5} HP` : ""],
+  };
+  function hasFeatBlock(titleLc){ return featureBlocks().some(b => b.name.toLowerCase() === titleLc); }
+  function featScale(title){   // "" when the feature has no label or the character has no level in its class
+    const e = FEATURE_SCALE[String(title||"").trim().toLowerCase()]; if(!e) return "";
+    const l = classLevelNamed(e[0]); if(!l) return "";
+    const m = {}; ABILITIES.forEach(([k]) => m[k] = modOf(k));
+    return e[1](l, m) || "";
+  }
+  function featScaleSig(){ return ($("classlevel")||{}).value + "|" + (charClasses||[]).map(c => c.name + c.level).join(",") + "|" + ABILITIES.map(([k]) => modOf(k)).join(","); }
+  function lfBare(v){   // a Limited Features row name without its level label, lowercase
+    const s = String(v||"").trim().toLowerCase(), m = /^(.*\S) \([^()]*\)$/.exec(s);
+    return (m && FEATURE_SCALE[m[1]]) ? m[1] : s;
+  }
+  function lfScaled(name){ const sc = featScale(name); return sc ? `${name} (${sc})` : name; }
+  function syncLfScale(){   // write the current label on each row of a scaled feature (not on the row the player types in)
+    for(let i=0;i<NLIMITED;i++){ const el = $("lfname-"+i); if(!el || el === document.activeElement) continue;
+      const v = (el.value||"").trim(); if(!v) continue; const bare = lfBare(v); if(!FEATURE_SCALE[bare]) continue;
+      const base = v.slice(0, bare.length), want = lfScaled(base);
+      if(want !== v) el.value = want; }
+  }
   function spellBonusItemMap(){ const m = {}; ((DATA && DATA.spellBonusItems)||[]).forEach(it => m[String(it.n).toLowerCase()] = {atk:it.atk||0, dc:it.dc||0});
     for(const k in EXTRA_SPELL_DC_ITEMS) if(!(k in m)) m[k] = EXTRA_SPELL_DC_ITEMS[k];   // prose-only DC items 5etools doesn't tag structurally
     const hi = hbActiveItems(); for(const lc in hi){ const a = +hi[lc].spellAtk||0, d = +hi[lc].spellDc||0; if(a||d) m[lc] = {atk:a, dc:d}; }   // homebrew items granting spell atk/DC — chosen homebrew (already preferOfficial-gated) OVERRIDES the official bonus on a name collision
@@ -17513,10 +17653,10 @@
       if(lvl < (r.min||1)) return;
       const cnt = r.count(lvl, mods), rec = (typeof r.rec === "function") ? r.rec(lvl) : r.rec;
       let idx = -1;
-      for(let i=0;i<NLIMITED;i++){ if(($("lfname-"+i).value||"").trim().toLowerCase() === r.name.toLowerCase()){ idx = i; break; } }   // refresh existing
+      idx = lfIndexByName(r.name);                                                                                                    // refresh existing (the row can carry a level label)
       if(idx < 0) for(let i=0;i<NLIMITED;i++){ if(!($("lfname-"+i).value||"").trim()){ idx = i; break; } }                              // else next empty
       if(idx < 0) idx = ensureLimSlot();                                                                                              // list full -> grow it
-      $("lfname-"+idx).value = r.name; $("lfmax-"+idx).value = String(cnt); $("lfrec-"+idx).value = rec; $("lfused-"+idx).value = "";
+      $("lfname-"+idx).value = lfScaled(r.name); $("lfmax-"+idx).value = String(cnt); $("lfrec-"+idx).value = rec; $("lfused-"+idx).value = "";
       const desc = (featMap && featMap[r.feat.toLowerCase()]) || r.desc || "";
       if(desc) $("lfname-"+idx).title = desc; else $("lfname-"+idx).removeAttribute("title");
     });
@@ -17552,7 +17692,7 @@
     _rc.stale = ["rune invocation"]; LIMITED_OVERRIDES["rune carver"] = _rc; }
   LIMITED_OVERRIDES["mystic arcanum"] = () => { const a = fcArcana(charClasses);   // one row for each arcanum, named for its spell. null = a sheet with no built warlock: the text decides
     return a.length ? a.map(x => ({label:`Mystic Arcanum (${x.n || (/\((.+)\)/.exec(x.f)||[])[1] || "spell"})`, max:"1", rec:"LR"})) : null; };
-  function pbValue(){ const lv = charLevel(); return (lv == null) ? null : 2 + Math.floor((lv - 1) / 4); }
+  function pbValue(){ const lv = charLevel(); return (lv == null) ? null : 2 + Math.floor((lv - 1) / 4) + itemBonusState().pb; }
   function resolveLimMax(max){
     if(max === "PB"){ const pb = pbValue(); return pb == null ? "" : String(pb); }
     const pm = /^(\d+)pb$/i.exec(max || "");                              // a multiple of proficiency bonus, e.g. "2PB" → twice PB (Psionic Energy dice)
@@ -17616,7 +17756,7 @@
   }
   function addLimitedRow(name, max, rec, desc){   // add a Limited Features row if not already listed (never clobbers existing rows)
     if(!name) return;
-    for(let i=0;i<NLIMITED;i++){ if(($("lfname-"+i).value||"").trim().toLowerCase() === name.toLowerCase()) return; }
+    if(lfIndexByName(name) >= 0) return;
     let idx = -1; for(let i=0;i<NLIMITED;i++){ if(!($("lfname-"+i).value||"").trim()){ idx = i; break; } }
     if(idx < 0) idx = ensureLimSlot();   // list full -> grow it
     $("lfname-"+idx).value = name; $("lfmax-"+idx).value = (max!=null && max!=="") ? String(max) : ""; $("lfrec-"+idx).value = rec || "";
@@ -17672,7 +17812,7 @@
       if(_featEdit === i) return featEditFormHtml(i, b);
       const c = _featCardParse(b) || {title:b, body:""};
       return `<div class="card feat-card" data-bi="${i}">`+
-        `<div class="feat-card-head"><div class="feat-card-title">${esc(c.title)}</div>`+
+        `<div class="feat-card-head"><div class="feat-card-title">${esc(c.title)}${(sc => sc ? ` <span class="feat-scale">(${esc(sc)})</span>` : "")(featScale(c.title))}</div>`+
         `<div class="feat-card-tools noprint"><button type="button" class="feat-edit" data-bi="${i}" title="Edit">✎</button>`+
         `<button type="button" class="feat-del" data-bi="${i}" title="Remove">✕</button></div></div>`+
         (c.body ? `<div class="feat-card-body">${esc(c.body)}</div>` : "") + `</div>`;
@@ -17774,7 +17914,7 @@
                     : `<div class="ae-empty">&mdash;</div>`) + `</div>`;
     wrap.innerHTML = col("Action", buckets.action) + col("Bonus Action", buckets.bonus) + col("Reaction", buckets.reaction);
   }
-  function lfIndexByName(name){ const q = String(name).toLowerCase(); for(let i=0;i<NLIMITED;i++){ if(($("lfname-"+i).value||"").trim().toLowerCase() === q) return i; } return -1; }
+  function lfIndexByName(name){ const q = lfBare(name); for(let i=0;i<NLIMITED;i++){ if(lfBare($("lfname-"+i).value) === q) return i; } return -1; }   // by the plain name: "Arcane Recovery (4 lvls)" is the row of "Arcane Recovery"
   function clearLfRow(i){ $("lfname-"+i).value=""; $("lfmax-"+i).value=""; $("lfrec-"+i).value=""; $("lfused-"+i).value=""; $("lfname-"+i).removeAttribute("title"); }
   function refreshLimitedFeatures(){   // auto-add limited-use class/subclass features, feats, and equipped items
     featureBlocks().forEach(b => {
