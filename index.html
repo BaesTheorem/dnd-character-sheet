@@ -1337,6 +1337,12 @@
   .atk-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px}
   .atk-top h2{margin:0}
   .atk-per-box{min-width:96px; flex:none}
+  .hands{display:flex; flex-wrap:wrap; gap:6px 10px; margin:0 0 10px}
+  .hands label{flex:1 1 150px; min-width:0; display:block}
+  .hands select{display:block; width:100%; margin-top:2px}
+  .hands-hint{flex:1 1 100%; font-size:11px; line-height:1.35; color:var(--muted)}
+  .hands-hint:empty{display:none}
+  @media screen{ .attacks tr.atk-off .atkitem input{border-left:3px solid var(--accent)} }   /* the off-hand row keeps a mark where a narrow screen cuts its name */
   .atk-per-box .calc{min-height:24px; display:flex; align-items:center; justify-content:center}   /* writable on a blank sheet */
   .sp-tag{display:inline-block; font-size:9px; font-weight:800; line-height:1; padding:2px 4px; border-radius:0;
     background:var(--accent); color:#fff; vertical-align:middle; margin-left:3px; letter-spacing:.04em}   /* Ritual marker — filled so it actually stands out */
@@ -2674,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.196.1", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.197.0", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3277,6 +3283,11 @@
             <h2>Attacks</h2>
             <div class="stat atk-per-box"><div class="k">Attacks / Action</div><div class="calc" id="attacks-per"></div></div>
           </div>
+          <div class="hands noprint" id="hands-row" style="display:none">
+            <label class="lbl">Main hand<select id="hand-main"></select></label>
+            <label class="lbl">Off hand<select id="hand-off"></select></label>
+            <div class="hands-hint" id="hands-hint"></div>
+          </div>
           <div class="atk-cols">
           <table class="attacks">
             <thead><tr><th class="invdrag noprint" style="width:20px"></th><th>Name</th><th style="width:72px">Bonus</th><th>Damage / Type</th></tr></thead>
@@ -3284,7 +3295,7 @@
           </table>
           </div>
           <button type="button" id="atk-addrow" class="btn ghost addrow-btn noprint">+ Add row</button>
-          <p class="help noprint">Toggle a weapon's <strong>Atk</strong> box in Inventory to auto-fill a row. Drag the ⠿ handle to reorder, ✕ to delete a row, "+ Add row" for a manual attack. Ranged and thrown weapons show a fire/throw button with a live count of matching ammo; click it to spend one. "Per action" counts Extra Attack; bonus-action attacks (Monk, two-weapon, Crossbow Expert) and invocations like Thirsting Blade are separate.</p>
+          <p class="help noprint">Toggle a weapon's <strong>Atk</strong> box in Inventory to auto-fill a row. Drag the ⠿ handle to reorder, ✕ to delete a row, "+ Add row" for a manual attack. Ranged and thrown weapons show a fire/throw button with a live count of matching ammo; click it to spend one. "Per action" counts Extra Attack; bonus-action attacks (Monk, two-weapon, Crossbow Expert) and invocations like Thirsting Blade are separate. Pick a <strong>Main hand</strong> and an <strong>Off hand</strong> weapon above the table for two-weapon fighting: the off-hand weapon gets its own row.</p>
         </div>
 
         <div class="card" id="action-econ-card" data-csec="actionecon" data-open style="display:none">
@@ -3922,11 +3933,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v687 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v688 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.196.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.197.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3934,6 +3945,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v688", semver:"2.197.0", items:[
+      "Main hand and off hand. The Attacks card has two new pickers for the weapons you equip. A weapon in the off hand gets its own attack row with the damage of the bonus attack of two-weapon fighting: no ability modifier unless it is negative, or the full modifier with the Two-Weapon Fighting style. The Bonus Action list names the off-hand attack, the Dueling style stops while the off hand holds a weapon, and the Dual Wielder feat adds its +1 AC and permits weapons that are not light."]},
     {v:"v687", semver:"2.196.1", items:[
       "A character whose picture showed in Manage Characters but not on the sheet gets the picture back when the saved file still holds it. When a saved file opened for the first time, the sheet did not wait for the pictures to save, and a quick switch to another character could lose the last ones. Save now also keeps the file's own copy of such a picture."]},
     {v:"v686", semver:"2.196.0", items:[
@@ -8300,7 +8313,7 @@
   function scrubCharacterDom(root){
     root.querySelectorAll(".ta-print").forEach(m => { m.textContent = ""; });
     ["#feat-cards", "#companion-list", "#session-list", "#lg-trackers", "#lg-quests-dl", "#lg-people-dl",   // rendered from character data,
-     "#action-econ", "#ac-items-auto", "#search-results", "#buff-hints",
+     "#action-econ", "#ac-items-auto", "#search-results", "#buff-hints", "#hand-main", "#hand-off", "#hands-hint",
      "#optfeat-inner", "#wiz-chosen", "#wiz-hp", "#wiz-spells", "#wiz-optfeats", "#wiz-pending", "#wiz-bg-lang", "#wiz-bg-own"   /* the builder's panels and the optional-feature card: the class build, spell picks, invocations */].forEach(sel => { const el = root.querySelector(sel); if(el) el.innerHTML = ""; });   // all rebuilt on open
     const ah = root.querySelector("#armor-hint"); if(ah){ ah.textContent = ""; ah.style.display = "none"; }
     root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });   // the Mini cut-outs paint the portrait as a background
@@ -11537,7 +11550,7 @@
       const armorWorn = sel && sel !== "Unarmored" && sel !== "Mage Armor";       // Defense fighting style: +1 AC only while wearing actual armor
       const fsDefense = (armorWorn && hasFightingStyle("Defense")) ? 1 : 0;
       const infDef = (armorWorn || bonus > 0) ? infusionEnhancedDefenseBonus() : 0;   // Artificer Enhanced Defense infusion (needs worn armor or a shield)
-      $("ac-calc").textContent = (acBase == null) ? "" : (acBase + bonus + warforged + fsDefense + infDef);
+      $("ac-calc").textContent = (acBase == null) ? "" : (acBase + bonus + warforged + fsDefense + infDef + dualWielderAc());
       const noArm = $("ac-noarmor"); if(noArm) noArm.hidden = (sel !== "");
     }
 
@@ -11703,6 +11716,7 @@
     updateDecisionsFlag();
     renderXpTracker();
     refreshAtkRows();        // recompute active-weapon attack rows (live with ability/level)
+    renderHands();           // main-hand / off-hand pickers
     refreshEquipToggles();   // show the Equipped box on weapon/armor/magic/attunement rows
     refreshEquippedPickers();// Armor + Attunement dropdowns reflect equipped inventory items
     renderAcItems();         // auto AC-bonus items (equipped + attuned) into the Armor card
@@ -11717,6 +11731,7 @@
         + "" + scrollSig()   // spell scrolls in inventory surface as one-time-use casts in the granted table
         + "" + ["0","1","2"].map(k => ($("attune-"+k)||{}).value||"").join(",")   // attunement drives attune-gated granted spells + item Limited Features rows
         + "" + [...characterCasterKeys()].sort().join(",")   // caster classes drive which scrolls are castable (multiclassing opens up more lists)
+        + "|H|" + (h => (h.main ? h.main.lc : "") + "|" + (h.off ? h.off.lc : ""))(effHands())   // the hands drive the off-hand bonus action
         + "⚿" + (typeof optFeats !== "undefined" ? optFeats.map(x => x.type + ":" + x.name).join(",") : "");   // optional-feature picks drive per-rune invocation rows
       if(sig !== _lastLimSig){ _lastLimSig = sig; refreshLimitedFeatures(); syncFeatSpells(); renderGrantedSpells(); renderActionEconomy(); } }   // only recompute when its inputs changed (skip on Notes/Backstory keystrokes)
     { let esp = ""; for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = ($("invname-"+i).value||"").trim(); if(cb && cb.checked && ELSEWHERE_ITEMS[nm]) esp += nm + "|"; }   // equipping a spellbook item changes the class spell list → re-render the spell sheets
@@ -11937,6 +11952,7 @@
     data.xeqCollapsed = [...xeqCollapsed];        // Extra Equipment collapsed groups
     data.xeqUserContainers = [...xeqUserContainers];   // Extra Equipment items turned into containers
     data.invEquip = []; for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i); data.invEquip.push(!!(cb && cb.checked)); }   // per-row equipped state
+    data.hands = {main:hands.main, off:hands.off};   // main-hand / off-hand weapons
     data.atkLinks = []; for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); data.atkLinks.push((el && el.dataset.weapon) || ""); }   // active-weapon Attacks rows
     data.companions = companions;
     data.sessionLog = sessionLog;   // Session Log page: sessions newest first, each with typed entries (see LOG_TYPES)
@@ -12103,7 +12119,9 @@
     xeqCollapsed = new Set((data && Array.isArray(data.xeqCollapsed)) ? data.xeqCollapsed : []);
     xeqUserContainers = new Set((data && Array.isArray(data.xeqUserContainers) ? data.xeqUserContainers : []).map(n => String(n).toLowerCase()));
     renderXeqContainers();
+    hands = {main: String((data && data.hands && data.hands.main) || ""), off: String((data && data.hands && data.hands.off) || "")};
     for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); if(!el) continue;   // restore active-weapon links on the Attacks rows
+      delete el.dataset.offweapon;   // the off-hand row links again by its name
       const lk = (data && Array.isArray(data.atkLinks)) ? data.atkLinks[i] : "";
       if(lk) el.dataset.weapon = lk; else delete el.dataset.weapon;
     }
@@ -14328,6 +14346,9 @@
     add("hpcur", "Hit Points", "hp health current max", hp + (tmp ? " (+" + tmp + " temp)" : ""));
     add("hptmp", "Temporary Hit Points", "temp thp hp", tmp);
     add("ac-calc", "Armor Class", "ac armour defense", t("ac-calc"));
+    if($("hands-row") && $("hands-row").style.display !== "none"){
+      add("hand-main", "Main hand", "weapon wield hands", ($("hand-main")||{}).value);
+      add("hand-off", "Off hand", "offhand weapon two-weapon fighting dual wield bonus attack", ($("hand-off")||{}).value); }
     add("init", "Initiative", "init", t("init"));
     add("speed", "Speed", "movement move walk walking feet ft", t("speed"));
     add("pb", "Proficiency Bonus", "prof pb", t("pb"));
@@ -15636,6 +15657,7 @@
     document.addEventListener("focusout", e => { if(isInv(e.target)) setTimeout(() => { if(!pop.contains(document.activeElement)) close(); }, 120); });
     window.addEventListener("scroll", () => { if(!pop.hidden) close(); }, true);
   }
+  let hands = {main:"", off:""};    // the inventory names of the weapons in the main hand and the off hand (per character, see effHands)
   let userContainers = new Set();   // item names (lowercased) the user turned into containers via right-click — they nest items but, unlike a Bag of Holding, their contents STILL count toward weight
   function weightlessContainerSet(){ const s = new Set(); ((DATA && DATA.containers)||[]).forEach(n => s.add(String(n).toLowerCase())); return s; }   // Bag of Holding / Handy Haversack — contents weigh nothing
   function containerSet(){ const s = weightlessContainerSet(); userContainers.forEach(n => s.add(n)); return s; }   // everything that can hold items (nesting)
@@ -15829,10 +15851,10 @@
   // ---- Attacks row management: reorder / delete / add, preserving each row's derived-link datasets ----
   function getAtkData(){ const a=[]; for(let i=0;i<NATTACKS;i++){ const nm=$("atkname-"+i); if(!nm){ a.push({name:"",bonus:"",dmg:"",ds:{}}); continue; }
     a.push({name:nm.value, bonus:($("atkbonus-"+i)||{}).value||"", dmg:($("atkdmg-"+i)||{}).value||"",
-            ds:{weapon:nm.dataset.weapon||"", unarmed:nm.dataset.unarmed||"", featatk:nm.dataset.featatk||""}}); } return a; }
+            ds:{weapon:nm.dataset.weapon||"", unarmed:nm.dataset.unarmed||"", featatk:nm.dataset.featatk||"", offweapon:nm.dataset.offweapon||""}}); } return a; }
   function setAtkData(a){ for(let i=0;i<NATTACKS;i++){ const nm=$("atkname-"+i); if(!nm) continue;
     nm.value=(a[i]&&a[i].name)||""; const b=$("atkbonus-"+i), d=$("atkdmg-"+i); if(b) b.value=(a[i]&&a[i].bonus)||""; if(d) d.value=(a[i]&&a[i].dmg)||"";
-    const ds=(a[i]&&a[i].ds)||{}; ["weapon","unarmed","featatk"].forEach(k=>{ if(ds[k]) nm.dataset[k]=ds[k]; else delete nm.dataset[k]; });
+    const ds=(a[i]&&a[i].ds)||{}; ["weapon","unarmed","featatk","offweapon"].forEach(k=>{ if(ds[k]) nm.dataset[k]=ds[k]; else delete nm.dataset[k]; });
     nm.readOnly=false; if(b) b.readOnly=false; if(d) d.readOnly=false; } }   // compute() re-locks derived rows on the next pass
   function moveAtkRow(from, to){ if(from===to || from==null || to==null) return; const a=getAtkData(); const [r]=a.splice(from,1); a.splice(to,0,r); setAtkData(a); save(); compute(); }
   function deleteAtkRow(i){   // remove the row entirely (rows below shift up); a still-equipped weapon's row is re-pruned/re-derived by compute
@@ -15969,20 +15991,93 @@
     }
     return out;
   }
-  function weaponAtkRow(w){                   // {bonus, dmg} from current scores, assuming proficiency
+  // ===== Main hand / off hand (two-weapon fighting, PHB chapter 9) =====
+  // `hands` holds the INVENTORY names the player put in each hand. effHands() returns only what is valid now: the
+  // weapon is equipped, the off hand holds a one-handed melee weapon, the main hand holds no two-handed weapon, and
+  // one inventory row in both hands needs a quantity of 2. Nothing here writes to `hands`, so a weapon that the
+  // player unequips and equips again comes back to its hand.
+  const OFF_SUFFIX = " (off hand)";
+  function _isTwoH(w){ return (w.props||[]).some(p => /two-handed/i.test(p)); }
+  function _isLight(w){ return (w.props||[]).some(p => /^light$/i.test(String(p).trim())); }
+  function equippedWeapons(){   // [{name, lc, w, qty}]: one entry per equipped weapon name, in inventory order
+    const out = [], by = {};
+    for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(!cb || !cb.checked || !nm) continue;
+      const name = (nm.value||"").trim(), lc = name.toLowerCase(); if(!lc) continue;
+      if(by[lc]){ by[lc].qty += rowQty(i); continue; }
+      const w = weaponByName(name); if(!w) continue;
+      out.push(by[lc] = {name, lc, w, qty: rowQty(i)}); }
+    return out;
+  }
+  function effHands(){
+    const eq = equippedWeapons(), find = n => { const lc = String(n||"").trim().toLowerCase(); return (lc && eq.find(e => e.lc === lc)) || null; };
+    const main = find(hands.main); let off = find(hands.off);
+    if(off && (!off.w.melee || _isTwoH(off.w))) off = null;
+    if(off && main && (_isTwoH(main.w) || (off.lc === main.lc && off.qty < 2))) off = null;
+    return {eq, main, off};
+  }
+  function hasDualWielder(){ return hasFeatNamed(/\bdual wielder\b/i); }
+  function twoWeaponOk(h){   // both hands hold a one-handed melee weapon, and both are light unless the character has Dual Wielder
+    if(!(h.main && h.off) || !h.main.w.melee || _isTwoH(h.main.w)) return false;
+    return (_isLight(h.main.w) && _isLight(h.off.w)) || hasDualWielder();
+  }
+  function dualWielderAc(){ const h = effHands(); return (h.main && h.off && h.main.w.melee && hasDualWielder()) ? 1 : 0; }   // Dual Wielder: +1 AC with a separate melee weapon in each hand
+  function equippedShieldName(){ for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(cb && cb.checked && nm && shieldBonus((nm.value||"").trim()) > 0) return (nm.value||"").trim(); } return ""; }
+  function syncOffHandRow(){   // exactly one derived "<weapon> (off hand)" Attacks row while the off hand holds a weapon (linked via dataset.offweapon)
+    const h = effHands(), want = h.off ? h.off.name : "", label = h.off ? (h.off.w.name + OFF_SUFFIX).toLowerCase() : "";
+    let have = false;
+    for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); if(!el) continue;
+      if(want && !have && !el.dataset.weapon && !el.dataset.offweapon && (el.value||"").trim().toLowerCase() === label) el.dataset.offweapon = want;   // re-link by name after a reload
+      if(!el.dataset.offweapon) continue;
+      if(want && !have && el.dataset.offweapon.toLowerCase() === want.toLowerCase()){ have = true; continue; }
+      el.value = ""; delete el.dataset.offweapon; delete el.dataset.atkmode;
+      const b = $("atkbonus-"+i), d = $("atkdmg-"+i); if(b) b.value = ""; if(d){ d.value = ""; delete d.dataset.thrown; } }
+    if(want && !have){ let idx = -1;
+      for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); if(el && !el.value){ idx = i; break; } }
+      if(idx < 0) idx = ensureAtkSlot();
+      const el = $("atkname-"+idx); el.value = h.off.w.name + OFF_SUFFIX; el.dataset.offweapon = want; }
+  }
+  function renderHands(){   // the Main hand / Off hand pickers on the Attacks card, drawn from the equipped weapons
+    const row = $("hands-row"); if(!row) return;
+    const h = effHands(), ms = $("hand-main"), os = $("hand-off"), hint = $("hands-hint");
+    if(!h.eq.length){ row.style.display = "none"; return; }
+    row.style.display = "";
+    const opts = (list, cur, empty) => `<option value="">${esc(empty)}</option>` + list.map(e => `<option value="${esc(e.name)}"${cur && cur.lc === e.lc ? " selected" : ""}>${esc(e.name)}</option>`).join("");
+    const put = (sel, html, val) => { if(sel._h !== html){ sel.innerHTML = html; sel._h = html; } sel.value = val; };
+    const shield = equippedShieldName(), mainTwoH = !!(h.main && _isTwoH(h.main.w));
+    const offList = mainTwoH ? [] : h.eq.filter(e => e.w.melee && !_isTwoH(e.w) && !(h.main && h.main.lc === e.lc && e.qty < 2));
+    put(ms, opts(h.eq, h.main, "Empty"), h.main ? h.main.name : "");
+    put(os, opts(offList, h.off, mainTwoH ? "Two-handed weapon" : (shield || "Empty")), h.off ? h.off.name : "");
+    os.disabled = !offList.length;
+    const parts = [];
+    if(h.off){
+      if(!h.main) parts.push("Put a weapon in the main hand to use two-weapon fighting.");
+      else if(!twoWeaponOk(h)) parts.push(hasDualWielder() ? "Two-weapon fighting needs a one-handed melee weapon in each hand." : "Two-weapon fighting needs a light melee weapon in each hand.");
+      else parts.push("Bonus action: attack with the off-hand weapon" + (hasFightingStyle("Two-Weapon Fighting") ? "." : ", with no ability modifier on the damage unless the modifier is negative."));
+      if(dualWielderAc()) parts.push("Dual Wielder: +1 AC.");
+      if(shield) parts.push(shield + " is also equipped, and a shield needs the off hand.");
+    }
+    if(hint) hint.textContent = parts.join(" ");
+  }
+  function onHandChange(k, v){
+    hands[k] = String(v||"");
+    if(hands.off && !effHands().off) hands.off = "";   // the new main hand made the off-hand pick impossible
+    save(); compute();
+  }
+  function weaponAtkRow(w, off){              // {bonus, dmg} from current scores, assuming proficiency; off = the bonus attack of two-weapon fighting
     const m = modOf(weaponAtkAbility(w)), pb = profBonus() || 0;
     const md = s => s > 0 ? "+"+s : (s < 0 ? ""+s : "");
     const twoH = (w.props||[]).some(p => /two-handed/i.test(p)), thrown = (w.props||[]).some(p => /thrown/i.test(p));
     const mb = w.magicBonus || 0;                                                // magic weapon (+1/+2/+3) → attack & damage
-    let atkB = m + pb + mb, flat = m + mb;                                        // Fighting Style math (see FIGHTING_STYLES)
+    const om = off ? (hasFightingStyle("Two-Weapon Fighting") ? m : Math.min(m, 0)) : m;   // off hand: no ability modifier on damage unless it is negative (the Two-Weapon Fighting style adds it)
+    let atkB = m + pb + mb, flat = om + mb;                                        // Fighting Style math (see FIGHTING_STYLES)
     if(!w.melee && hasFightingStyle("Archery")) atkB += 2;                        // Archery: +2 to ranged attack rolls
-    if(w.melee && !twoH && hasFightingStyle("Dueling")) flat += 2;               // Dueling: +2 damage with a one-handed melee weapon
+    if(w.melee && !twoH && hasFightingStyle("Dueling") && !effHands().off) flat += 2;   // Dueling: +2 damage with a one-handed melee weapon and no other weapon in hand
     const twf = thrown && hasFightingStyle("Thrown Weapon Fighting");            // Thrown Weapon Fighting: +2 damage when you THROW it
     if(twf && !w.melee) flat += 2;                                                // a ranged thrown weapon (Dart) is always thrown
     const riders = attackRiders(w);                                                // class/feat riders (Sneak Attack, Improved Divine Smite, Rage, crit notes…)
     const build = (fl, withVers) => {
       let d = (w.dmg||"") + (fl ? md(fl) : "") + (w.dmgType ? " " + w.dmgType : "");
-      if(withVers && w.versatile) d += ` (${w.versatile}${(m+mb) ? md(m+mb) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
+      if(withVers && !off && w.versatile) d += ` (${w.versatile}${(m+mb) ? md(m+mb) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
       if(w.range)     d += `, range ${w.range}`;
       if(w.rider)     d += " " + w.rider;                                          // magic weapon damage rider (e.g. +2d6 radiant)
       if(riders.length) d += "; " + riders.join("; ");
@@ -15992,7 +16087,7 @@
     // A melee weapon with the thrown property (Dagger, Handaxe, Javelin, Spear): the row shows the melee use; a throw
     // is a ranged attack with the same ability, minus Dueling, plus Thrown Weapon Fighting. The throw button rolls this.
     if(w.melee && thrown){
-      let tf = m + mb; if(twf) tf += 2;
+      let tf = om + mb; if(twf) tf += 2;
       out.thrownDmg = build(tf, false);
     }
     return out;
@@ -16113,7 +16208,7 @@
     const tally = ammoTally();
     for(let i=0;i<NATTACKS;i++){ const nm = $("atkname-"+i); if(!nm) continue;
       const td = nm.closest("td"); if(!td) continue;
-      const name = (nm.value||"").trim(), kind = name ? ammoKindFor(name) : null;
+      const name = (nm.dataset.offweapon || nm.value || "").trim(), kind = name ? ammoKindFor(name) : null;
       let btn = td.querySelector(".atk-fire");
       if(!kind){ if(btn) btn.remove(); td.classList.remove("has-fire"); continue; }
       const thrown = kind.indexOf("thrown:") === 0, tnm = thrown ? kind.slice(7) : "";
@@ -16253,6 +16348,7 @@
   }
   function refreshAtkRows(){                  // recompute every derived (weapon/feature) Attacks row; lock its inputs
     syncFeatureAttacks();                     // reconcile feature-granted attacks for the current character first
+    syncOffHandRow();                         // and the off-hand weapon's row
     const equipped = new Set();               // weapon names currently equipped in inventory
     for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(cb && cb.checked && nm){ const n = (nm.value||"").trim().toLowerCase(); if(n) equipped.add(n); } }
     const feats = {}; activeFeatureAttacks().forEach(f => feats[f.name.toLowerCase()] = f);
@@ -16260,6 +16356,7 @@
       if(el && el.dataset.weapon && !equipped.has(el.dataset.weapon.toLowerCase())){ el.value = ""; delete el.dataset.weapon; const b=$("atkbonus-"+i), d=$("atkdmg-"+i); if(b) b.value=""; if(d) d.value=""; } }
     for(let i=0;i<NATTACKS;i++){ const nm = $("atkname-"+i); if(!nm) continue;
       const bId = "atkbonus-"+i, dId = "atkdmg-"+i;
+      { const tr = nm.closest("tr"); if(tr) tr.classList.toggle("atk-off", !!nm.dataset.offweapon); }
       if(nm.dataset.unarmed === "1" || /^unarmed strike$/i.test((nm.value||"").trim())){   // auto Unarmed Strike (re-links by name after reload)
         nm.dataset.unarmed = "1"; const r = unarmedStrike();
         nm.readOnly = true;
@@ -16272,11 +16369,11 @@
         $(bId).readOnly = !hasOv(bId); if(!hasOv(bId)) $(bId).value = r.bonus;
         $(dId).readOnly = !hasOv(dId); if(!hasOv(dId)) $(dId).value = r.dmg; continue;
       }
-      const linked = !!nm.dataset.weapon, w = linked ? weaponByName(nm.dataset.weapon) : null;
+      const offW = nm.dataset.offweapon || "", linked = !!nm.dataset.weapon || !!offW, w = linked ? weaponByName(offW || nm.dataset.weapon) : null;
       nm.readOnly = linked;
       $(bId).readOnly = linked && !hasOv(bId);
       $(dId).readOnly = linked && !hasOv(dId);
-      if(w){ const r = weaponAtkRow(w); if(!hasOv(bId)) $(bId).value = r.bonus; if(!hasOv(dId)) $(dId).value = r.dmg;
+      if(w){ const r = weaponAtkRow(w, !!offW); if(offW) nm.value = w.name + OFF_SUFFIX; if(!hasOv(bId)) $(bId).value = r.bonus; if(!hasOv(dId)) $(dId).value = r.dmg;
         const thrown = (w.props||[]).some(p => /thrown/i.test(p));
         nm.dataset.atkmode = thrown ? (w.melee ? "both" : "throw") : "";      // read by the roll buttons' titles + labels
         if(r.thrownDmg && !hasOv(dId)) $(dId).dataset.thrown = r.thrownDmg; else delete $(dId).dataset.thrown;
@@ -17908,6 +18005,8 @@
         }
       }
     }
+    { const h = effHands();   // two-weapon fighting: the off-hand weapon attacks as a bonus action
+      if(twoWeaponOk(h)) place({title:"Off-hand attack: " + h.off.w.name, body:"Two-weapon fighting, after an attack with " + h.main.w.name}, "offhand", {bonus:true}); }
     const total = buckets.action.length + buckets.bonus.length + buckets.reaction.length;
     if(!total){ card.style.display = "none"; wrap.innerHTML = ""; return; }
     card.style.display = "";
@@ -18725,6 +18824,7 @@
     document.addEventListener("click", e => { const b = e.target.closest(".lf-del"); if(b) deleteLimRow(b.dataset.l); });   // ✕ delete a Limited Features row
     { const ia = $("inv-addrow"); if(ia) ia.addEventListener("click", () => { growInvTo(NINV+1); const el = $("invname-"+(NINV-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Inventory) — always exactly one
     { const xa = $("xeq-addrow"); if(xa) xa.addEventListener("click", () => { growXeqTo(NXEQ+1); const el = $("xeqname-"+(NXEQ-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Extra Equipment) — always exactly one
+    ["main","off"].forEach(k => { const s = $("hand-"+k); if(s){ s.addEventListener("change", e => { e.stopPropagation(); onHandChange(k, s.value); }); s.addEventListener("input", e => e.stopPropagation()); } });   // Main hand / Off hand pickers
     { const aa = $("atk-addrow"); if(aa) aa.addEventListener("click", () => { growAtkTo(NATTACKS+1); const el = $("atkname-"+(NATTACKS-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Attacks) — always exactly one
     { const la = $("lf-addrow"); if(la) la.addEventListener("click", () => { growLimTo(NLIMITED+1); const el = $("lfname-"+(NLIMITED-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Limited Features) — always exactly one
     document.addEventListener("keydown", e => {   // Enter in an Inventory / Extra Equipment / Attacks row → create a new row (Inventory inherits the current row's container)
@@ -20501,6 +20601,8 @@
     if(Array.isArray(d.invConts)) d.invConts = d.invConts.map(()=> "");
     if(Array.isArray(d.invEquip)) d.invEquip = d.invEquip.map(()=> false);
     d.collapsed = [];
+    d.hands = {main:"", off:""};
+    Object.keys(d).forEach(k => { const m = /^atkname-(\d+)$/.exec(k); if(m && /\(off hand\)$/i.test(d[k]||"")){ d[k] = ""; d["atkbonus-"+m[1]] = ""; d["atkdmg-"+m[1]] = ""; } });   // and the off-hand attack row
     if(Array.isArray(d.atkLinks)){
       d.atkLinks.forEach((lk, i) => { if(lk){ d["atkname-"+i] = ""; d["atkbonus-"+i] = ""; d["atkdmg-"+i] = ""; } });   // drop attacks that came from carried weapons
       d.atkLinks = d.atkLinks.map(()=> "");
