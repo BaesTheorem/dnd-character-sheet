@@ -2674,7 +2674,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.196.0", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.196.1", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3922,11 +3922,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v686 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v687 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.196.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.196.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3934,6 +3934,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v687", semver:"2.196.1", items:[
+      "A character whose picture showed in Manage Characters but not on the sheet gets the picture back when the saved file still holds it. When a saved file opened for the first time, the sheet did not wait for the pictures to save, and a quick switch to another character could lose the last ones. Save now also keeps the file's own copy of such a picture."]},
     {v:"v686", semver:"2.196.0", items:[
       "Magic items now change more of the sheet. A Ring or Cloak of Protection, a Stone of Good Luck and similar items add to your saving throws. Gauntlets of Ogre Power, the giant strength belts, the Amulet of Health, the Headband of Intellect and the Ioun stones set or raise the ability score. The Ioun Stone of Mastery raises your proficiency bonus. As before, an item counts when it is equipped and, if it needs attunement, attuned.",
       "The sheet now tells you when you carry an item whose bonus is not active. The Inventory page lists each such item above the Armor box, and a spell sheet lists the ones that change your spell save DC or spell attack. One button equips the item and attunes it.",
@@ -18350,7 +18352,7 @@
     applyAll(data);
     if(restored && restored.activePortrait){ portraitData = restored.activePortrait; renderPortrait(); persistPortrait(portraitData); }   // active char's portrait from the bundle
     else if(portraitData && portraitData.data) persistPortrait(portraitData);   // portrait came from a single-char embedded file → save it into the store
-    else loadStoredPortrait();                                                   // otherwise pull it from IndexedDB (migrating any legacy localStorage copy)
+    else loadStoredPortrait().then(() => healRosterPortraits()).catch(() => {});   // otherwise pull it from IndexedDB, then restore portraits an earlier unpack lost
     updateSourcebookStatus();
     renderLoadedBookList();
     renderCharSourceToggles();
@@ -19812,6 +19814,48 @@
     if(!p){ try{ p = JSON.parse(csGet(key+"_img")); }catch(e){} }
     return (p && p.data) ? p : null;
   }
+  /* Portraits from this file's roster, by storage key (2.196.1). restoreRosterIfFresh() starts each portrait write
+     without a wait and runs one time per partition. A reload before the last writes finish (for example a character
+     switch right after the first open) lost the portraits at the end of the list, and the thumbnails stayed. The next
+     Save then baked the thumbnail with no portrait, so the loss went into each later file. A roster entry counts only
+     for the character that holds the key now (same verId, else the same name). */
+  function rosterPortraits(){
+    const out = new Map();
+    let roster = null; try{ roster = JSON.parse(($("embedded-roster")||{}).textContent || "null"); }catch(e){}
+    ((roster && roster.chars) || []).forEach(ch => {
+      if(!(ch && ch.portrait && ch.portrait.data)) return;
+      const slot = ch.slot || "";
+      out.set(slot ? (BASE_KEY+"::"+slot) : BASE_KEY, { p:ch.portrait, d:ch.data || {} });
+    });
+    return out;
+  }
+  function sameRosterChar(cur, baked){
+    if(!cur || !baked) return false;
+    if(cur.verId && baked.verId) return cur.verId === baked.verId;
+    const n = x => String(x.charname || "").trim().toLowerCase();
+    return !!n(cur) && n(cur) === n(baked);
+  }
+  function rosterPortraitFor(map, key, cur){
+    const e = map && map.get(key);
+    return (e && sameRosterChar(cur, e.d)) ? e.p : null;
+  }
+  // On open: a character with a thumbnail and no stored portrait gets the portrait back from the roster.
+  // A portrait the player removed has no thumbnail either (clearStoredPortrait), so it stays removed.
+  async function healRosterPortraits(){
+    if(BLANK_PRINT || !$("embedded-roster")) return 0;
+    const map = rosterPortraits(); if(!map.size) return 0;
+    let n = 0;
+    for(const [key, e] of map){
+      if(!csGet(key) || !csGet(key + "_thumb")) continue;
+      let cur = null; try{ cur = JSON.parse(csGet(key)); }catch(err){}
+      if(key === KEY && portraitData && portraitData.data) continue;
+      if(!rosterPortraitFor(map, key, cur)) continue;
+      if(await readStoredPortrait(key)) continue;
+      await persistPortrait(e.p, key); n++;
+      if(key === KEY && !(portraitData && portraitData.data)){ portraitData = e.p; renderPortrait(); }
+    }
+    return n;
+  }
   // Bake the WHOLE library (active char + every saved character + their portraits + the loaded sourcebooks)
   // into a cloned/parsed document so one downloaded file holds everything. Returns the character count.
   // Combine a freshly-fetched build's source data with the running file's, for an update/save. Two sections:
@@ -19933,11 +19977,15 @@
     const roster = { v:1, chars:[] };
     const curData = Object.assign({}, activeData), curPort = activeData.portrait || null; delete curData.portrait;
     roster.chars.push({ slot:"", data:curData, portrait:curPort, thumb:slotThumb(KEY) || null });   // the active character opens by default (slot "")
+    let _rp = null;   // this file's roster portraits, read only when a stored portrait is missing
     for(const s of characterSlots()){
       if(s.slot === SLOT || s.unsaved) continue;
       let d=null; try{ d = JSON.parse(csGet(s.key)); }catch(e){}
       if(!d) continue;
-      roster.chars.push({ slot:newSlotId(), data:d, portrait:await readStoredPortrait(s.key), thumb:slotThumb(s.key) || null });
+      const th = slotThumb(s.key) || null;
+      let pt = await readStoredPortrait(s.key);
+      if(!pt && th){ if(!_rp) _rp = rosterPortraits(); pt = rosterPortraitFor(_rp, s.key, d); }   // a lost write: keep the file's own copy
+      roster.chars.push({ slot:newSlotId(), data:d, portrait:pt, thumb:th });
     }
     const rEl = root.querySelector("#embedded-roster"); if(rEl) rEl.textContent = JSON.stringify(roster);
     const pEl = root.querySelector("#embedded-prefs"); if(pEl) pEl.textContent = JSON.stringify(sheetPrefsNow());   // dark / disable-animations travel with the file
