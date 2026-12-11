@@ -147,7 +147,7 @@ The top bar keeps a few direct buttons; the rest live under a **☰ menu**.
   folder). Firefox, Safari and Brave have no such window for a page to open, so the sheet asks for the
   name and the browser puts the file in its downloads folder.
 - **Search** → jump to any field on any page by name.
-- **Mobile** → force the phone layout on a desktop (auto-on for narrow screens).
+- The phone layout turns on by itself: on a phone, and in a window 820 pixels wide or less.
 - **☰ menu** → **Manage Characters**, **Homebrew Studio**, **Print / PDF**, and **Settings**.
   - **Manage Characters**: a card view of every character saved in this browser (portrait or name
     initials, class/level, last-edited time). Open one to switch to it in place, or create / rename /
