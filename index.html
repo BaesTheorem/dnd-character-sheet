@@ -2680,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.197.1", date:"2026-12-13", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.197.2", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3933,11 +3933,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v689 (2026-12-13)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v690 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.197.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.197.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3945,6 +3945,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v690", semver:"2.197.2", items:[
+      "A switch between characters always opens the character you clicked. Each tab now remembers which character it shows, so a page that loads a second time during the switch no longer goes back to the one before.",
+      "Characters open faster. The sheet reads only the characters of the file you have open. Before, each load also read every character of every older copy of the file that the browser had seen, and on a long-used browser that was most of the wait.",
+      "If the browser cannot read its storage, the sheet says so and writes nothing. Before, a failed read looked like a new browser, and the characters of the file could replace your newer stored ones."]},
     {v:"v689", semver:"2.197.1", items:[
       "Bardic Inspiration and Divine Sense follow your Charisma. Their count on the Limited Features card changes when an Ability Score Improvement or another change moves the modifier; before, it kept the value from the moment the character was built.",
       "Fewer false rows on the Limited Features card. Divine Domain, Sacred Oath and Circle Spells no longer get a once-a-day row, and Font of Inspiration, Sorcerous Restoration, Weapon Bond, Ranger's Companion, Infuse Item, Tales from Beyond and Medic no longer get a row of their own.",
@@ -5243,11 +5247,14 @@
     {v:"v236", items:["Opening a saved file now auto-frees redundant browser storage."]},
     {v:"v234", items:["Importing into an opened file prompts you to Save a durable combined file so nothing is lost."]}
   ];
-  // Which character this page shows. The address (#slot=<id>) is the usual source. A switch from Manage Characters
-  // also leaves a note in sessionStorage (gotoSlot), and the note wins: the reload after a switch does not always come
-  // back at the new address, and the page then opened the character it had before. The note is for one load of this
-  // file in this tab, and it is removed when it is read.
-  const GOTO_KEY = "dnd-sheet-goto";
+  // Which character this page shows. Each tab keeps a note in sessionStorage (CUR_KEY: the slot it shows, for this
+  // file). A reload opens the character of the note, and the address (#slot=<id>) decides only when the page opens
+  // new or through Back / Forward. Before 2.197.2 the note was read one time and removed. A switch that loaded the
+  // page two times, or a reload that came back at the old address after the note was gone, opened the character
+  // the tab had before.
+  const CUR_KEY = "dnd-sheet-cur";
+  let _going = false;   // true from a switch (gotoSlot) to the unload: the address change is ours, and the hashchange listener starts no second reload
+  function setCurSlot(slot, go){ try{ sessionStorage.setItem(CUR_KEY, JSON.stringify({ slot: slot || "", path: location.pathname, t: go ? Date.now() : 0 })); }catch(e){} }
   // Quick Print Blank Sheet → Universal (2.193.0) loads this same file in a hidden frame with ?blankprint. That copy shows
   // a blank character, prints it and tells the page that opened it. It reads and writes NO stored data: its own slot
   // that is never saved, no IndexedDB (idb), no character store (csInit, csSet), no roster unpack, no source write.
@@ -5257,15 +5264,17 @@
     if(BLANK_PRINT) return "blankprint";   // no stored character has this slot, and the note of a switch stays for the real page
     let slot = hashSlot();
     try{
-      const raw = sessionStorage.getItem(GOTO_KEY);
-      if(raw != null){
-        sessionStorage.removeItem(GOTO_KEY);
-        const g = JSON.parse(raw);
-        if(g && typeof g.slot === "string" && /^[\w-]*$/.test(g.slot) && g.path === location.pathname && Date.now() - g.t < 120000 && g.slot !== slot){
-          slot = g.slot;
-          try{ history.replaceState(history.state, "", location.href.split("#")[0] + (slot ? "#slot=" + slot : "")); }catch(e){}   // make the address agree
-        }
+      let g = null; try{ g = JSON.parse(sessionStorage.getItem(CUR_KEY) || "null"); }catch(e){}
+      let nav = ""; try{ nav = performance.getEntriesByType("navigation")[0].type; }catch(e){}
+      // The note wins on a reload. A browser that does not tell the kind of load: only in the 15 seconds after a switch.
+      // A new load (a new tab gets a copy of the note) and Back / Forward follow the address.
+      const noteWins = g && typeof g.slot === "string" && /^[\w-]*$/.test(g.slot) && g.path === location.pathname
+        && (nav === "reload" || (!nav && g.t && Date.now() - g.t < 15000));
+      if(noteWins && g.slot !== slot){
+        slot = g.slot;
+        try{ history.replaceState(history.state, "", location.href.split("#")[0] + (slot ? "#slot=" + slot : "")); }catch(e){}   // make the address agree
       }
+      if(!(noteWins && g.slot === slot)) setCurSlot(slot);
     }catch(e){}
     return slot;
   })();
@@ -12979,10 +12988,17 @@
   // ---- Character store: IndexedDB-backed (gigabyte quota) with a synchronous in-memory cache. ----
   // Replaces localStorage for character data + thumbnails so autosave never hits the ~10MB cap.
   const _cs = new Map();   // key -> string (character JSON or thumbnail), mirrored to IndexedDB
+  /* The characters of THIS file only (2.197.2): every key of a library starts with its BASE_KEY. The store is shared by
+     each copy of the sheet that the browser opened from a disk, and each saved file has its own BASE_KEY, so the
+     store holds the characters of every earlier file too. A read of the whole store took one second and 200 MB on
+     each load of a library that had 4,700 records of older files. A read that fails says so (_idbFailed): an empty
+     result looks like a new browser, and the roster of the file then replaced the stored characters. */
   function idbCharsAll(){ return idb().then(db => new Promise(res => {
-      const out = {}; const tx = db.transaction("chars","readonly"); const cur = tx.objectStore("chars").openCursor();
-      cur.onsuccess = e => { const c = e.target.result; if(c){ out[c.key] = c.value; c.continue(); } else res(out); };
-      cur.onerror = () => res(out); })).catch(() => ({})); }
+      const out = {}, fail = () => { _idbFailed = true; res({}); };
+      const tx = db.transaction("chars","readonly"), st = tx.objectStore("chars"), range = IDBKeyRange.bound(BASE_KEY, BASE_KEY + "\uffff");
+      const kq = st.getAllKeys(range), vq = st.getAll(range);
+      vq.onsuccess = () => { const ks = kq.result || [], vs = vq.result || []; for(let i = 0; i < ks.length; i++) out[ks[i]] = vs[i]; res(out); };
+      kq.onerror = fail; vq.onerror = fail; tx.onerror = fail; tx.onabort = fail; })).catch(() => { _idbFailed = true; return {}; }); }
   function idbCharsPut(key, val){ return idb().then(db => new Promise((res, rej) => {
       const tx = db.transaction("chars","readwrite"); tx.objectStore("chars").put(val, key);
       tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })).catch(() => {}); }
@@ -12991,8 +13007,8 @@
       tx.oncomplete = () => res(); tx.onerror = () => res(); })).catch(() => {}); }
   function _isCharKey(k){ return /^dnd-sheet-2014-v1(::|_|$)/.test(k) || /^dnd-sheet-file-/.test(k); }
   function csGet(key){ return _cs.has(key) ? _cs.get(key) : null; }
-  function csSet(key, val){ if(BLANK_PRINT) return; if(val == null) return csDel(key); _cs.set(key, String(val)); idbCharsPut(key, String(val)); }
-  function csDel(key){ if(BLANK_PRINT) return; _cs.delete(key); idbCharsDel(key); }
+  function csSet(key, val){ if(BLANK_PRINT) return; if(val == null) return csDel(key); _cs.set(key, String(val)); if(!_idbFailed) idbCharsPut(key, String(val)); }   // storage that could not be read is not written
+  function csDel(key){ if(BLANK_PRINT) return; _cs.delete(key); if(!_idbFailed) idbCharsDel(key); }
   function csKeys(){ return [..._cs.keys()]; }
   async function csInit(){
     let all = {}; try{ all = await idbCharsAll(); }catch(e){}
@@ -20177,8 +20193,8 @@
     // reload so we land on the character that opens by default. This can't loop: SLOT is read from the
     // hash, so the next load has none. If the reload outruns the async portrait writes the restore simply
     // runs again (it's idempotent), and that pass has no SLOT to redirect.
-    if(SLOT && !chars.some(c => (c.slot || "") === SLOT)){
-      try{ location.hash = ""; location.reload(); }catch(e){}
+    if(SLOT && !_idbFailed && !chars.some(c => (c.slot || "") === SLOT)){
+      try{ setCurSlot(""); _going = true; location.hash = ""; location.reload(); }catch(e){}
       return null;
     }
     return { activePortrait };
@@ -20430,14 +20446,16 @@
   function gotoSlot(slot){            // switch the view to another character (autosaves the current one first)
     flushSave();
     slot = slot || "";
-    try{ sessionStorage.setItem(GOTO_KEY, JSON.stringify({ slot, path: location.pathname, t: Date.now() })); }catch(e){}   // the next load reads this first (see SLOT)
-    const base = location.href.split("#")[0];
-    location.href = base + (slot ? "#slot=" + slot : "#");
-    location.reload();               // a hash-only change won't reload on its own; force it so init() re-reads the new slot
+    setCurSlot(slot, true);          // the next load reads this first (see SLOT)
+    _going = true;
+    const url = location.href.split("#")[0] + (slot ? "#slot=" + slot : "");
+    try{ history.pushState(null, "", url); }                                   // a new history entry (Back returns to the last character) and no hashchange
+    catch(e){ try{ location.href = url || "#"; }catch(e2){} }
+    location.reload();               // each page shows one character from load to unload, so a switch is a reload
   }
   // The address changed with no load (the Back or Forward button, an address typed by hand): show the character of
-  // the address. Each page shows one character from load to unload, so this is a reload.
-  window.addEventListener("hashchange", () => { if(hashSlot() !== SLOT){ flushSave(); location.reload(); } });
+  // the address. The note follows the address first, because the reload reads the note.
+  window.addEventListener("hashchange", () => { if(!_going && hashSlot() !== SLOT){ flushSave(); setCurSlot(hashSlot()); location.reload(); } });
   function storageChars(){   // total localStorage size in UTF-16 code units (keys + values)
     let n = 0;
     try{ for(let i=0; i<localStorage.length; i++){ const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k)||"").length); } }catch(e){}
