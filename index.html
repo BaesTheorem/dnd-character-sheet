@@ -2680,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.198.1", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.198.2", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3894,10 +3894,17 @@
   // restoreRosterIfFresh into a partition this browser hasn't seen), edits to it persist per-file,
   // and it can never read or overwrite your personal library. The hosted app (and a content-free
   // blank file) carry no baked characters → the normal personal-library key, unchanged.
+  // The roster, parsed one time for each reader while the page loads (restoreRosterIfFresh, healRosterPortraits). init
+  // drops it, because a library with pictures is many megabytes. After that, embeddedRoster() parses the text again.
+  let _rosterAtLoad = null;
+  function embeddedRoster(){
+    if(_rosterAtLoad) return _rosterAtLoad;
+    try{ return JSON.parse((document.getElementById("embedded-roster") || {}).textContent || "null"); }catch(e){ return null; }
+  }
   function _embeddedCharPayload(){
     const rEl = document.getElementById("embedded-roster"), dEl = document.getElementById("embedded-data");
     const rTxt = (rEl && rEl.textContent || "").trim(), dTxt = (dEl && dEl.textContent || "").trim();
-    try{ const r = JSON.parse(rTxt || "null"); if(r && Array.isArray(r.chars) && r.chars.length) return rTxt; }catch(e){}
+    try{ const r = JSON.parse(rTxt || "null"); if(r && Array.isArray(r.chars) && r.chars.length){ _rosterAtLoad = r; return rTxt; } }catch(e){}
     // embedded-data: the hosted app ships a BLANK default template (all fields present but empty),
     // which is NOT a character — only treat it as one if it carries real content.
     try{ const d = JSON.parse(dTxt || "null");
@@ -3907,7 +3914,10 @@
     }catch(e){}
     return "";
   }
-  function _hashStr(s){ let h = 5381; for(let i=0;i<s.length;i++) h = ((h*33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+  // The same value as ((h*33) ^ c) >>> 0 at each step. Math.imul keeps the loop in 32-bit integers, which is 4 times
+  // faster on the 18 M characters of a library with pictures. The value must never change, because BASE_KEY names the
+  // storage partition of a file with it.
+  function _hashStr(s){ let h = 5381; for(let i=0, n=s.length; i<n; i++) h = Math.imul(h, 33) ^ s.charCodeAt(i); return (h >>> 0).toString(36); }
   // Stable JSON: object keys sorted recursively so two characters with identical CONTENT hash the same
   // regardless of key insertion order (which differs between collect() and a re-parsed file).
   function _stableStringify(v){
@@ -3933,11 +3943,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v692 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v695 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.198.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.198.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3945,6 +3955,11 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v695", semver:"2.198.2", items:[
+      "The Save file is smaller and Save takes half the time. The file no longer holds a second copy of each sourcebook, and it holds the open character's portrait 2 times, not 5. A blank sheet goes from 27.9 MB to 20.0 MB, and a library of 13 characters with portraits from 51.6 MB to 40.6 MB.",
+      "A file from an older Save keeps all of its sourcebooks after an update. Such a file held a list of its books that an update did not extend. When you then switched a book off, deleted one or loaded them all again, the sheet built its data from that short list and the newer books went away.",
+      "Typing is faster on a character with a tuned Ancestral Weapon: each key took 14.5 ms and now takes 4.6 ms. A file with a large library opens in 0.55 s where it took 0.73 s.",
+      "Nothing on the sheet looks different in this release."]},
     {v:"v692", semver:"2.198.1", items:[
       "A die with more than 256 sides no longer freezes the page. A damage line such as 1d1000 now rolls; before, the roll never finished.",
       "Hit Dice spent on a short rest and rolled hit points now come from the same fair die as every other roll."]},
@@ -5317,7 +5332,6 @@
   const ATK_MAIN = 1, ATK_GROW = 1;   // Attacks: continuous list like Inventory — starts at ONE blank row (no trailing blanks), grows as it fills, drag/delete/add-row
   let NATTACKS = ATK_MAIN;
   const INV_MAIN = 1, INV_GROW = 1;   // Inventory is ONE continuous list: starts at a single blank row, grows ONE row at a time as it fills (keeps exactly one trailing blank); print pads independently
-  const NSPELLROWS = 24;    // spell list rows
   const LIM_MAIN = 1, LIM_GROW = 1;     // Limited Features: ONE continuous list like Inventory — starts at one blank row, grows as it fills, drag/delete/add-row (print pads to LIM_PRINT1 independently)
   // print-only pagination — rows past the first sheet flow onto continuation sheets at print time (buildPrintFlow); nothing to manage on screen
   const INV_PRINT1 = 20, INV_PRINTN = 24, LIM_PRINT1 = 8, LIM_PRINTN = 8;   // primary sheet caps; per overflow sheet = 8 Limited + 24 Inventory (the original overflow-page format)
@@ -5354,10 +5368,8 @@
   function growLimTo(n){ let h=""; for(let i=NLIMITED;i<n;i++) h += limitedRowHTML(i); if(h){ $("limited").insertAdjacentHTML("beforeend", h); NLIMITED = n; } }
   function ensureInvSlot(){ for(let i=0;i<NINV;i++) if(!invFilled(i)) return i; growInvTo(NINV+INV_GROW); return NINV-INV_GROW; }
   function ensureLimSlot(){ for(let i=0;i<NLIMITED;i++) if(!limFilled(i)) return i; growLimTo(NLIMITED+LIM_GROW); return NLIMITED-LIM_GROW; }
-  function xeqFilled(i){ const e=$("xeqname-"+i); return !!(e && (e.value||"").trim()); }
   function rebuildXeq(n){ n = Math.max(XEQ_MAIN, n||XEQ_MAIN); let h=""; for(let i=0;i<n;i++) h += xeqRowHTML(i); $("xeq").innerHTML = h; NXEQ = n; }
   function growXeqTo(n){ let h=""; for(let i=NXEQ;i<n;i++) h += xeqRowHTML(i); if(h){ $("xeq").insertAdjacentHTML("beforeend", h); NXEQ = n; } }
-  function ensureXeqSlot(){ for(let i=0;i<NXEQ;i++) if(!xeqFilled(i)) return i; growXeqTo(NXEQ+XEQ_GROW); return NXEQ-XEQ_GROW; }
   // ---- Attacks: continuous list (drag handle + delete ✕ + manual add-row), parallel to Inventory ----
   const atkRowHTML = i =>
     `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
@@ -6233,7 +6245,7 @@
       const sc = finalScore(k), m = modOf(k);
       return `<div class="asi-score"><span class="ab">${ABBR[k]||name}</span><span class="sc">${sc==null?"—":sc}</span><span class="md">${sc==null?"":(m>=0?"+"+m:m)}</span></div>`;
     }).join("") + `</div>`;
-    let classIdx = 0, raceIdx = 0;
+    let classIdx = 0;
     const slotsHtml = asiChoices.map((s,i) => {
       const done = asiSlotComplete(s);
       const feats = (DATA && DATA.feats) ? DATA.feats.slice().sort((a,b) => a.name.localeCompare(b.name)) : [];
@@ -6247,7 +6259,6 @@
           featAbilPicker(s, i) + featSpellPicker(s, i) + featSkillPicker(s, i) + featChoicePicker(s, i)
         : `<div class="asi-body"><span class="wiz-hint" style="margin:0">Load a sourcebook to list feats.</span></div>`;
       if(s.source === "race"){                       // racial feat — feat only, no ASI option
-        raceIdx++;
         return `<div class="asi-slot${done?" done":""}">`+
           `<div class="asi-slot-head">Racial Feat${rname?` (from ${esc(rname)})`:""}<span class="badge">${done?"Feat":"Choose"}</span></div>`+
           featBody+`</div>`;
@@ -6717,22 +6728,6 @@
     const m = DATA && DATA._meta; if(!m) return false; const raw = m.raw || {};
     return (m.books || []).length > 0 && (m.books || []).every(nm => raw[nm]);
   }
-  function rebuildFromRaw(){                      // rebuild the merged DATA from only the ENABLED per-book data
-    const m = DATA._meta, order = (m.books || []).slice(), off = disabledBooks();
-    const fresh = {_meta:{books:[], dataVersion:m.dataVersion}};
-    order.forEach(nm => { if(!off.has(nm) && m.raw && m.raw[nm]) mergeBook(fresh, m.raw[nm], nm); });
-    fresh._meta.books = order;                    // keep the full known-book list (incl. hidden) so the filter UI still lists them
-    fresh._meta.disabled = Array.from(off);
-    fresh._meta.raw = m.raw;
-    if(m.dataVersion != null) fresh._meta.dataVersion = m.dataVersion;
-    if(m.bakedBooks) fresh._meta.bakedBooks = m.bakedBooks;   // preserve the "5etools sources" (built-in) marker so the two-section UI + update merge stay correct
-    if(m.fiveE) fresh._meta.fiveE = m.fiveE;   // preserve the "loaded from 5etools" marker (server-loaded books/adventures) so they stay under "5etools sources" after a rebuild
-    if(DATA.awText) fresh.awText = DATA.awText;   // carry the AW rules text across a sources rebuild
-    if(DATA.conditionText) fresh.conditionText = DATA.conditionText;
-    if(DATA.tceText) fresh.tceText = DATA.tceText;
-    if(DATA.homebrew) fresh.homebrew = DATA.homebrew;   // carry homebrew across a sources rebuild
-    DATA = fresh; _spellIndex = null;
-  }
 
   // ===== Unified source store (DATA.sources) ==========================================================================
   // Every loaded source — 5etools book, imported file, or homebrew — becomes ONE equal entry {id,name,kind,enabled,priority,data}.
@@ -6751,9 +6746,11 @@
     if(hb.items && Object.keys(hb.items).length) data._hbItems = hb.items;   // items fold into the item lookups in Stage 4; carried verbatim for now
     return data;
   }
-  // Build DATA.sources from the legacy stores (_meta.raw books + homebrewSources/DATA.homebrew). Idempotent.
+  // Build DATA.sources from the legacy stores (_meta.raw books + homebrewSources/DATA.homebrew). Each call makes the index
+  // again. It holds nothing of its own (order, kind and state come from _meta, the data from _meta.raw), and a copy that
+  // a file or an update merge carried can lack a book that _meta has: a rebuild from such a copy dropped that book.
   function migrateToSources(D){
-    if(!D || !D._meta || Array.isArray(D.sources)) return;
+    if(!D || !D._meta) return;
     const m = D._meta, raw = m.raw || {}, order = (m.books || []).slice(), off = new Set(m.disabled || []);
     const fiveE = new Set([].concat(m.bakedBooks || [], m.fiveE || []));
     const sources = [];
@@ -6776,14 +6773,13 @@
         (D[cat]||[]).forEach(x => { if(x && !x._src && names.has(x.name)){ x._src = s.id; x._srcName = s.name; } }); });
     });
   }
-  // Rebuild the merged DATA from the unified store — the sources-driven successor to rebuildFromRaw. Merges each enabled
-  // 5etools/file source (in priority order) via mergeBook with (name,src) coexist + _src tagging, so same-name entities
+  // Rebuild the merged DATA from the unified store. Merges each enabled 5etools/file source (in priority order) via mergeBook with (name,src) coexist + _src tagging, so same-name entities
   // from different sources survive side by side. Homebrew still rides hbApplyToData + the read-overlay here (folded in at
   // Stage 4); toggling still uses _meta.disabled so the enabled-sources UI (per-character checkboxes) keeps working. Per-book data is read from
   // _meta.raw during the transition (authoritative), with DATA.sources supplying the order/id/tag.
   function rebuildFromSources(){
     if(!DATA || !DATA._meta) return;
-    if(!Array.isArray(DATA.sources)) migrateToSources(DATA);
+    migrateToSources(DATA);   // always from _meta, never from an index that came with a file
     const m = DATA._meta, off = disabledBooks(), raw = m.raw || {}, srcs = DATA.sources || [];
     const fresh = { _meta:{ books:[], dataVersion:m.dataVersion }, sources:srcs };
     srcs.slice().sort((a,b) => (a.priority||0) - (b.priority||0)).forEach(s => {
@@ -6950,8 +6946,6 @@
   const ET_DMG = {S:"slashing",P:"piercing",B:"bludgeoning",R:"radiant",F:"fire",C:"cold",L:"lightning",A:"acid",O:"force",Y:"psychic",T:"thunder",N:"necrotic"};
   const ET_SIZE = {T:"Tiny",S:"Small",M:"Medium",L:"Large",H:"Huge",G:"Gargantuan"};
   const ET_WPROP = {A:"ammunition",F:"finesse",H:"heavy",L:"light",LD:"loading",R:"reach",S:"special",T:"thrown","2H":"two-handed",V:"versatile"};
-  const ET_FULL = ["Cleric","Druid","Paladin"];   // classes whose entire spell list is pre-populated (Artificer's list is scattered/non-DATA → write-your-own)
-  const ET_ATK = {mw:"Melee Weapon Attack",rw:"Ranged Weapon Attack","mw,rw":"Melee or Ranged Weapon Attack",ms:"Melee Spell Attack",rs:"Ranged Spell Attack","ms,rs":"Melee or Ranged Spell Attack"};
   // Each tag has its own rule for WHICH field a reader sees, so there is no generic "third field" fallback: that
   // fallback printed the chapter number of {@quickref difficult terrain||3} and the base damage of
   // {@scaledamage 4d6|1-9|1d6}. The rules are 5etools' own (js/render.js: Renderer.tag.*._getStripped and
@@ -7151,14 +7145,6 @@
     ["fly","swim","climb","burrow"].forEach(mode => { const v = sp[mode]; if(v == null || v === false) return;
       out.push(mode + " " + ((v === true) ? walk : v) + " ft."); });
     return out.join(", ");
-  }
-  function etRaceLangs(r){
-    const out = [];
-    (r.languageProficiencies||[]).forEach(blk => { for(const k in blk){ const v = blk[k];
-      if(v === true) out.push(k[0].toUpperCase() + k.slice(1));
-      else if(typeof v === "number" && v){ const kind = {anyStandard:" (standard)", anyExotic:" (exotic)", any:""}[k] || (" ("+k+")"); out.push(`${v} language${v>1?"s":""} of your choice${kind}`); }
-    } });
-    return out;
   }
   function etFeatGrants(r){                          // how many feats this race/subrace grants (Variant Human = 1)
     let n = 0;
@@ -8147,7 +8133,7 @@
   // live DATA as an ADDITIONAL sourcebook — same additive semantics as loading a book from the server, never a
   // replace. Reuses mergeBook for the category merge. Each imported FILE registers as ONE filterable source and
   // the whole file is kept as that source's per-book "raw", so it can be unchecked from the filter list WITHOUT
-  // a server reload (rebuildFromRaw re-merges only the enabled sources' raw). A single-book file (build-data.py
+  // a server reload (rebuildFromSources merges only the raw copies of the enabled sources). A single-book file (build-data.py
   // output) takes its book's name; a multi-book bundle can't be split back into per-book pieces (merged items
   // carry no source tag), so it registers under the file name and filters as one unit.
   function mergeImportedFile(d, fileName){
@@ -8347,6 +8333,13 @@
     const keep = {armorsel:new Set(["", "Unarmored", "Custom"]), "attune-0":new Set([""]), "attune-1":new Set([""]), "attune-2":new Set([""])};
     Object.keys(keep).forEach(id => { const sel = root.querySelector("#" + id); if(sel) [...sel.options].forEach(o => { if(!keep[id].has(o.value)) o.remove(); }); });
     root.querySelectorAll('img[src^="data:"]').forEach(im => im.removeAttribute("src"));
+  }
+  // The pictures that the open character put into the markup: the portrait, its copy in the Classic sheet and the Mini
+  // cut-outs. A full Save has the same picture in #embedded-data and in the roster, and renderPortrait() draws each one
+  // again when the file opens. Left in, they added 3 copies of the portrait to each saved file.
+  function scrubPortraitDom(root){
+    root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });
+    root.querySelectorAll('#portrait-img[src^="data:"], .cl-port-img[src^="data:"]').forEach(im => { im.removeAttribute("src"); im.hidden = true; });   // hidden: an img with no src shows its alt text until init draws the picture
   }
   function shareBlankSheet(){            // download a blank, ready-to-use copy: no character, default settings, every loaded book baked in
     bakeSourceData();
@@ -9213,11 +9206,20 @@
     b.magicBonus=d.magicBonus; b.rider=d.riders.join(", ");
     return d;
   }
+  // What JSON.parse(JSON.stringify(v)) gives for plain data, with each string shared and not copied. An AW item holds its
+  // picture (100,000 characters and more), and the JSON copy of it ran on each lookup.
+  function plainClone(v){
+    if(v === null || typeof v !== "object") return (typeof v === "number" && !isFinite(v)) ? null : v;
+    if(Array.isArray(v)) return v.map(x => (x === undefined || typeof x === "function") ? null : plainClone(x));
+    const o = {};
+    for(const k of Object.keys(v)){ const x = v[k]; if(x !== undefined && typeof x !== "function") o[k] = plainClone(x); }
+    return o;
+  }
   function awCharItem(it){   // apply this character's local override (if any) to a source AW item, returning a CLONE (source untouched)
     if(!it || !it.aw) return it;
     const ov = awOverrides[String(it.name||"").toLowerCase()];
     if(!ov) return it;
-    const clone = JSON.parse(JSON.stringify(it));
+    const clone = plainClone(it);
     if(ov.points != null) clone.aw.points = +ov.points || 0;
     if(ov.upgrades) clone.aw.upgrades = ov.upgrades.slice();
     awDeriveInto(clone);
@@ -10327,9 +10329,6 @@
   function hbNormSources(arr){ return (arr||[]).filter(s => s && typeof s === "object").map(s => { const o = { name:(s.name || "My Homebrew"), enabled: s.enabled !== false }; HB_BAGS.forEach(k => { o[k] = (s[k] && typeof s[k] === "object" && !Array.isArray(s[k])) ? s[k] : {}; });
     for(const lc in o.spells){ const sp = o.spells[lc]; if(sp && typeof sp === "object" && typeof sp.level !== "number") sp.level = Math.max(0, Math.min(9, parseInt(sp.level, 10) || 0)); }   // coerce a legacy/imported STRING level → int so the spell files at its real level (else every one lands at Lv 1)
     return o; }); }
-  function hbSpellCount(){ return homebrewSources.reduce((n,s) => n + Object.keys(s.spells||{}).length, 0); }
-  function hbHasContent(){ return homebrewSources.some(s => Object.keys(s.spells||{}).length || Object.keys(s.items||{}).length); }
-  function hbItemCount(){ return homebrewSources.reduce((n,s) => n + Object.keys(s.items||{}).length, 0); }
   // When a homebrew item and an official item share a name, the player can choose the OFFICIAL one; those lc names are
   // stored (one per line) in #inv-prefer-official and gate the two homebrew-item entry points below — so EVERY item
   // resolver (they all read hbActiveItems/hbEnabledItem) honors the choice without re-keying the name-keyed item maps.
@@ -10337,7 +10336,8 @@
   function preferOfficialSet(){ const el = $("inv-prefer-official"); const raw = el ? (el.value||"") : ""; if(raw !== _prefOffRaw){ _prefOffRaw = raw; _prefOffSet = new Set(raw.split("\n").map(s => s.trim().toLowerCase()).filter(Boolean)); } return _prefOffSet; }
   function setPreferOfficial(lc, on){ const el = $("inv-prefer-official"); if(!el) return; lc = String(lc||"").toLowerCase(); const s = new Set(preferOfficialSet()); if(on) s.add(lc); else s.delete(lc); el.value = [...s].join("\n"); _prefOffRaw = null;
     if(typeof save === "function") save(); if(typeof refreshHbItems === "function") refreshHbItems(); if(typeof compute === "function") compute(); }
-  function hbActiveItems(){ const out = {}; const pref = preferOfficialSet(); homebrewSources.forEach(s => { if(s.enabled !== false) for(const k in (s.items||{})){ if(pref.has(k)) continue; const it = s.items[k]; if(it.aw && !awEnabled) continue; if(!(k in out)) out[k] = it.aw ? awCharItem(it) : it; } }); return out; }   // enabled-source homebrew items, keyed lc (AW items drop out when the Ancestral Weapons module is off; awCharItem overlays this character's local SP/upgrade tuning; a name the player set to official is skipped)
+  function hbActiveItems(){ return passMemo("hbActiveItems", hbActiveItemsNow); }
+  function hbActiveItemsNow(){ const out = {}; const pref = preferOfficialSet(); homebrewSources.forEach(s => { if(s.enabled !== false) for(const k in (s.items||{})){ if(pref.has(k)) continue; const it = s.items[k]; if(it.aw && !awEnabled) continue; if(!(k in out)) out[k] = it.aw ? awCharItem(it) : it; } }); return out; }   // enabled-source homebrew items, keyed lc (AW items drop out when the Ancestral Weapons module is off; awCharItem overlays this character's local SP/upgrade tuning; a name the player set to official is skipped)
   function hbEnabledItem(lc){ if(preferOfficialSet().has(String(lc||"").toLowerCase())) return null; for(const s of homebrewSources){ if(s.enabled !== false && (s.items||{})[lc]){ const it = s.items[lc]; if(it.aw && !awEnabled) return null; return it.aw ? awCharItem(it) : it; } } return null; }
   // Every homebrew item across enabled sources (NOT gated by preferOfficial) with its source name — feeds the item picker,
   // which must show the homebrew alternate even for a name currently resolved to official, so you can switch back.
@@ -11345,7 +11345,6 @@
     return out;
   }
   function conditionSpeed(){ const e = condEffects(); return {zero:e.speedZero, half:e.speedHalf}; }
-  function advFor(eff, keys){ let a=false, d=false; keys.forEach(k => { if(eff.adv.has(k)) a=true; if(eff.disadv.has(k)) d=true; }); if(a&&d) return null; return a?'adv':(d?'disadv':null); }   // adv & disadv cancel
   function advIconSvg(kind){
     const fill = kind==='adv' ? '#2e9e4f' : '#c0392b', ch = kind==='adv' ? 'A' : 'D';
     return '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">'
@@ -11465,7 +11464,17 @@
       for(let i = 0; i < NATTACKS; i++){ const nm = $("atkname-"+i), bo = $("atkbonus-"+i), td = bo ? bo.closest('td') : null;
         const filled = nm && (nm.value || "").trim(); setAdvMark(td, (filled && r) ? r.kind : null, r && r.note); } }
   }
+  // One recompute read the same lookup tables many times: 51 calls of hbActiveItems() in a pass, and each call copied each
+  // tuned Ancestral Weapon. passMemo() keeps a table for the length of one compute() and never longer, so each table
+  // comes from the state that the pass started with.
+  var _pass = null, _passDepth = 0;   // var: a call that runs before this line must find "no pass", not a TDZ error
+  function passMemo(key, make){ if(!_pass) return make(); return (key in _pass) ? _pass[key] : (_pass[key] = make()); }
   function compute(){
+    _passDepth++; if(!_pass) _pass = {};
+    try{ return computePass.apply(this, arguments); }
+    finally{ if(--_passDepth === 0) _pass = null; }
+  }
+  function computePass(){
     // Everything is BLANK until its inputs are filled — so an untouched sheet prints empty.
     _ibMemo = null;                                           // the equipped and attuned items are read again on each pass
     const ib = itemBonusState();
@@ -12906,6 +12915,7 @@
     flushSave();                                             // capture any pending edit to the active character first
     const clone = document.documentElement.cloneNode(true);
     stripTransientChrome(clone);
+    scrubPortraitDom(clone);
     const n = await bakeAllInto(clone);                      // ALL characters, not just the active one: the file is your whole library
     return { html: "<!DOCTYPE html>\n" + clone.outerHTML, count: n };
   }
@@ -14560,7 +14570,6 @@
   const _ofUpOpen = new Set();   // lc names whose description is expanded; module-level so a take/drop re-render keeps them open
   function optfeatText(n){ const d = DATA && DATA.optionalFeatures; return (d && d[n]) || ""; }   // de-baked rules text from the DATA layer (baked into #source-data, loadable from a 5etools server) — strip-ready
   function _withOFText(o){ if(!o) return o; const t = optfeatText(o.name); return t ? {...o, text:t} : o; }   // prefer DATA text; fall back to any baked const text
-  function optfeatByName(n){ return _withOFText(OPTIONAL_FEATURES.find(o => o.name === n)) || null; }
   function optfeatList(type){ return OPTIONAL_FEATURES.filter(o => o.type === type).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(_withOFText); }
   function optfeatClassLevel(name){ const s=($("classlevel")||{}).value||""; const m=s.match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\D*(\\d+)","i")); return m?parseInt(m[1],10):0; }
   function optfeatHasSub(name){
@@ -15010,7 +15019,6 @@
   }
   function lgRender(){ if(lgEditing()){ _lgDirty = true; return; } lgRenderNow(); }
   function lgRenderNow(){ _lgDirty = false; renderLogFilters(); renderLogTrackers(); renderSessionList(); renderLogDatalists(); }
-  function renderSessionLog(){ lgRenderNow(); }   // the name applyAll used before 2.174.0
   function lgRefreshEntry(e){
     const el = document.querySelector('#session-list .lg-entry[data-eid="' + e.id + '"]'); if(!el) return;
     if(el.contains(document.activeElement)) return;   // never yank a field out from under the cursor
@@ -15409,7 +15417,8 @@
   // free-typed item from a book the sheet can't load offer an Equip/attune option (e.g. "Shield Guardian Amulet", whose
   // source IDRotF is an ADVENTURE, not a loadable sourcebook). Regenerate: 5etools items*.json names where reqAttune is set, lowercased.
   const ATTUNE_ALL_NAMES = new Set(["+1 all-purpose tool","+1 amulet of the devout","+1 arcane grimoire","+1 bloodwell vial","+1 dragonhide belt","+1 fate dealer's deck","+1 moon sickle","+1 rhythm-maker's drum","+1 rod of the pact keeper","+1 wand of the war mage","+2 all-purpose tool","+2 amulet of the devout","+2 arcane grimoire","+2 bloodwell vial","+2 dragonhide belt","+2 fate dealer's deck","+2 moon sickle","+2 rhythm-maker's drum","+2 rod of the pact keeper","+2 wand of the war mage","+3 all-purpose tool","+3 amulet of the devout","+3 arcane grimoire","+3 bloodwell vial","+3 dragonhide belt","+3 fate dealer's deck","+3 moon sickle","+3 rhythm-maker's drum","+3 rod of the pact keeper","+3 wand of the war mage","accounting and valuation of all things","acid absorbing tattoo","adze of annam","akmon, hammer of purphoros","alchemical compendium","amethyst lodestone","amulet of appearance","amulet of betrayal","amulet of duplicity","amulet of harmony","amulet of health","amulet of proof against detection and location","amulet of protection from turning","amulet of the black skull","amulet of the inferno","amulet of the planes","animated shield","arcane propulsion arm","armor of invulnerability","armor of vulnerability (bludgeoning)","armor of vulnerability (piercing)","armor of vulnerability (slashing)","arrow-catching shield","astral shard","astromancy archive","atlas of endless horizons","axe of the dwarvish lords","azorius guild signet","azorius keyrune","azuredge","baba yaga's dancing broom","baba yaga's mortar and pestle","baba yaga's pestle","badge of the watch","banner of the krig rune","barrier tattoo (large)","barrier tattoo (medium)","barrier tattoo (small)","battering shield","battle standard of infernal power","belashyrra's beholder crown","bell branch","belt of cloud giant strength","belt of dwarvenkind","belt of fire giant strength","belt of frost giant strength","belt of hill giant strength","belt of stone giant strength","belt of storm giant strength","bigby's beneficent bracelet","black crystal tablet","black dragon mask","black dragon scale mail","blackrazor","blackstaff","blade of avernus","blade of broken mirrors (dormant)","blast scepter","blasted goggles","blod stone","blood fury tattoo","blood spear","bloodaxe","blue dragon mask","blue dragon scale mail","bobbing lily pad","book of exalted deeds","book of vile darkness","bookmark","boomerang shield","boots of levitation","boots of speed","boots of striding and springing","boots of the winding path","boots of the winterlands","boros guild signet","boros keyrune","bracelet of rock magic","bracer of flying daggers","bracers of archery","bracers of asmodeus","bracers of celerity","bracers of defense","brass dragon scale mail","breastplate of balance","bronze dragon scale mail","brooch of living essence","brooch of shielding","brooch of the elements","broom of flying","butcher's bib","calimemnon crystal","candle of invocation","canian fork","cap of vanishing","cape of enlargement","cauldron of rebirth","charlatan's die","charm of plant command","chip of creation","chronolometer","circlet of human perfection","claw of the wyrm rune","claws of the umber hulk","cloak of arachnida","cloak of displacement","cloak of elvenkind","cloak of invisibility","cloak of protection","cloak of the bat","cloak of the manta ray","coiling grasp tattoo","cold absorbing tattoo","conch of teleportation","constantori's portrait","copper dragon scale mail","crook of rao","crown of horns","crown of lies","crown of the wrath bringer","crown of whirling comets","crusader's shortsword","crystal ball","crystal ball of mind reading","crystal ball of telepathy","crystal ball of true seeing","crystalline chronicle","cube of force","cursed luckstone","daern's instant fortress","dagger of blindsight","danoth's visor (dormant)","daoud's wondrous lanthorn","dark shard amulet","dawnbringer","deck of dimensions","deck of oracles","dekella, bident of thassa","delver's claws","demon armor","demonomicon of iggwilv","devotee's censer","dimensional loop","dimir guild signet","dimir keyrune","docent","donjon's sundering sphere","dragon thighbone club","dragonstaff of ahghairon","drown","duplicitous manuscript","duskcrusher","dwarven thrower","dyrrn's tentacle whip","earworm","efreeti chain","eldritch claw tattoo","eldritch staff","elemental essence shard","elemental essence shard (air)","elemental essence shard (earth)","elemental essence shard (fire)","elemental essence shard (water)","elven thrower","enspelled staff (cantrip)","enspelled staff (level 1)","enspelled staff (level 2)","enspelled staff (level 3)","enspelled staff (level 4)","enspelled staff (level 5)","enspelled staff (level 6)","enspelled staff (level 7)","enspelled staff (level 8)","ephixis, bow of nylea","euryale's aegis","eye of vecna","eyes of charming","eyes of the eagle","fabulist gem","failed experiment wand","fane-eater","far gear","far realm shard","fate cutter shears","feather of diatryma summoning","feywild shard","finder's goggles","fire absorbing tattoo","flail of tiamat","flame tongue shortsword of greed","flayer slayer","flying citadel helm","force absorbing tattoo","fulminating treatise","galder's bubble pipe","gauntlets of flaming fury","gauntlets of ogre power","gauntlets of rage","gavel of the venn rune","gem of seeing","ghost lantern","ghost step tattoo","gloves of missile snaring","gloves of soul catching","gloves of swimming and climbing","goggles of object reading","gold dragon scale mail","golgari guild signet","golgari keyrune","greater silver sword","green dragon mask","green dragon scale mail","grimoire infinitus (dormant)","grovelthrash (dormant)","gruul guild signet","gruul keyrune","guardian emblem","gulthias staff","gurt's greataxe","hammer of runic focus","hand of vecna","harkon's bite","harp of gilded plenty","harper pin","hat of disguise","hat of many spells","hat of vortexes","hat of wizardry","hazirawn","headband of intellect","heart weaver's primer","hell hound cloak","helm of brilliance","helm of devil command","helm of disjunction","helm of perfect potential","helm of telepathy","helm of teleportation","helm of the gods","helm of the scavenger","helm of underwater action","heretic","heward's hireling armor","hide of the feral guardian (dormant)","holy symbol of ravenkind","horn of beckoning death","horned ring","hunter's coat","icon of ravenloft","iggwilv's cauldron","iggwilv's horn","illuminator's tattoo","illusionist's bracers","infernal amulet","infernal plate armor","infernal tack","infiltrator's key (dormant)","ingot of the skold rune","instrument of illusions","instrument of scribing","instrument of the bards, anstruth harp","instrument of the bards, canaith mandolin","instrument of the bards, cli lyre","instrument of the bards, doss lute","instrument of the bards, fochlucan bandore","instrument of the bards, mac-fuirmidh cittern","instrument of the bards, ollamh harp","ioun stone of vitality","ioun stone, absorption","ioun stone, agility","ioun stone, awareness","ioun stone, fortitude","ioun stone, greater absorption","ioun stone, historical knowledge","ioun stone, insight","ioun stone, intellect","ioun stone, language knowledge","ioun stone, leadership","ioun stone, mastery","ioun stone, natural knowledge","ioun stone, protection","ioun stone, regeneration","ioun stone, religious knowledge","ioun stone, reserve","ioun stone, self-preservation","ioun stone, strength","ioun stone, supreme intellect","ioun stone, sustenance","ironfang","izzet guild signet","izzet keyrune","javelin of backbiting","jester's mask","jewel of three prayers (dormant)","kagonesti forest shroud","keycharm","keystone of creation","khrusor, spear of heliod","knave's eye patch","korolnor scepter","kyrzin's ooze","lash of shadows (dormant)","leather golem armor","libram of souls and flesh","lifewell tattoo","lightning absorbing tattoo","living gloves","longbow of the healing hearth","lord's ensemble","lorehold primer","lost crown of besilmer","luba's tarokka of souls","lucent destroyer","luminous war pick","lyre of building","mace of disruption","mace of terror","mace of the black crown (dormant)","maddgoth's helm","manifold tool","mantle of spell resistance","mask of the dragon queen","masquerade tattoo","mastix, whip of erebos","matalotok","medallion of thoughts","mighty servant of leuk-o","mimir","mind lash","mind sharpener","mindblasting cap","mindguard crown","mirror of reflected pasts","mistral mantle","mizzium apparatus","moonblade","murgaxor's orb","mythallar cloak","nature's mantle","navigation orb","necklace of adaptation","necklace of prayer beads","necrotic absorbing tattoo","needle of mending","nepenthe","netherese ring of protection","nightbringer","nightfall pearl","niko's mace","nimbus coronet","oathbow","occultant abacus","opal of the ild rune","orb of damara","orb of dragonkind","orb of skoraeus","orb of the stein rune","orb of the veil","orc stone","orcsplitter","orrery of the wanderer","orzhov guild signet","orzhov keyrune","outer essence shard","outer essence shard (chaotic)","outer essence shard (evil)","outer essence shard (good)","outer essence shard (lawful)","pariah's shield","pearl of power","pennant of the vind rune","peregrine mask","periapt of health","periapt of proof against poison","periapt of wound closure","petrified grung egg","piercer","pipes of pestilence","pipes of the sewers","piwafwi (cloak of elvenkind)","piwafwi of fire resistance","planecaller's codex","plate armor of etherealness","plate of knight's fellowship","platinum scarf","poison absorbing tattoo","poison soaked kukri","powered armor","prismari primer","propeller helm","protective verses","psi crystal","psychic absorbing tattoo","pyroconverger","quandrix primer","quarterstaff of the acrobat","radiance","radiant absorbing tattoo","rakdos guild signet","rakdos keyrune","rakdos riteknife","ranseur of torture","reaper's scream","red dragon mask","red dragon scale mail","reveler's concertina","ring of acid resistance","ring of air elemental command","ring of amity","ring of cold resistance","ring of collecting","ring of djinni summoning","ring of earth elemental command","ring of elemental command (air)","ring of elemental command (earth)","ring of elemental command (fire)","ring of elemental command (water)","ring of evasion","ring of feather falling","ring of fire elemental command","ring of fire resistance","ring of force resistance","ring of free action","ring of invisibility","ring of jumping","ring of lightning resistance","ring of mind shielding","ring of necrotic resistance","ring of obscuring","ring of poison resistance","ring of protection","ring of psychic resistance","ring of radiant resistance","ring of red fury","ring of regeneration","ring of shooting stars","ring of spell storing","ring of spell turning","ring of telekinesis","ring of temporal salvation","ring of the copycat","ring of the orator","ring of the ram","ring of thunder resistance","ring of treachery","ring of truth telling","ring of warmth","ring of water elemental command","ring of winter","ring of x-ray vision","robe of eyes","robe of scintillating colors","robe of serpents","robe of stars","robe of summer","robe of the archmagi","rod of absorption","rod of alertness","rod of hellish flames","rod of lordly might","rod of resurrection","rod of retribution","rod of rulership","rod of seven parts","rod of the vonindod","rogue's mantle","rotor of return","ruby of the war mage","ruby rod of asmodeus","ruby weave gem","ruidium shield","ruin's wake (dormant)","ruinblade","ruinous flail","sage's signet (bear)","sage's signet (hart)","sage's signet (lion)","sage's signet (serpent)","sage's signet (songbird)","sage's signet (wolf)","saint markovia's thighbone","sanctum amulet","sapphire buckler","scarab of protection","scimitar of speed","scissors of shadow snipping","scorpion armor","scourge of shadow","scribe's pen","selesnya guild signet","selesnya keyrune","shadowfell brand tattoo","shadowfell shard","shard of the ise rune","shard of xeluan","shard solitaire (black sapphire)","shard solitaire (diamond)","shard solitaire (jacinth)","shard solitaire (rainbow pearl)","shard solitaire (ruby)","shatterspike","shield guardian amulet","shield of missile attraction","shield of the blazing dreadnought","shield of the cavalier","shield of the hidden lord","shield of the tortoise","shield of the uven rune","shrieking greaves","silken spite (dormant)","silver dragon scale mail","silver sword","silverquill primer","simic guild signet","simic keyrune","siren song lyre","skull helm","skull of selfish knowledge","skyblinder staff","slippers of spider climbing","slumbering dragon vessel","slumbering dragon-touched focus","slumbering scaled ornament","snicker-snack","spear of backbiting","spell bottle","spell gem (amber)","spell gem (bloodstone)","spell gem (diamond)","spell gem (jade)","spell gem (lapis lazuli)","spell gem (obsidian)","spell gem (quartz)","spell gem (ruby)","spell gem (star ruby)","spell gem (topaz)","spell-refueling ring","spellguard shield","spelljamming helm","spider staff","spies' murmur","spiked shield","spindle of fate","staff of charming","staff of defense","staff of dunamancy","staff of fate","staff of fire","staff of frost","staff of healing","staff of power","staff of ruling","staff of striking","staff of swarming insects","staff of the adder","staff of the forgotten one","staff of the ivory claw","staff of the magi","staff of the python","staff of the rooted hills","staff of the woodlands","staff of thunder and lightning","staff of withering","steel","stone of creation","stone of golorr","stone of good luck","stone of ill luck","stonebreaker's breastplate","stonemaker war pick","stonespeaker crystal","stonky's ring","stormgirdle (dormant)","sun blade","sun staff","sunforger","sunsword","sword of answering","sword of answering (answerer)","sword of answering (back talker)","sword of answering (concluder)","sword of answering (last quip)","sword of answering (rebutter)","sword of answering (replier)","sword of answering (retorter)","sword of answering (scather)","sword of answering (squelcher)","sword of kas","sword of the paruns","sword of zariel","talarith","talisman of pure good","talisman of the sphere","talisman of ultimate evil","talking doll","tasha's creeping keelboat","tearulai","teeth of dahlver-nar","tentacle rod","thayan spell tattoo","the bloody end (dormant)","the infernal machine of lum the mad","thunder absorbing tattoo","thunderous greatclub","tidecaller trident","timepiece of travel","tinderstrike","tome of the stilled tongue","topaz annihilator","trident of fish command","true-ice shards (dagger)","true-ice shards (rapier)","ventilating lungs","verminshroud (dormant)","vial of greed","voidwalker armor","voyager staff","wand of binding","wand of enemy detection","wand of entangle","wand of fear","wand of fireballs","wand of lightning bolts","wand of orcus","wand of paralysis","wand of polymorph","wand of viscid globs","wand of web","wand of winter","wand of wonder","wand sheath","warrior's passkey","watchful helm","wave","wayfarer's boots","waythe","weird tank","wheel of stars","whelm","whisper jar","white dragon mask","white dragon scale mail","will of the talon (dormant)","windvane","winged boots","wings of flying","wingwear","witchlight vane","witchlight watch","witherbloom primer","wreath of the prism (dormant)","wrought-iron tower","wyllow's staff of flowers","wyrmreaver gauntlets","ythryn mythallar"]);
-  function attuneSet(){ const s = new Set(ATTUNE_ALL_NAMES); ((DATA && DATA.attuneItems)||[]).forEach(n => s.add(String(n).toLowerCase())); const hi = hbActiveItems(); for(const lc in hi) if(hi[lc].attune) s.add(lc); return s; }
+  function attuneSet(){ return passMemo("attuneSet", attuneSetNow); }
+  function attuneSetNow(){ const s = new Set(ATTUNE_ALL_NAMES); ((DATA && DATA.attuneItems)||[]).forEach(n => s.add(String(n).toLowerCase())); const hi = hbActiveItems(); for(const lc in hi) if(hi[lc].attune) s.add(lc); return s; }
   function equippedNames(pred){   // names of inventory rows that are checked Equipped and match pred(name)
     const out = [], seen = new Set();
     for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(!cb || !nm) continue;
@@ -15454,7 +15463,8 @@
       s.innerHTML = `<option value=""></option>` + eqAtt.map(a => optTag(a.name, a.name)).join("");
       s.value = cur; });
   }
-  function acItemMap(){ const m = {}; ((DATA && DATA.acItems)||[]).forEach(it => m[String(it.n).toLowerCase()] = it.b); const hi = hbActiveItems(); for(const lc in hi){ const b = +hi[lc].acBonus||0; if(b) m[lc] = b; } return m; }   // hbActiveItems is already preferOfficial-gated, so a chosen homebrew item OVERRIDES the official AC on a name collision (consistent with hbEnabledItem)
+  function acItemMap(){ return passMemo("acItemMap", acItemMapNow); }
+  function acItemMapNow(){ const m = {}; ((DATA && DATA.acItems)||[]).forEach(it => m[String(it.n).toLowerCase()] = it.b); const hi = hbActiveItems(); for(const lc in hi){ const b = +hi[lc].acBonus||0; if(b) m[lc] = b; } return m; }   // hbActiveItems is already preferOfficial-gated, so a chosen homebrew item OVERRIDES the official AC on a name collision (consistent with hbEnabledItem)
   // Items whose save-DC bonus 5etools states only in the item's PROSE (no machine-readable bonusSpellSaveDc field), so
   // etSpellBonusItems can't extract them. Names + numeric bonus are non-copyrightable mechanics, hand-coded like the
   // other registries (survives a "Reload all sources"). The +N Dragonhide Belt (FTD, attune by a monk) grants "+N to the
@@ -15584,7 +15594,8 @@
       const base = v.slice(0, bare.length), want = lfScaled(base);
       if(want !== v) el.value = want; }
   }
-  function spellBonusItemMap(){ const m = {}; ((DATA && DATA.spellBonusItems)||[]).forEach(it => m[String(it.n).toLowerCase()] = {atk:it.atk||0, dc:it.dc||0});
+  function spellBonusItemMap(){ return passMemo("spellBonusItemMap", spellBonusItemMapNow); }
+  function spellBonusItemMapNow(){ const m = {}; ((DATA && DATA.spellBonusItems)||[]).forEach(it => m[String(it.n).toLowerCase()] = {atk:it.atk||0, dc:it.dc||0});
     for(const k in EXTRA_SPELL_DC_ITEMS) if(!(k in m)) m[k] = EXTRA_SPELL_DC_ITEMS[k];   // prose-only DC items 5etools doesn't tag structurally
     const hi = hbActiveItems(); for(const lc in hi){ const a = +hi[lc].spellAtk||0, d = +hi[lc].spellDc||0; if(a||d) m[lc] = {atk:a, dc:d}; }   // homebrew items granting spell atk/DC — chosen homebrew (already preferOfficial-gated) OVERRIDES the official bonus on a name collision
     return m; }
@@ -18505,6 +18516,11 @@
       + "<p class='wiz-hint'>Until then, anything you type here will not be saved.</p>"), 800);
     // load characters from IndexedDB (+ migrate any from localStorage) before anything reads them
     try{ localStorage.removeItem(STORE_PROBE_KEY); }catch(e){}   // sweep a probe temp key if a prior probe was ever interrupted
+    let _stored = null, _baked = null;
+    try{ _baked = JSON.parse($("source-data").textContent); }catch(e){}                                        // baked default (DATA build)
+    // buildConditionsPanel() reads the condition text before DATA exists, through the two fallback caches. They get this
+    // parse, so a load parses the 15 MB block one time.
+    if(_baked){ if(!_bakedTextMaps) _bakedTextMaps = {conditionText:_baked.conditionText || {}, tceText:_baked.tceText || {}}; if(!_awBakedText) _awBakedText = _baked.awText || {}; }
     buildStatic();
     buildConditionsPanel();   // build the conditions/exhaustion controls (with their data-save inputs) BEFORE applyAll restores them
     buildSkillTri();   // inject the single tri-state proficiency control per skill row (screen); print keeps both checkboxes
@@ -18512,9 +18528,7 @@
     { const sk = $("skills"); if(sk) sk.addEventListener("click", e => { const t = e.target.closest(".sk-tri"); if(t) triClick(t); }); }
     { const sv = $("saves"); if(sv) sv.addEventListener("click", e => { const t = e.target.closest(".sk-tri"); if(t) triClick(t); }); }
     wireLabels();
-    let _stored = null, _baked = null;
     try{ const s = localStorage.getItem(SOURCES_KEY); if(s) _stored = JSON.parse(s); }catch(e){}            // books loaded from the server / imported
-    try{ _baked = JSON.parse($("source-data").textContent); }catch(e){}                                        // baked default (DATA build)
     _bakedHomebrew = (_baked && Array.isArray(_baked.homebrew)) ? _baked.homebrew : null;                        // the file's current baked homebrew → loadHomebrew delivers any of it the cache is missing
     _bakedTextFixes = (_baked && _baked.textFixes) || null;   // this build's table of rules-text corrections (healSourceText / healCharacterText)
     _bakedWeightTables = _baked ? {itemWeights:_baked.itemWeights, itemVariantAffixes:_baked.itemVariantAffixes} : null;   // → unionWeightTables
@@ -18551,9 +18565,11 @@
     populateArmor(); populateItemList();
     populateMonsterList();
     applyAll(data);
+    let _rosterHeal = null;
     if(restored && restored.activePortrait){ portraitData = restored.activePortrait; renderPortrait(); persistPortrait(portraitData); }   // active char's portrait from the bundle
     else if(portraitData && portraitData.data) persistPortrait(portraitData);   // portrait came from a single-char embedded file → save it into the store
-    else loadStoredPortrait().then(() => healRosterPortraits()).catch(() => {});   // otherwise pull it from IndexedDB, then restore portraits an earlier unpack lost
+    else _rosterHeal = loadStoredPortrait().then(() => healRosterPortraits()).catch(() => {});   // otherwise pull it from IndexedDB, then restore portraits an earlier unpack lost
+    Promise.resolve(_rosterHeal).then(() => { _rosterAtLoad = null; });   // the last reader of the roster at load is done: free the parsed copy
     updateSourcebookStatus();
     renderLoadedBookList();
     renderCharSourceToggles();
@@ -20024,7 +20040,7 @@
      for the character that holds the key now (same verId, else the same name). */
   function rosterPortraits(){
     const out = new Map();
-    let roster = null; try{ roster = JSON.parse(($("embedded-roster")||{}).textContent || "null"); }catch(e){}
+    const roster = embeddedRoster();
     ((roster && roster.chars) || []).forEach(ch => {
       if(!(ch && ch.portrait && ch.portrait.data)) return;
       const slot = ch.slot || "";
@@ -20079,7 +20095,7 @@
   function additiveMergeSources(user, fresh){
     if(!fresh) return user || null;
     if(!user) return fresh;
-    let res; try{ res = JSON.parse(JSON.stringify(user)); }catch(e){ res = user; }   // clone so we never mutate live DATA / the persisted object
+    let res; try{ const u = Object.assign({}, user); delete u.sources; res = JSON.parse(JSON.stringify(u)); }catch(e){ res = user; }   // clone so we never mutate live DATA / the persisted object. The derived DATA.sources index stays out of the clone: it doubles each book in the text, and migrateToSources makes it again
     const strip = k => typeof k === "string" && k.charAt(0) === "_";                  // runtime-only annotations don't count as content
     const stable = v => {                                                             // order-independent, annotation-free serialization for hashing
       if(v === null || typeof v !== "object") return JSON.stringify(v);
@@ -20165,6 +20181,7 @@
   async function bakeAllInto(root){
     const activeData = collect();
     const ed = root.querySelector("#embedded-data"); if(ed) ed.textContent = JSON.stringify(activeData);   // active char (with portrait) — also keeps single-char-file readers working
+    let _shell = null;   // the source data of `root`, parsed one time: the homebrew union here and the merge below use the same object
     try{ const _sd = root.querySelector("#source-data"); if(_sd){ const _d = JSON.parse(_sd.textContent); if(_d){
       // Homebrew rides #source-data — ADD-ONLY so a bake can NEVER drop a SHIPPED homebrew item the cache predates.
       // Start from the user's live homebrew (their own edits are the truth), then fold in any of the fresh shell's
@@ -20175,7 +20192,7 @@
       const _bakedHb = Array.isArray(_d.homebrew) ? _d.homebrew : [];
       const _outHb = JSON.parse(JSON.stringify(_cacheHb));
       hbUnionBakedInto(_outHb, _bakedHb);
-      _d.homebrew = _outHb; _sd.textContent = JSON.stringify(_d);
+      _d.homebrew = _outHb; _shell = _d;
     } } }catch(e){}
     const roster = { v:1, chars:[] };
     const curData = Object.assign({}, activeData), curPort = activeData.portrait || null; delete curData.portrait;
@@ -20194,12 +20211,15 @@
     const pEl = root.querySelector("#embedded-prefs"); if(pEl) pEl.textContent = JSON.stringify(sheetPrefsNow());   // dark / disable-animations travel with the file
     const sd = root.querySelector("#source-data");   // sourcebooks, so the copy works fully offline
     if(sd){
-      let shipped = null; try{ shipped = JSON.parse(sd.textContent); }catch(e){}
+      let shipped = _shell; if(!shipped){ try{ shipped = JSON.parse(sd.textContent); }catch(e){} }
       // Refresh the 5etools "section" from the fetched build when it's newer, while preserving the user's own
       // loaded sources (and homebrew, baked separately above) — so an update never silently drops user content.
       const freshAw = (shipped && shipped.awText && Object.keys(shipped.awText).length) ? shipped.awText : null;   // fresh build's AW rules text — authoritative
       let merged = mergeUpdatedSources(shipped, DATA);
-      try{ merged = merged ? JSON.parse(JSON.stringify(merged)) : merged; }catch(e){}   // DATA is a live Proxy — flatten to a plain object so the awText repair below actually sticks
+      // A shallow copy takes the two top-level changes below, so live DATA stays as it is (a full JSON copy was here: two more
+      // passes through 15 MB for the same text). The derived DATA.sources index never goes into a file: it doubles each book
+      // (8 MB) and goes stale, and migrateToSources makes it again at load.
+      if(merged){ merged = Object.assign({}, merged); delete merged.sources; }
       // Never bake a starved runtime's empty/partial awText over the fresh build's complete set: the download would
       // ship blank AW-builder descriptions and, having lost the text, couldn't self-heal (that's exactly how a
       // "v2.88.2" file ended up with awText:0). Base = the fresh build's awText, user/imported entries layered on top.
@@ -20235,9 +20255,9 @@
     // library that reads exactly like "all my characters were deleted" (they were never gone; the roster
     // simply never unpacked).
     if(BLANK_PRINT) return null;
-    let roster=null; try{ roster = JSON.parse(($("embedded-roster")||{}).textContent || "null"); }catch(e){}
+    if(characterSlots().some(s => !s.unsaved)) return null;       // don't clobber a library this browser already has (each reopen ends here, before the roster is read)
+    const roster = embeddedRoster();
     if(!roster || !Array.isArray(roster.chars) || !roster.chars.length) return null;
-    if(characterSlots().some(s => !s.unsaved)) return null;       // don't clobber a library this browser already has
     reclaimFileStorage();   // free redundant browser storage so this file's characters can unpack even if it was full
     let chars = roster.chars.slice();
     // If the character that opens by default (slot "") is blank but the file has real characters
@@ -20535,7 +20555,7 @@
   // localStorage has its own ~5MB cap that navigator.storage.estimate() does NOT report (that's the
   // whole-origin quota, often GBs). We auto-detect the real ceiling once with a non-destructive
   // binary-search probe: how big a temp value still fits, on top of what's already stored.
-  let _capChars = null, _storageWarned = false;
+  let _capChars = null;
   const STORE_PROBE_KEY = "__cap_probe__";
   function probeStorageCap(){
     if(_capChars != null) return _capChars;
@@ -20548,14 +20568,6 @@
     while(hi - lo > 65536){ const mid = (lo + hi) >> 1; if(fits(mid)) lo = mid; else hi = mid; }   // 64K-char resolution
     _capChars = used + lo;
     return _capChars;
-  }
-  function storagePct(){ const cap = _capChars || (5 * 1024 * 1024); return cap > 0 ? storageChars() / cap : 0; }   // before a probe, assume the common ~5M-char cap
-  function storagePressureCheck(){   // light, autosave-path friendly: never triggers the probe itself
-    if(_capChars == null) return;
-    const pct = storagePct();
-    if(pct >= 0.90 && !_storageWarned){ _storageWarned = true;
-      flashStatus("⚠ Browser storage ~" + Math.round(pct*100) + "% full — only autosave is affected. See Manage Characters; manual Save to a file always works."); }
-    else if(pct < 0.80 && _storageWarned){ _storageWarned = false; }   // hysteresis: re-arm once they've freed space
   }
   function renderCharMgr(){
     const grid = $("cm-grid"); if(!grid) return;
@@ -21874,7 +21886,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var Engine = (function(){
       var renderer = null, scene = null, camera = null, world = null, diceMat = null, tableMat = null, walls = [], keyLight = null, shadowFloor = null, railBody = null, railRect = null;
       var dice = [], raf = 0, idleT = 0, clearT = 0, running = false, lost = false, unsupported = false;
-      var onDone = null, settleFrames = 0, startT = 0, ext = {hw: 12, hh: 8};
+      var onDone = null, ext = {hw: 12, hh: 8};
       var geomCache = {}, texCache = {}, matCache = {}, _shown = null;
       var CAM_Y = 34, FOV = 30;
       function supported(){
@@ -23354,22 +23366,6 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
                abilities:{}, hp:{}, ac:null, speed:null, init:null, skills:{}, saves:{},
                attacks:[], inventory:[], spells:[], coins:{}, senses:"", proficiencies:"", features:"", notes:"" };
     }
-    var SKILL_BY_NAME = null;
-    function skillKeyFor(label){
-      if(!SKILL_BY_NAME){
-        SKILL_BY_NAME = {};
-        try{
-          (typeof SKILLS !== "undefined" ? SKILLS : []).forEach(function(r){
-            SKILL_BY_NAME[String(r[1]).toLowerCase()] = r[0];
-            SKILL_BY_NAME[String(r[0]).toLowerCase()] = r[0];
-          });
-        }catch(e){}
-        SKILL_BY_NAME["animal handling"] = SKILL_BY_NAME["animal handling"] || "animal";
-        SKILL_BY_NAME["sleight of hand"] = SKILL_BY_NAME["sleight of hand"] || "sleight";
-      }
-      return SKILL_BY_NAME[String(label || "").trim().toLowerCase()] || null;
-    }
-
     /* Build this sheet's character record from the normalised import. */
     function importToCharData(x){
       var d = {};

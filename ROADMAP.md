@@ -30,32 +30,45 @@ Import already covers all 8 content types (spells/items/feats/races/backgrounds/
 ### "Recreate existing character" wizard path
 Enter final ability scores + max HP directly (for porting a character built elsewhere), parking the unexplained delta in a misc bucket instead of forcing a level-by-level rebuild. Awaiting owner go-ahead.
 
-## Audit of 2026-12-14 (measured at 2.198.1, not built)
+## Audit of 2026-12-14 (measured at 2.198.1)
 
 The numbers come from `python3 tests/perf.py`, run on this build and on a saved copy that holds 13 characters. Run it again after each item below. A recompute runs on each keystroke. Thus the time of one recompute is the time before a typed character shows.
 
 The times are from a laptop at a load average of 5. At a load average of 10 they were 1.6 times larger, so compare two runs that you made one after the other. The sizes and the pass counts do not move.
 
-### Saved file and Save
+### Built in 2.198.2 (no visible change)
 
-- Save writes the derived `sources` index into `#source-data`: 8.0 MB in each saved file. A blank sheet saves at 27.9 MB from a 19.7 MB build. `bakeSourceData` removes the index and `bakeAllInto` does not.
-- A file that carries an index from an earlier build loads it as it is. A full rebuild (`reloadAllBooks`, `deleteBook`) then drops each book that the index does not hold. On the saved copy the rebuild removed the two Griffon's Saddlebag books: 1,751 item names and 110 monsters. Repair: remove `sources` in `bakeAllInto`, and make the index again at each load.
+`tests/test_savefile.py` holds a check for each line, and 2.198.1 fails each one. The two columns are 2.198.1 and 2.198.2, measured one after the other on the saved copy of 13 characters after its own Update.
+
+| | 2.198.1 | 2.198.2 |
+| --- | --- | --- |
+| Save file, blank sheet | 27.9 MB | 20.0 MB |
+| Save file, 13 characters | 51.6 MB | 40.6 MB |
+| Save, 13 characters | 806 ms, 13 large JSON passes | 429 ms, 9 passes |
+| Copies of the open portrait in a Save | 5 | 2 |
+| Reopen | 0.73 s (2.98 s with the CPU 4 times slower) | 0.55 s (2.31 s) |
+| `_hashStr` in a reopen | 123 ms | 27 ms |
+| Parses in a load | data block 2, roster 3 | 1 and 1 |
+| Recompute, character with a tuned Ancestral Weapon | 14.5 ms (57.5 ms) | 4.6 ms (18.2 ms) |
+| Builds of the homebrew item table in one recompute | 19 to 94 | 1 |
+
+- The Save file has no `sources` index. `migrateToSources` makes the index again at each load and at each rebuild, so a file with an old index keeps its books. On the saved copy the old rebuild lost 868 item names and 110 monsters of books that were on.
+- `passMemo` keeps `hbActiveItems`, `attuneSet`, `acItemMap` and `spellBonusItemMap` for one `compute()`. `awCharItem` copies an item with `plainClone`, which shares the strings.
+- 17 of the 18 names that nothing used are removed. `_addMergeStats` stays, because the update merge counts into it.
+- Not built: `allItemText` copies the 2,061 entries of `DATA.itemText` one time in each recompute (6% of its time). Two characters with the same picture each hold a copy of it in a library file.
+
+### Saved file and Save (open)
+
 - A portrait keeps all the bytes of the picture file that the player selected. The saved copy held 17.2 MB for 10 portraits, and at 1024 px WebP they come to 1.3 MB. This needs a decision first, because "Download portrait" will then give the smaller picture.
-- A Save holds the open character's portrait 5 times: the portrait `<img>`, 2 Mini cut-outs, `#embedded-data` and the roster. The first 3 are built again at load.
-- A Save makes 8 full JSON passes of the data block (4 parses and 4 stringifies). With 13 characters the large passes use 492 ms of 796 ms.
 - `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. 4.5 MB of that are long strings that the merged lists hold too. With each long string stored one time, the block is 10.5 MB (2.3 MB gzip against 3.4 MB). This changes the data model and the update merge, so it needs a plan first.
 
-### Load
+### Load (open)
 
-- `_hashStr` hashes the full roster text for `BASE_KEY`. For the 18.3 M characters of the saved copy, the hash uses 120 ms of a 0.64 s reopen. With the CPU 4 times slower it uses 500 ms of 2.87 s. A loop with `Math.imul(h, 33)` gave the same value in 26 ms and 104 ms. The value must not change, because it names the storage partition of the file.
-- `init` parses `#source-data` 2 times. The first one is for `condText`, through `bakedTextMap`, because `buildConditionsPanel` runs before the primary parse. It also parses the roster 2 times. The large JSON passes use 115 ms of that reopen, and one parse of each block is sufficient.
 - three.js, cannon.js and the dice module use 28 ms of the 70 ms of script evaluation in a load, and the Classic engine script 6 ms more (one trace of the blank build). The page needs them only for a 3D roll or for the Classic theme.
 
-### Recompute
+### Recompute (open)
 
-- `awCharItem` copies an Ancestral Weapon through JSON, picture included, 2 times on each `hbActiveItems()` call. The item of the test character is 126,000 characters, and one pass makes 51 of those calls. A character with an AW override uses 14 ms for one pass, and 59 ms with the CPU 4 times slower. A memo that lasts one pass gave 3.8 ms and 17 ms in a test page, with the same sheet output.
-- 48 of the 51 calls come from `attuneSet` (13 calls in a pass), `acItemMap` (18) and `spellBonusItemMap` (17). Each of the three makes its table again on each call. `allItemText` copies the 2,061 entries of `DATA.itemText` one time in each pass.
-- The other characters use 5 to 7 ms. `renderDefenseChips` holds a quarter to a third of a pass, and approximately half of that is the forced layout in `fitDefenses`.
+- A recompute uses 4 to 6 ms on the other characters. `renderDefenseChips` holds a quarter to a third of a pass, and approximately half of that is the forced layout in `fitDefenses`.
 
 ### Interface
 
@@ -67,7 +80,7 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 
 ### Code
 
-- In the app scripts, ESLint found no undefined name and 18 names that nothing uses: `NSPELLROWS`, `ensureXeqSlot`, `raceIdx`, `rebuildFromRaw`, `ET_FULL`, `ET_ATK`, `etRaceLangs`, `hbSpellCount`, `hbHasContent`, `hbItemCount`, `advFor`, `optfeatByName`, `renderSessionLog`, `_addMergeStats`, `storagePressureCheck`, `skillKeyFor`, and `settleFrames` and `startT` in the dice module. In the CSS, 18 of 846 selector names do not occur as literal text in the markup or the scripts. Some of the 18 are made from parts (`lp-ios-*`, `def-chip-*`), so examine each one before a removal.
+- In the CSS, 18 of 846 selector names do not occur as literal text in the markup or the scripts. Some of the 18 are made from parts (`lp-ios-*`, `def-chip-*`), so examine each one before a removal.
 - `init` is 1,140 lines. `applyAll` has a cyclomatic complexity of 271 and `compute` of 200.
 - The app's own lines (comments and interface text, not the data) hold 869 em dashes. The update banner and the Race step each show one.
 - Each commit adds approximately 5 MB of loose git objects. Run `git gc` after a large number of commits. On 2026-12-14 it decreased `.git` from 1.3 GB to 36 MB.
