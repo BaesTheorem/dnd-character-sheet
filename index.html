@@ -2680,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.197.0", date:"2026-12-11", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.197.1", date:"2026-12-13", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3933,11 +3933,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v688 (2026-12-11)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v689 (2026-12-13)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.197.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.197.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3945,6 +3945,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v689", semver:"2.197.1", items:[
+      "Bardic Inspiration and Divine Sense follow your Charisma. Their count on the Limited Features card changes when an Ability Score Improvement or another change moves the modifier; before, it kept the value from the moment the character was built.",
+      "Fewer false rows on the Limited Features card. Divine Domain, Sacred Oath and Circle Spells no longer get a once-a-day row, and Font of Inspiration, Sorcerous Restoration, Weapon Bond, Ranger's Companion, Infuse Item, Tales from Beyond and Medic no longer get a row of their own.",
+      "Countercharm and Zealous Presence no longer show as permanent advantages under Defenses. Each one lasts only for the round its action starts."]},
     {v:"v688", semver:"2.197.0", items:[
       "Main hand and off hand. The Attacks card has two new pickers for the weapons you equip. A weapon in the off hand gets its own attack row with the damage of the bonus attack of two-weapon fighting: no ability modifier unless it is negative, or the full modifier with the Two-Weapon Fighting style. The Bonus Action list names the off-hand attack, the Dueling style stops while the off hand holds a weapon, and the Dual Wielder feat adds its +1 AC and permits weapons that are not light."]},
     {v:"v687", semver:"2.196.1", items:[
@@ -5500,7 +5504,8 @@
       const s = raw.trim(); let m;
       const cm = s.match(/^(while [^,]+?|when [^,]+?),/i), q = cm ? ` (${cm[1].toLowerCase()})` : "";
       // "...if you have advantage on the attack roll" (Sneak Attack, Assassinate, etc.) is a CONDITION on already having advantage, not a granted advantage — don't surface it as a Defenses line.
-      const condAdv = /\b(?:if|when|unless|whether|provided|even if|so long as|as long as)\s+you (?:have|gain|don't have|do not have)\s+(?:advantage|disadvantage)\b/i.test(s);
+      const condAdv = /\b(?:if|when|unless|whether|provided|even if|so long as|as long as)\s+you (?:have|gain|don't have|do not have)\s+(?:advantage|disadvantage)\b/i.test(s)
+        || /^during that time\b|\buntil the (?:start|end) of your next turn\b/i.test(s);   // the window that an action opens (Countercharm, Zealous Presence), not a standing defense
       if(m = s.match(/you (?:have|gain|are granted|gains) resistance to ([^.;]+)/i)) out.push("Resistance: " + _tidyDef(m[1]) + q);
       if(m = s.match(/you (?:have|gain|are granted) immunity to ([^.;]+)/i)) out.push("Immunity: " + _tidyDef(m[1]) + q);
       if(m = s.match(/you(?:'re| are) immune to ([^.;]+)/i)) out.push("Immune: " + _tidyDef(m[1]) + q);
@@ -17764,7 +17769,10 @@
   const LIMITED_FEAT_NAMES = new Set();
   Object.values(LIMITED_RESOURCES).forEach(list => list.forEach(r => { LIMITED_FEAT_NAMES.add(r.feat.toLowerCase()); LIMITED_FEAT_NAMES.add(r.name.toLowerCase()); }));
   // Features the heuristic gets wrong — never track these as limited-use:
-  const LIMITED_EXCLUDE = new Set(["spellcasting", "pact magic", "lay on hands", "master of runes"]);   // Lay on Hands is an HP pool, not a use-count tracker; Master of Runes just bumps the per-rune invocation count
+  const LIMITED_EXCLUDE = new Set(["spellcasting", "pact magic", "lay on hands", "master of runes",
+    "font of inspiration", "sorcerous restoration",                 // they change when another resource recharges (Bardic Inspiration, sorcery points)
+    "weapon bond", "ranger's companion", "infuse item", "tales from beyond", "medic",
+    "divine domain", "sacred oath", "circle spells"]);   // the regex fix above stops new rows; the list also clears the rows that older builds wrote   // a rest named in the text, but no count of uses   // Lay on Hands is an HP pool, not a use-count tracker; Master of Runes just bumps the per-rune invocation count
   // Known limited features with exact values (override the heuristic's guess).
   // Each maps a feature-block name → one or more rows {label, max, rec}. A "label" lets a single
   // feature produce a renamed/disambiguated row (or split into multiple rows). max="PB" means
@@ -17812,7 +17820,7 @@
     if(!name) return null;
     const t = " " + String(text||"").toLowerCase().replace(/\s+/g, " ") + " ";
     let rec = null;
-    if(/\bonce per day\b|\bper day\b|\/day\b|\beach day\b/.test(t)) rec = "1/Day";   // "per day" = a DAILY recharge even if used on a short rest (e.g. Arcane Recovery)
+    if(/\bonce per day\b|\bper day\b|\/day\b|\beach day\b/.test(t.replace(/\bprepare each day\b/g, ""))) rec = "1/Day";   /* "the number of spells you can prepare each day" (Divine Domain, Sacred Oath, Circle Spells) is not a recharge */   // "per day" = a DAILY recharge even if used on a short rest (e.g. Arcane Recovery)
     else if(/short or long rest|short rest/.test(t)) rec = "SR";
     else if(/long rest/.test(t)) rec = "LR";
     else if(/\b(?:at|each|next|following) dawn\b/.test(t)) rec = "Dawn";
@@ -18017,7 +18025,15 @@
   }
   function lfIndexByName(name){ const q = lfBare(name); for(let i=0;i<NLIMITED;i++){ if(lfBare($("lfname-"+i).value) === q) return i; } return -1; }   // by the plain name: "Arcane Recovery (4 lvls)" is the row of "Arcane Recovery"
   function clearLfRow(i){ $("lfname-"+i).value=""; $("lfmax-"+i).value=""; $("lfrec-"+i).value=""; $("lfused-"+i).value=""; $("lfname-"+i).removeAttribute("title"); }
+  function syncClassResourceCounts(){   // a count that follows an ability modifier (Bardic Inspiration, Divine Sense) changes with the score; fillLimitedFeatures sets it only at a build, before an ASI is chosen
+    const mods = {}; ABILITIES.forEach(([k]) => mods[k] = modOf(k));
+    Object.keys(LIMITED_RESOURCES).forEach(cls => { const lvl = classLevelNamed(cls); if(!lvl) return;
+      LIMITED_RESOURCES[cls].forEach(r => { if(r.count.length < 2 || lvl < (r.min||1)) return;   // level-only counts change through a build, which fills them again
+        const i = lfIndexByName(r.name); if(i < 0) return;                                     // a row the player removed stays removed
+        const cnt = String(r.count(lvl, mods)); if($("lfmax-"+i).value !== cnt) $("lfmax-"+i).value = cnt; }); });
+  }
   function refreshLimitedFeatures(){   // auto-add limited-use class/subclass features, feats, and equipped items
+    syncClassResourceCounts();
     featureBlocks().forEach(b => {
       const lc = b.name.toLowerCase();
       if(LIMITED_FEAT_NAMES.has(lc)) return;                                  // class resources handled with computed counts
