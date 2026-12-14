@@ -36,7 +36,7 @@ STUB = """(() => {
 })();"""
 
 SNAP = """async () => {
-  const ls = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+  const ls = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k !== 'dnd-sheet-purge-day') ls[k] = localStorage.getItem(k); }   // the page's own daily purge stamp is not the frame's write
   const idbs = await idbCharsAll();
   return JSON.stringify({ls, idb: idbs});
 }"""

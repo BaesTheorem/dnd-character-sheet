@@ -2680,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.197.2", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.198.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3933,11 +3933,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v690 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v691 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.197.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.198.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3945,6 +3945,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v691", semver:"2.198.0", items:[
+      "The sheet removes old copies of your library from the browser's storage by itself. Each Save makes a file with its own storage, and the browser kept the characters and portraits of every earlier file. One time each day the sheet now deletes an earlier copy when the open library holds each of its characters with the same or a later save time. A copy that holds a character or changes found nowhere else stays."]},
     {v:"v690", semver:"2.197.2", items:[
       "A switch between characters always opens the character you clicked. Each tab now remembers which character it shows, so a page that loads a second time during the switch no longer goes back to the one before.",
       "Characters open faster. The sheet reads only the characters of the file you have open. Before, each load also read every character of every older copy of the file that the browser had seen, and on a long-used browser that was most of the wait.",
@@ -13023,6 +13025,67 @@
       }
     }catch(e){}
   }
+  /* Old copies of the library (2.198.0). Each Save writes a file with a new BASE_KEY, and the browser then keeps the
+     characters, thumbnails and portraits of the file before it. One time each day, after the load, this removes
+     each OTHER library in which every character is covered by the open one: the open library holds the same
+     character (the same verId; for a record from before verId, the same name) with the same or a later save
+     time. A character that the open library does not hold (one that a later file dropped) also counts when its
+     last save is more than PURGE_DAYS old and its library shares a character with the open one, that is, when the
+     library is an ancestor of this file. Each file-made library started from the roster of its file, and each Save
+     put every character into the next file, so such a record holds at most changes that waited more than
+     PURGE_DAYS for a Save. A library with one character that is not covered stays whole, because that record can
+     be the only copy of work that no file holds. The library of the plain file (dnd-sheet-2014-v1) has no file
+     behind it, so only the first rule applies there. Version history (dnd-ver::) is not touched. `dry` counts and
+     deletes nothing. */
+  const PURGE_KEY = "dnd-sheet-purge-day", PURGE_DAYS = 60;
+  function _libOf(k){ const m = /^(dnd-sheet-file-[a-z0-9]+|dnd-sheet-2014-v1)(?:::|_thumb$|_img$|$)/.exec(k); return m ? m[1] : null; }
+  async function purgeStaleLibraries(dry){
+    if(BLANK_PRINT || _idbFailed) return null;
+    const db = await idb(); if(!db) return null;
+    const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const done = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = tx.onabort = () => rej(tx.error); });
+    const isChar = k => k.slice(-4) !== "_img" && k.slice(-6) !== "_thumb";
+    const nameOf = d => String(d.charname || "").trim().toLowerCase();
+    const byId = new Map(), byName = new Map(), put = (m, k, t) => { if(k && !(m.get(k) >= t)) m.set(k, t); };
+    for(const k of csKeys()){
+      if(!isChar(k) || !(k === BASE_KEY || k.indexOf(BASE_KEY + "::") === 0)) continue;
+      let d = null; try{ d = JSON.parse(csGet(k)); }catch(e){}
+      if(!d || typeof d !== "object") continue;
+      put(byId, typeof d.verId === "string" ? d.verId : "", +d.savedAt || 0); put(byName, nameOf(d), +d.savedAt || 0);
+    }
+    const parse = v => { let d = null; try{ d = JSON.parse(v); }catch(e){} return (d && typeof d === "object") ? d : null; };   // a record that does not parse is not ours to judge
+    const mine = d => (typeof d.verId === "string" && d.verId) ? (byId.has(d.verId) ? byId.get(d.verId) : null) : (byName.has(nameOf(d)) ? byName.get(nameOf(d)) : null);
+    const covered = d => {
+      if(!nameOf(d) && !String(d.classlevel || "").trim() && !String(d.race || "").trim()) return true;   // a blank sheet
+      const m = mine(d); return m != null && m >= (+d.savedAt || 0);
+    };
+    const limit = Date.now() - PURGE_DAYS * 864e5, dormant = d => +d.savedAt > 0 && +d.savedAt < limit;
+    const libs = new Map();
+    for(const k of await req(db.transaction("chars").objectStore("chars").getAllKeys())){
+      const b = typeof k === "string" ? _libOf(k) : null;
+      if(b && b !== BASE_KEY) (libs.get(b) || libs.set(b, []).get(b)).push(k);
+    }
+    const out = { libs: libs.size, purged: 0, records: 0, kept: 0 };
+    for(const [base, keys] of libs){
+      const chars = keys.filter(isChar), st = db.transaction("chars").objectStore("chars");
+      const vals = (await Promise.all(chars.map(k => req(st.get(k))))).map(parse);
+      const ancestor = base !== "dnd-sheet-2014-v1" && vals.some(d => d && mine(d) != null);
+      if(!vals.every(d => d && (covered(d) || (ancestor && dormant(d))))){ out.kept++; continue; }
+      out.purged++; out.records += keys.length;
+      if(dry) continue;
+      const tx = db.transaction(["chars", "portraits"], "readwrite");
+      keys.forEach(k => tx.objectStore("chars").delete(k));
+      chars.forEach(k => tx.objectStore("portraits").delete(k));
+      await done(tx);
+      await new Promise(r => setTimeout(r, 0));   // one library for each task, so the page stays live
+    }
+    return out;
+  }
+  function schedulePurge(){
+    const day = new Date().toISOString().slice(0, 10);
+    try{ if(localStorage.getItem(PURGE_KEY) === day) return; }catch(e){ return; }
+    setTimeout(() => { purgeStaleLibraries().then(r => { if(r) try{ localStorage.setItem(PURGE_KEY, day); }catch(e){} }).catch(() => {}); }, 5000);
+  }
   function idbPortraitGet(key){ return idb().then(db => new Promise((res, rej) => { const tx = db.transaction("portraits","readonly"); const r = tx.objectStore("portraits").get(key); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); })).catch(()=>null); }
   function idbPortraitPut(key, val){ return idb().then(db => new Promise((res, rej) => { const tx = db.transaction("portraits","readwrite"); tx.objectStore("portraits").put(val, key); tx.oncomplete = () => res(true); tx.onerror = () => rej(tx.error); })); }
   function idbPortraitDel(key){ return idb().then(db => new Promise((res) => { const tx = db.transaction("portraits","readwrite"); tx.objectStore("portraits").delete(key); tx.oncomplete = () => res(); tx.onerror = () => res(); })).catch(()=>{}); }
@@ -19655,6 +19718,7 @@
     if(!onLanding()) maybeShowIntro();   // behind the landing page the guide waits (landingLeft shows it)
     checkForUpdate();   // background: poll for a newer published build and surface the update banner
     _initDone = true; landingReady();
+    schedulePurge();   // old copies of the library leave the browser's storage, one pass each day
   }
   // The frame side of Quick Print Blank Sheet → Universal: the blank character in the Universal theme, light, then the
   // print dialog. The messages tell the page that opened the frame when the dialog opens and when it closes.
