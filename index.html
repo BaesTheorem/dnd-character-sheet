@@ -2680,7 +2680,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.198.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.198.1", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3933,11 +3933,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v691 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v692 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.198.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.198.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3945,6 +3945,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v692", semver:"2.198.1", items:[
+      "A die with more than 256 sides no longer freezes the page. A damage line such as 1d1000 now rolls; before, the roll never finished.",
+      "Hit Dice spent on a short rest and rolled hit points now come from the same fair die as every other roll."]},
     {v:"v691", semver:"2.198.0", items:[
       "The sheet removes old copies of your library from the browser's storage by itself. Each Save makes a file with its own storage, and the browser kept the characters and portraits of every earlier file. One time each day the sheet now deletes an earlier copy when the open library holds each of its characters with the same or a later save time. A copy that holds a character or changes found nowhere else stays."]},
     {v:"v690", semver:"2.197.2", items:[
@@ -5680,14 +5683,13 @@
     return out;
   }
   function hpAvg(die){ return Math.floor(die/2) + 1; }   // 5e fixed-HP average: d6→4, d8→5, d10→6, d12→7
-  function rollHpDie(die){ return 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % die); }   // HP-roll helper (renamed so the canonical crypto rollDie below is the only `rollDie`)
   function regenHp(mode, list, reroll){   // (re)build hpRolls for the given mode; level 1 is always max of the first class
     const dice = levelDiceFor(list); const prev = (reroll && mode === "rolled") ? [] : hpRolls.slice();
     hpRolls = dice.map((die,i) => {
       if(i === 0) return die;                                   // level 1 = max
       if(mode === "max") return die;
       if(mode === "average") return hpAvg(die);
-      if(mode === "rolled") return (prev[i] != null && hpMode === "rolled") ? prev[i] : rollHpDie(die);   // keep prior rolls unless re-rolling
+      if(mode === "rolled") return (prev[i] != null && hpMode === "rolled") ? prev[i] : rollDie(die);   // keep prior rolls unless re-rolling
       return prev[i] != null ? prev[i] : hpAvg(die);            // manual: keep what's there, seed new levels with average
     });
   }
@@ -5718,11 +5720,16 @@
   let manualScores = {str:"",dex:"",con:"",int:"",wis:"",cha:""};
   let baseVals  = {str:null,dex:null,con:null,int:null,wis:null,cha:null}; // array/rolled/pointbuy base
   let rolledArray = null;                                   // the six 4d6-drop-lowest values for "Rolled" mode (null until rolled)
-  // Unbiased 1..sides die using crypto.getRandomValues with rejection sampling (no modulo bias); Math.random fallback.
+  // Unbiased 1..sides die: one Uint32 from crypto.getRandomValues, rejection sampling (no modulo bias); Math.random fallback.
+  // Every die in the app comes from here. A side count that is not a whole number >= 1 returns 0, and one above
+  // 2^32 is capped, so a typed "1d1000" or "1d0" can never loop (the old Uint8 version spun forever above d256).
   function rollDie(sides){
+    sides = Math.min(4294967296, Math.floor(Number(sides)));
+    if(!(sides >= 1)) return 0;
+    if(sides === 1) return 1;
     if(window.crypto && crypto.getRandomValues){
-      const max = 256 - (256 % sides);                 // largest multiple of `sides` ≤ 256 — reject the rest
-      const buf = new Uint8Array(1);
+      const max = 4294967296 - (4294967296 % sides);   // largest multiple of `sides` ≤ 2^32; reject the rest
+      const buf = new Uint32Array(1);
       let x; do { crypto.getRandomValues(buf); x = buf[0]; } while(x >= max);
       return 1 + (x % sides);
     }
@@ -18837,7 +18844,7 @@
     function spendHitDie(){
       const hd = restHdInfo(), hp = restHp();
       if(!hd.faces || hd.avail <= 0) return;
-      const roll = Math.floor(Math.random() * hd.faces) + 1;
+      const roll = rollDie(hd.faces);
       const gain = Math.max(0, roll + hd.cm);
       $("hd-used").value = String(hd.used + 1);
       let newCur = hp.cur + gain;
