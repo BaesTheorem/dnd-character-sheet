@@ -43,11 +43,13 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 - A portrait keeps all the bytes of the picture file that the player selected. The saved copy held 17.2 MB for 10 portraits, and at 1024 px WebP they come to 1.3 MB. This needs a decision first, because "Download portrait" will then give the smaller picture.
 - A Save holds the open character's portrait 5 times: the portrait `<img>`, 2 Mini cut-outs, `#embedded-data` and the roster. The first 3 are built again at load.
 - A Save makes 8 full JSON passes of the data block (4 parses and 4 stringifies). With 13 characters the large passes use 492 ms of 796 ms.
+- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. 4.5 MB of that are long strings that the merged lists hold too. With each long string stored one time, the block is 10.5 MB (2.3 MB gzip against 3.4 MB). This changes the data model and the update merge, so it needs a plan first.
 
 ### Load
 
 - `_hashStr` hashes the full roster text for `BASE_KEY`. For the 18.3 M characters of the saved copy, the hash uses 120 ms of a 0.64 s reopen. With the CPU 4 times slower it uses 500 ms of 2.87 s. A loop with `Math.imul(h, 33)` gave the same value in 26 ms and 104 ms. The value must not change, because it names the storage partition of the file.
 - `init` parses `#source-data` 2 times. The first one is for `condText`, through `bakedTextMap`, because `buildConditionsPanel` runs before the primary parse. It also parses the roster 2 times. The large JSON passes use 115 ms of that reopen, and one parse of each block is sufficient.
+- three.js, cannon.js and the dice module use 28 ms of the 70 ms of script evaluation in a load, and the Classic engine script 6 ms more (one trace of the blank build). The page needs them only for a 3D roll or for the Classic theme.
 
 ### Recompute
 
@@ -67,6 +69,7 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 
 - In the app scripts, ESLint found no undefined name and 18 names that nothing uses: `NSPELLROWS`, `ensureXeqSlot`, `raceIdx`, `rebuildFromRaw`, `ET_FULL`, `ET_ATK`, `etRaceLangs`, `hbSpellCount`, `hbHasContent`, `hbItemCount`, `advFor`, `optfeatByName`, `renderSessionLog`, `_addMergeStats`, `storagePressureCheck`, `skillKeyFor`, and `settleFrames` and `startT` in the dice module. In the CSS, 18 of 846 selector names do not occur as literal text in the markup or the scripts. Some of the 18 are made from parts (`lp-ios-*`, `def-chip-*`), so examine each one before a removal.
 - `init` is 1,140 lines. `applyAll` has a cyclomatic complexity of 271 and `compute` of 200.
+- The app's own lines (comments and interface text, not the data) hold 869 em dashes. The update banner and the Race step each show one.
 - Each commit adds approximately 5 MB of loose git objects. Run `git gc` after a large number of commits. On 2026-12-14 it decreased `.git` from 1.3 GB to 36 MB.
 
 ## Backlog (smaller mechanics)
