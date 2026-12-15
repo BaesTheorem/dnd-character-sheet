@@ -2918,7 +2918,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.202.0", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.203.0", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4212,11 +4212,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v702 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v703 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.202.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.203.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4224,6 +4224,12 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v703", semver:"2.203.0", items:[
+      "The Save file is smaller again: a blank sheet goes from 15.0 MB to 7.9 MB, and a library of 13 characters with portraits from 17.6 MB to 10.5 MB. The file now holds the sourcebook data in gzip form. The blank sheet download and the export of one character are smaller in the same way.",
+      "A saved file opens as fast as before in the browser engines of Chrome and Safari (measured on a laptop: 0.17 s). In Firefox it opens approximately 0.07 s slower (0.28 s). A Save takes approximately 0.3 s longer, because the sheet makes the gzip and then reads it back.",
+      "Before the sheet puts the gzip into a file, it reads the gzip back and compares the result with the data, character for character. If the two differ, the file gets the form of version 2.202.0. Thus a fault of the gzip cannot remove a book or your homebrew from a file.",
+      "An older browser (Safari before 16.4, Firefox before 113) can write and open the new file too. The sheet has its own gzip code for a browser that has none.",
+      "After the update to this version, the new file still has the size that your older version writes. The next Save makes it smaller."]},
     {v:"v702", semver:"2.202.0", items:[
       "The Save file is smaller. The file now stores each long rules text of the sourcebooks one time, where the old form stored a copy at each place that used it. A blank sheet goes from 20.1 MB to 15.0 MB, and a library of 13 characters with portraits from 23.0 MB to 17.6 MB. The blank sheet download and the export of one character are smaller in the same way.",
       "Before the sheet writes a file, it reads the new form back and compares the result with your data. If the two differ, the file gets the old form. Thus a fault of the new form cannot remove a book or your homebrew from a file.",
@@ -8590,12 +8596,10 @@
   // with U+0001 has one more U+0001 in front. Form G is {"$z": base64 of the gzip of the text of form S}. A plain block
   // has no $t and no $z. The published index.html always holds the plain form, because an older copy reads that block with
   // its own code when it updates.
+  function bytesOfB64(t){ const bin = atob(t), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function gunzipText(b64){ return new TextDecoder().decode(fflate.gunzipSync(bytesOfB64(b64))); }   // the text that form G holds
   function unpackBlock(o){
-    if(o && typeof o.$z === "string"){
-      const bin = atob(o.$z), u = new Uint8Array(bin.length);
-      for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      o = JSON.parse(new TextDecoder().decode(fflate.gunzipSync(u)));
-    }
+    if(o && typeof o.$z === "string") o = JSON.parse(gunzipText(o.$z));
     if(!o || !Array.isArray(o.$t) || !("$d" in o)) return o;
     const t = o.$t, real = x => x.charCodeAt(1) === 1 ? x.slice(1) : t[parseInt(x.slice(1), 36)];
     (function walk(v){
@@ -8605,6 +8609,19 @@
     return o.$d;
   }
   function readBlock(el){ return unpackBlock(JSON.parse(el.textContent)); }
+  // A promise with a time limit: its result, or a rejection after ms. The stream code of the browser gets one, so that a
+  // stream with no end cannot hold a load or a Save.
+  function withLimit(p, ms){ return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("time limit")), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); }); }
+  // Form G for init. The browser's own gzip reader takes 18 to 40 ms for the published block, and fflate 59 to 133 ms
+  // (Chromium, WebKit and Firefox, 2026-12-15). But it is asynchronous. init can wait for it, and each other reader of the
+  // block is synchronous and uses unpackBlock. This gives the object of the text in the gzip. A browser with no
+  // DecompressionStream (Safari before 16.4, Firefox before 113), an error, and 3 seconds with no result give the object
+  // back as it came, and unpackBlock then reads it with fflate.
+  async function gunzipBlock(o){
+    if(typeof DecompressionStream !== "function") return o;
+    try{ return JSON.parse(await withLimit(new Response(new Blob([bytesOfB64(o.$z)]).stream().pipeThrough(new DecompressionStream("gzip"))).text(), 3000)); }
+    catch(e){ return o; }
+  }
   // ---- The smaller form of the data block, for a file (plans/save-file-one-copy.md) ----
   // Form S: {"$t":[strings], "$d":block}. A string of 40 characters or more that the block holds more than one time goes
   // into $t one time, and each place that had it holds a token: U+0001, then the index in base 36. A real string that
@@ -8645,13 +8662,35 @@
     if(typeof a === "number") return isFinite(a) ? a === b : b === null;
     return a === b;
   }
-  // The text of the data block for a FILE. The smaller form goes into a file only when this build's own reader gets the
-  // same data back from it: the block holds the player's homebrew, so a form that does not read back must never be written.
-  function blockText(data){
-    if(data && typeof data === "object"){
-      try{ const packed = packBlock(data); if(packed && sameJson(data, unpackBlock(JSON.parse(packed)))) return packed; }catch(e){}
+  // Form G of a text of form S: {"$z": base64 of its gzip}. The browser does the gzip where it can (1.5 to 1.8 times
+  // faster than fflate for the published block). fflate does it in Safari before 16.4 and Firefox before 113, which have
+  // no CompressionStream, and after an error or 8 seconds with no result. fflate's time stamp of 0 gives the same bytes
+  // for the same data.
+  function b64OfBytes(u){ let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  async function gzipBytes(u){
+    if(typeof CompressionStream === "function"){
+      try{ return new Uint8Array(await withLimit(new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(), 8000)); }catch(e){}
     }
-    return JSON.stringify(data);
+    return fflate.gzipSync(u, {level: 6, mtime: 0});
+  }
+  async function gzipBlock(s){
+    const u = new TextEncoder().encode(s), z = await gzipBytes(u), n = z.length;
+    // The last 4 bytes of a gzip hold the length of its data, and fflate makes its buffer for the read of that size.
+    if(n < 18 || ((z[n - 4] | z[n - 3] << 8 | z[n - 2] << 16 | z[n - 1] << 24) >>> 0) !== u.length) throw new Error("gzip: wrong length");
+    return '{"$z":"' + b64OfBytes(z) + '"}';
+  }
+  // The text of the data block for a FILE: form G, else form S, else the plain text. A smaller form goes into a file only
+  // when this build's own reader gets the same data back from it: the block holds the player's homebrew, so a form that
+  // does not read back must never be written. The check of form S runs before the first wait. No step after it reads
+  // `data`: the reader must get the text of form S back from the gzip, character for character. Thus a change of the
+  // live data while the gzip runs cannot go into the file.
+  async function blockText(data){
+    if(!data || typeof data !== "object") return JSON.stringify(data);
+    let s = null;
+    try{ const p = packBlock(data); if(p && sameJson(data, unpackBlock(JSON.parse(p)))) s = p; }catch(e){}
+    if(!s) return JSON.stringify(data);
+    try{ const z = await gzipBlock(s); if(z.length < s.length && gunzipText(JSON.parse(z).$z) === s) return z; }catch(e){}
+    return s;
   }
   // The text of a script element in a file: each "<" goes in as its JSON escape (a backslash, then u003c). A browser reads
   // such an element as raw text up to the first end tag. A text that held one cut the element short: in a character the
@@ -8660,7 +8699,7 @@
   function islandJson(v){ return scriptSafe(JSON.stringify(v)); }
   // `root` is a clone of this document for a file, and `data` is what bakeSourceData() wrote into the live document.
   // The live document and the copy in localStorage keep the plain form.
-  function packFileBlock(root, data){ const sd = root.querySelector("#source-data"); if(sd && data && typeof data === "object") sd.textContent = scriptSafe(blockText(data)); }
+  async function packFileBlock(root, data){ const sd = root.querySelector("#source-data"); if(sd && data && typeof data === "object") sd.textContent = scriptSafe(await blockText(data)); }
   function bakeSourceData(){ const pd = $("source-data"); if(!pd) return; if(!DATA){ pd.textContent = "null"; return; }
     const c = hbStripClone(DATA); delete c.sources;   // strip _hb-injected homebrew (rides DATA.homebrew) + the derived DATA.sources index (rebuilt at load via migrateToSources; Stage 3 will make it the baked authority)
     // Never bake away the AW rules text: a runtime DATA can carry an empty/partial awText, and stringifying it as-is
@@ -8726,10 +8765,10 @@
     root.querySelectorAll("#page-mini [style*='data:']").forEach(el => { el.style.backgroundImage = ""; });
     root.querySelectorAll('#portrait-img[src^="data:"], .cl-port-img[src^="data:"]').forEach(im => { im.removeAttribute("src"); im.hidden = true; });   // hidden: an img with no src shows its alt text until init draws the picture
   }
-  function shareBlankSheet(){            // download a blank, ready-to-use copy: no character, default settings, every loaded book baked in
+  async function shareBlankSheet(){      // download a blank, ready-to-use copy: no character, default settings, every loaded book baked in
     const baked = bakeSourceData();
     const clone = document.documentElement.cloneNode(true);
-    packFileBlock(clone, baked);
+    await packFileBlock(clone, baked);
     stripTransientChrome(clone); scrubLibraryChrome(clone);
     const ed = clone.querySelector("#embedded-data"); if(ed) ed.textContent = "null";   // a clean data template, no specific character
     const er = clone.querySelector("#embedded-roster"); if(er) er.textContent = "null";   // and no character library
@@ -19144,7 +19183,11 @@
     // load characters from IndexedDB (+ migrate any from localStorage) before anything reads them
     try{ localStorage.removeItem(STORE_PROBE_KEY); }catch(e){}   // sweep a probe temp key if a prior probe was ever interrupted
     let _stored = null, _baked = null;
-    try{ _baked = readBlock($("source-data")); }catch(e){}                                        // baked default (DATA build)
+    try{                                                                                          // baked default (DATA build)
+      let o = JSON.parse($("source-data").textContent);
+      if(o && typeof o.$z === "string") o = await gunzipBlock(o);   // form G: the gzip reader of the browser, where it has one
+      _baked = unpackBlock(o);
+    }catch(e){}
     // buildConditionsPanel() reads the condition text before DATA exists, through the two fallback caches. They get this
     // parse, so a load parses the 15 MB block one time.
     if(_baked){ if(!_bakedTextMaps) _bakedTextMaps = {conditionText:_baked.conditionText || {}, tceText:_baked.tceText || {}}; if(!_awBakedText) _awBakedText = _baked.awText || {}; }
@@ -20865,7 +20908,7 @@
       // ship blank AW-builder descriptions and, having lost the text, couldn't self-heal (that's exactly how a
       // "v2.88.2" file ended up with awText:0). Base = the fresh build's awText, user/imported entries layered on top.
       if(merged && freshAw) merged.awText = Object.assign({}, freshAw, merged.awText || {});
-      sd.textContent = scriptSafe(blockText(merged || null));
+      sd.textContent = scriptSafe(await blockText(merged || null));
     }
     const st = root.querySelector("#status"); if(st) st.textContent = "";
     return roster.chars.length;
@@ -21320,7 +21363,7 @@
     }
     const baked = bakeSourceData();
     const clone = document.documentElement.cloneNode(true);
-    packFileBlock(clone, baked);
+    await packFileBlock(clone, baked);
     stripTransientChrome(clone); scrubLibraryChrome(clone);   // the manager is open when you click Export — don't ship its cards for every OTHER character
     const rosterData = Object.assign({}, data); delete rosterData.portrait;   // the roster keeps the portrait in its own field
     const ed = clone.querySelector("#embedded-data"); if(ed) ed.textContent = islandJson(data);

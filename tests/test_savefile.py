@@ -7,13 +7,16 @@ shrink    a large picture is stored at 1024 px on its long side (Chromium and We
           one keeps what it has, and a Save does that one time for the pictures an older build stored
 key       the storage key of a file is the value that the old hash loop gives
 memo      a recompute builds each lookup table one time, and gives the same sheet with the memo off
-load      a load parses the data block one time and the roster one time (a saved file, and the plain build)
+load      a load parses the data block one time and the roster one time (a saved file, and the plain build). The saved
+          file holds form G: the gzip reader of the browser reads it one time, and fflate reads it where the browser
+          has no such reader, or where that reader gives no result, a text that is not JSON or an error
 pack      the smaller forms of the data block (plans/save-file-one-copy.md): the page reads the plain form, form S and
           form G to the same block, at each place that reads it, and the build before it (PACK_PREV) reads only the plain
           form. The outside writer of the two smaller forms is tests/edlib.py
-write     each writer of a file (Save, the blank sheet, the export of one character, the file of an update) writes the
-          smaller form, the file opens with the same data, and a fault of the pack or of the reader gives the plain
-          block. The release before (WRITE_PREV) must FAIL each check of this part but "no page error" and "control"
+write     each writer of a file (Save, the blank sheet, the export of one character, the file of an update) writes
+          form G, the file opens with the same data, a fault of the gzip gives form S, and a fault of the pack or of
+          the reader gives the plain block. The release before (WRITE_PREV) must FAIL each check of this part but four:
+          "no page error", "control", the script end tag and "Import files…" (that release has the last two)
 `--build` runs another build. 2.198.1 (git show 7b6cf68:index.html) must FAIL each part but `key`: the old loop is the
 oracle of that part, so an old build passes it.
 One more part runs only by name, because it needs a file of yours:
@@ -23,6 +26,7 @@ One more part runs only by name, because it needs a file of yours:
 Needs `pip install playwright` and `playwright install chromium`."""
 import asyncio
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -31,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -38,6 +43,7 @@ from playwright.async_api import TimeoutError as PwTimeout
 from playwright.async_api import async_playwright
 
 import edlib
+import test_blankprint as BP
 import test_textfix as TF
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -442,15 +448,34 @@ async def t_memo(pw, build):
 
 async def t_load(pw, build):
     dest, _, _ = await portrait_file(pw, build, False)
-    b, page, errs = await fresh(pw, dest.as_uri(), COUNT)
-    first = await page.evaluate(LOADS)
+    form, units = edlib.block_form(read(dest)), inner_units(read(dest))
+    b, page, errs = await fresh(pw, dest.as_uri(), COUNT + GZ_COUNT)
+    first, state = await page.evaluate(LOADS), await page.evaluate(STATE)
+    gz = [await page.evaluate(GZ_READS, units)]
     await page.reload()
     await ready(page)
     again = await page.evaluate(LOADS)
+    gz.append(await page.evaluate(GZ_READS, units))
     check("load: the first open of a saved file parses the data block one time and the roster one time", (first["data"], first["roster"]) == (1, 1), first)
     check("load: each later open does the same", (again["data"], again["roster"]) == (1, 1), again)
-    check("load: no page error", not errs, errs[:2])
     await b.close()
+    others = {}
+    for engine in ("webkit", "firefox"):
+        b, page, errs2 = await fresh(pw, dest.as_uri(), COUNT + GZ_COUNT, engine=engine)
+        others[engine] = [await page.evaluate(STATE) == state, await page.evaluate(GZ_READS, units), errs2[:1]]
+        await b.close()
+    check("load: the saved file holds form G, and each open reads its gzip one time with the reader of the browser, parses the text in it one time and makes no call of fflate (two opens in Chromium, one in WebKit and one in Firefox)",
+          form == "G" and gz == [{"ds": 1, "gun": 0, "inner": 1}] * 2 and all(v == [True, {"ds": 1, "gun": 0, "inner": 1}, []] for v in others.values()), (form, gz, others))
+    check("load: no page error", not errs, errs[:2])
+    # the same file where the browser has no gzip reader, and where that reader fails: fflate reads the gzip, one time
+    got = {}
+    for name, init in {"no DecompressionStream": OLD_BROWSER, **READ_FAULTS}.items():
+        b, page, errs = await fresh(pw, dest.as_uri(), COUNT + GZ_COUNT + init)
+        got[name] = [await page.evaluate(STATE) == state, await page.evaluate(GZ_READS, units), errs[:1]]
+        await b.close()
+    want = {"no DecompressionStream": [True, {"ds": 0, "gun": 1, "inner": 1}, []], **{k: [True, {"ds": 1, "gun": 1, "inner": 1}, []] for k in READ_FAULTS}}
+    check("load: with no DecompressionStream (Safari before 16.4, Firefox before 113), and with one that gives no result, a text that is not JSON or an error, the file opens with the same data through one call of fflate",
+          form == "G" and got == want, (form, got))
     b, page, _ = await fresh(pw, build.as_uri(), COUNT)   # the plain build draws the conditions panel before the data is ready
     plain = await page.evaluate(LOADS)
     check("load: the plain build parses the data block one time", plain["data"] == 1, plain)
@@ -495,7 +520,7 @@ async def t_copy(pw, build):
               f"source data {s['source'] / 1e6:.1f} MB in form {s['form']} ({s['plain'] / 1e6:.1f} MB plain, index {s['sources'] / 1e6:.1f}), "
               f"roster {s['roster'] / 1e6:.1f} MB (portraits {s['portraits'] / 1e6:.1f}), copies of the open portrait: {s['copies']}")
         check("copy: the Save from the updated copy has no index and 2 copies of the open portrait at most", s["sources"] <= 4 and s["copies"] <= 2, (s["sources"], s["copies"]))
-        check("copy: that Save holds the data block in form S", s["form"] == "S", s["form"])
+        check("copy: that Save holds the data block in form G", s["form"] == "G", s["form"])
         check("copy: no page error", not page.errs, page.errs[:2])   # pyright: ignore[reportAttributeAccessIssue] - tf.boot puts the list on the page
         await b.close()
     finally:
@@ -667,19 +692,61 @@ async def t_pack(pw, build):
     check("pack: control: 2.201.0 opens its plain file with each book, and the same file in form S with no spell", seen["plain"]["spells"] > 400 and seen["S"]["spells"] == 0, seen)
 
 
-WRITE_PREV = "8082161"   # 2.201.1, the last release whose writers write the plain form
+WRITE_PREV = "93e02a8"   # 2.202.0, the last release whose writers write form S
+READER_REV = "8082161"   # 2.201.1, the first release with the reader: the site can go back to it and no further
 LIVE_FORM = """(() => { const t = document.getElementById('source-data').textContent; return t.startsWith('{"$z":') ? 'G' : t.startsWith('{"$t":') ? 'S' : 'plain'; })()"""
-# The page's writer with a right reader, with a reader that gives a wrong block, with one that stops, and with a pack that stops.
-FAULTS = """() => { if (typeof blockText !== 'function') return null;
-  const form = t => t.startsWith('{"$z":') ? 'G' : t.startsWith('{"$t":') ? 'S' : 'plain', u = unpackBlock, p = packBlock, d = readBlock(document.getElementById('source-data')), out = {};
-  out.right = form(blockText(d));
-  window.unpackBlock = o => { const v = u(o); if (v && Array.isArray(v.spells)) v.spells = v.spells.slice(1); return v; }; out.wrong = form(blockText(d));
-  window.unpackBlock = () => { throw new Error('a test error'); }; out.stops = form(blockText(d));
-  window.unpackBlock = u; window.packBlock = () => { throw new Error('a test error'); }; out.pack = form(blockText(d));
-  window.packBlock = p; out.after = form(blockText(d));
+# The page's writer with each part right. Then with a gzip that stops, that gives wrong bytes or that ends early, and with
+# a read of the gzip that gives a wrong text or that stops: the file gets form S. Then with a reader of form S or a pack
+# that fails: the plain text. Last, with a change of the data while the gzip runs: the file holds the data from before.
+# The wrong gzip keeps its last 8 bytes, which hold the length of the data. The gzip that ends early has a wrong length
+# there, and the writer must refuse it before a read: fflate makes its buffer of that length.
+FAULTS = """async () => { if (typeof gzipBytes !== 'function') return null;
+  const form = t => t.startsWith('{"$z":') ? 'G' : t.startsWith('{"$t":') ? 'S' : 'plain', u = unpackBlock, p = packBlock, g = gzipBytes, x = gunzipText, d = readBlock(document.getElementById('source-data')), out = {};
+  out.right = form(await blockText(d));
+  window.gzipBytes = async () => { throw new Error('a test error'); }; out.gzipStops = form(await blockText(d));
+  window.gzipBytes = async v => { const z = (await g(v)).slice(); for (let i = 2000; i < z.length - 2000; i += 97) z[i] ^= 85; return z; }; out.gzipWrong = form(await blockText(d));
+  let reads = 0; window.gunzipText = b => { reads++; return x(b); };
+  window.gzipBytes = async v => (await g(v)).slice(0, 4000); out.gzipShort = form(await blockText(d)) + ', ' + reads + ' reads of it';
+  window.gzipBytes = g; window.gunzipText = x;
+  window.gunzipText = b => x(b).replace('a', 'b'); out.gunzipWrong = form(await blockText(d));
+  window.gunzipText = () => { throw new Error('a test error'); }; out.gunzipStops = form(await blockText(d));
+  window.gunzipText = x;
+  window.unpackBlock = o => { const v = u(o); if (v && Array.isArray(v.spells)) v.spells = v.spells.slice(1); return v; }; out.wrong = form(await blockText(d));
+  window.unpackBlock = () => { throw new Error('a test error'); }; out.stops = form(await blockText(d));
+  window.unpackBlock = u; window.packBlock = () => { throw new Error('a test error'); }; out.pack = form(await blockText(d));
+  window.packBlock = p; out.after = form(await blockText(d));
+  const before = JSON.stringify(d), n = d.spells.length;
+  window.gzipBytes = async v => { const z = await g(v); d.spells.pop(); d.zzLate = 'late '.repeat(20); return z; };
+  const t = await blockText(d); window.gzipBytes = g;
+  out.late = form(t) + (d.spells.length === n - 1 && JSON.stringify(unpackBlock(JSON.parse(t))) === before ? ', the data from before' : ', NOT the data from before');
   return out; }"""
-ODD_WRITE = """(odd) => { if (typeof blockText !== 'function') return null; const t = blockText(odd);
-  return {head: t.slice(0, 6), raw: t.indexOf('\\u0001') >= 0, back: unpackBlock(JSON.parse(t)), none: blockText({a: 1, b: ['x', 'y']}), nul: blockText(null)}; }"""
+FAULTS_WANT = {"right": "G", "gzipStops": "S", "gzipWrong": "S", "gzipShort": "S, 0 reads of it", "gunzipWrong": "S", "gunzipStops": "S", "wrong": "plain", "stops": "plain", "pack": "plain", "after": "G", "late": "G, the data from before"}
+# The writer with odd data. `hard` has half of a surrogate pair and a NUL character, each in a string that goes into the table.
+ODD_WRITE = """async (odd) => { if (typeof gzipBlock !== 'function') return null; const t = await blockText(odd), s = packBlock(odd), one = String.fromCharCode(1);
+  const half = 'x'.repeat(40) + String.fromCharCode(0xD83D), nul = 'a' + String.fromCharCode(0) + 'b'.repeat(40), hard = {a: half, b: half, c: [nul, nul], d: 'plain text '.repeat(400)};
+  const viaG = unpackBlock(JSON.parse(await gzipBlock(packBlock(hard)))), tHard = await blockText(hard);
+  return {small: t.startsWith('{"$'), raw: s.indexOf(one) >= 0, back: unpackBlock(JSON.parse(t)), gzip: unpackBlock(JSON.parse(await gzipBlock(s))), none: await blockText({a: 1, b: ['x', 'y']}), nul: await blockText(null),
+    hard: sameJson(hard, viaG) && viaG.a === half && viaG.c[1] === nul && sameJson(hard, unpackBlock(JSON.parse(tHard))), hardForm: tHard.slice(0, 5)}; }"""
+# A count of the calls of fflate's gzip in this page.
+COUNT_FFLATE = "() => { window.__fg = 0; const g = fflate.gzipSync; fflate.gzipSync = function () { window.__fg++; return g.apply(this, arguments); }; }"
+# A count of the reads of a gzip in one load: by the gzip reader of the browser (window.__ds) and by fflate (window.__gun).
+# The sheet's own script makes window.fflate, so the count of fflate goes in when that script sets it.
+GZ_COUNT = """(() => { window.__ds = 0; window.__gun = 0; const D = window.DecompressionStream;
+  if (typeof D === 'function') window.DecompressionStream = function (f) { window.__ds++; return new D(f); };
+  Object.defineProperty(window, 'fflate', {configurable: true, get() { return undefined; }, set(v) {
+    const g = v.gunzipSync; v.gunzipSync = function () { window.__gun++; return g.apply(this, arguments); };
+    Object.defineProperty(window, 'fflate', {configurable: true, writable: true, enumerable: true, value: v}); }});
+})();"""
+GZ_READS = "(n) => ({ds: window.__ds, gun: window.__gun, inner: window.__parse.filter(x => x === n).length})"
+# Stream classes that the page must work with. Each init script changes a class before the sheet's script runs.
+OLD_BROWSER = "(() => { for (const k of ['CompressionStream', 'DecompressionStream']) { try { delete window[k]; } catch (e) {} window[k] = undefined; } })();"   # Safari before 16.4, Firefox before 113
+NO_END = "new TransformStream({transform() {}, flush() { return new Promise(() => {}); }})"   # takes each chunk and gives no result
+HUNG_CS = "window.CompressionStream = function () { return " + NO_END + "; };"
+READ_FAULTS = {
+    "no result": "window.DecompressionStream = function () { window.__ds++; return " + NO_END + "; };",
+    "a text that is not JSON": """window.DecompressionStream = function () { window.__ds++; let sent = false; return new TransformStream({transform(c, ctl) { if (!sent) { sent = true; ctl.enqueue(new TextEncoder().encode('{"$t":["a')); } }}); };""",
+    "an error": "window.DecompressionStream = function () { window.__ds++; return new TransformStream({transform() { throw new Error('a test error'); }}); };",
+}
 
 
 # A text that ends a script element early when a file holds it as it is, in a character and in a homebrew source.
@@ -702,6 +769,14 @@ def dump(v):
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
 
+def inner_units(html):
+    """The length, in UTF-16 units, of the text that the gzip of a block in form G holds. 0 for another form."""
+    held = json.loads(block_text(html))
+    if not isinstance(held, dict) or not isinstance(held.get("$z"), str):
+        return 0
+    return len(gzip.decompress(base64.b64decode(held["$z"])).decode("utf-8").encode("utf-16-le")) // 2
+
+
 async def download_of(page, js, dest):
     """Run `js` in the page and keep the file that it downloads. Returns its text."""
     async with page.expect_download(timeout=180000) as di:
@@ -710,16 +785,16 @@ async def download_of(page, js, dest):
     return read(dest)
 
 
-async def opened(pw, path):
+async def opened(pw, path, init=None):
     """What a file shows when it opens in a new browser: (STATE, page errors)."""
-    b, page, errs = await fresh(pw, path.as_uri())
+    b, page, errs = await fresh(pw, path.as_uri(), init)
     state = await page.evaluate(STATE)
     await b.close()
     return state, errs
 
 
 async def tag_seen(pw, path):
-    """What the file with the end tag text shows when it opens: (TAG_SEEN, page errors). The file that WRITE_PREV wrote
+    """What the file with the end tag text shows when it opens: (TAG_SEEN, page errors). The file that 2.201.1 wrote
     does not end its load, and it gives a text in place of TAG_SEEN."""
     b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
     page = await (await b.new_context(viewport={"width": 1300, "height": 900})).new_page()
@@ -736,42 +811,52 @@ async def tag_seen(pw, path):
     return seen, errs
 
 
+async def with_writer(page, name, js, dest):
+    """One Save with the page function `name` replaced by the JS function `js`. Returns the text of the file. A build
+    that does not have the function saves as it is."""
+    await page.evaluate("([n, f]) => { if (typeof window[n] === 'function') { window.__held = window[n]; window[n] = (0, eval)('(' + f + ')'); } }", [name, js])
+    html = await save_to(page, dest)
+    await page.evaluate("(n) => { if (window.__held) { window[n] = window.__held; window.__held = null; } }", name)
+    return html
+
+
 async def t_write(pw, build):
     b, page, errs = await fresh(pw, build.as_uri())
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
     state = await page.evaluate(STATE)
+    await page.evaluate(COUNT_FFLATE)
     saved = await save_to(page, OUT / "write-saved.html")
     form = edlib.block_form(saved)
     live = [await page.evaluate(LIVE_FORM)]
-    check("write: a Save holds the data block in form S", form == "S", form)
-    await page.evaluate("() => { if (typeof blockText === 'function') { window.__bt = blockText; window.blockText = d => JSON.stringify(d); } }")
-    ref = await save_to(page, OUT / "write-plain.html")   # the same Save with the plain writer
-    await page.evaluate("() => { if (window.__bt) window.blockText = window.__bt; }")
-    size = {"S": len(saved.encode("utf-8")), "plain": len(ref.encode("utf-8")), "block S": len(block_text(saved).encode("utf-8")), "block plain": len(block_text(ref).encode("utf-8"))}
-    print(f"     write: the Save of a blank sheet is {size['S'] / 1e6:.1f} MB with form S and {size['plain'] / 1e6:.1f} MB with the plain block (the block: {size['block S'] / 1e6:.2f} MB and {size['block plain'] / 1e6:.2f} MB)")
-    check("write: the file with form S is at least 4 MB smaller than the same Save with the plain block", size["plain"] - size["S"] >= 4_000_000, size)
+    by_browser = await page.evaluate("window.__fg") == 0 and await page.evaluate("typeof CompressionStream") == "function"
+    check("write: a Save holds the data block in form G, and the gzip is the one of the browser", form == "G" and by_browser, (form, by_browser))
+    ref = await with_writer(page, "blockText", "d => JSON.stringify(d)", OUT / "write-plain.html")   # the same Save with the plain writer
+    size = {"G": len(saved.encode("utf-8")), "plain": len(ref.encode("utf-8")), "block G": len(block_text(saved).encode("utf-8")), "block plain": len(block_text(ref).encode("utf-8"))}
+    print(f"     write: the Save of a blank sheet is {size['G'] / 1e6:.1f} MB with form G and {size['plain'] / 1e6:.1f} MB with the plain block (the block: {size['block G'] / 1e6:.2f} MB and {size['block plain'] / 1e6:.2f} MB)")
+    check("write: the file with form G is at least 10 MB smaller than the same Save with the plain block", size["plain"] - size["G"] >= 10_000_000, size)
     want, got = json.loads(block_text(ref)), edlib.read_block(saved)
-    check("write: the Python reader gives, from the S file, the block of the plain Save: each value, and each key in its place", form == "S" and dump(got) == dump(want) and len(want["spells"]) > 400, [k for k in want if got.get(k) != want[k]][:8])
+    check("write: the Python reader gives, from the G file, the block of the plain Save: each value, and each key in its place", form == "G" and dump(got) == dump(want) and len(want["spells"]) > 400, [k for k in want if got.get(k) != want[k]][:8])
 
     # Before the blank sheet download: that download writes the live block again, and a Save after it holds another block
     # (no carrier of the race lists, 174 KB less).
-    await page.evaluate("() => { if (typeof packBlock === 'function') { window.__pb = packBlock; window.packBlock = d => { const o = JSON.parse(window.__pb(d)); o.$t.reverse(); return JSON.stringify(o); }; } }")
-    bad = await save_to(page, OUT / "write-bad.html")
-    await page.evaluate("() => { if (window.__pb) window.packBlock = window.__pb; }")
-    check("write: a Save with a pack that puts each string at a wrong place holds the plain block, equal to the block of the plain Save", form == "S" and edlib.block_form(bad) == "plain" and block_text(bad) == block_text(ref), (edlib.block_form(bad), len(block_text(bad)), len(block_text(ref))))
+    bad = await with_writer(page, "packBlock", "d => { const o = JSON.parse(window.__held(d)); o.$t.reverse(); return JSON.stringify(o); }", OUT / "write-bad.html")
+    check("write: a Save with a pack that puts each string at a wrong place holds the plain block, equal to the block of the plain Save", form == "G" and edlib.block_form(bad) == "plain" and block_text(bad) == block_text(ref), (edlib.block_form(bad), len(block_text(bad)), len(block_text(ref))))
+    nogz = await with_writer(page, "gzipBytes", "async () => { throw new Error('a test error'); }", OUT / "write-nogz.html")
+    check("write: a Save with a gzip that stops holds form S, and the Python reader gets the same block from it", form == "G" and edlib.block_form(nogz) == "S" and dump(edlib.read_block(nogz)) == dump(want), edlib.block_form(nogz))
 
     blank = await download_of(page, "shareBlankSheet()", OUT / "write-blank.html")
     live.append(await page.evaluate(LIVE_FORM))
     one = await download_of(page, "exportSlot({slot: SLOT, key: ''})", OUT / "write-one.html")
     live.append(await page.evaluate(LIVE_FORM))
     forms = [edlib.block_form(blank), edlib.block_form(one)]
-    check("write: the blank sheet download and the export of one character hold form S, and the live document keeps the plain block after each of the three writes", forms == ["S", "S"] and live == ["plain"] * 3, (forms, live))
+    check("write: the blank sheet download and the export of one character hold form G, and the live document keeps the plain block after each of the three writes", forms == ["G", "G"] and live == ["plain"] * 3, (forms, live))
 
     f = await page.evaluate(FAULTS)
-    check("write: the writer gives form S with a right reader, and the plain text with a reader that gives a wrong block, a reader that stops or a pack that stops", f == {"right": "S", "wrong": "plain", "stops": "plain", "pack": "plain", "after": "S"}, f)
+    check("write: the writer gives form G with each part right. It gives form S with a gzip that stops, that gives wrong bytes or that ends early, and with a read of the gzip that gives a wrong text or that stops. "
+          "It gives the plain text with a reader that gives a wrong block, a reader that stops or a pack that stops. A change of the data while the gzip runs does not go into the text", f == FAULTS_WANT, f)
     odd = await page.evaluate(ODD_WRITE, ODD)
-    check("write: the page's writer keeps a string that starts with U+0001 and writes no control character, and it gives the plain text when no long string occurs two times",
-          odd == {"head": '{"$t":', "raw": False, "back": ODD, "none": '{"a":1,"b":["x","y"]}', "nul": "null"}, odd)
+    check("write: the page's writer keeps a string that starts with U+0001, half of a surrogate pair and a NUL character, through the gzip too, and writes no control character, and it gives the plain text when no long string occurs two times",
+          odd == {"small": True, "raw": False, "back": ODD, "gzip": ODD, "none": '{"a":1,"b":["x","y"]}', "nul": "null", "hard": True, "hardForm": '{"$z"'}, odd)
     has_brew = await page.evaluate(TAG_SET, TAG_TEXT)
     await save_to(page, OUT / "write-tag.html")
     check("write: no page error in the page that wrote the files", not errs, errs[:2])
@@ -780,60 +865,113 @@ async def t_write(pw, build):
     check("write: a character text and a homebrew text with a script end tag: the saved file opens with the character, both texts and each spell, and no part of the text is an element of the page",
           has_brew and seen == {"name": "Tag Person", "text": TAG_TEXT, "roster": 1, "note": TAG_TEXT, "leak": False, "spells": len(want["spells"])} and not errs, (seen, errs[:1]))
 
-    b, page, errs = await fresh(pw, (OUT / "write-saved.html").as_uri())
+    b, page, errs = await fresh(pw, (OUT / "write-saved.html").as_uri(), COUNT)
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))   # "clear the loaded books" asks first
     after = await page.evaluate(STATE)
+    reads = await page.evaluate("(n) => window.__parse.filter(x => x === n).length", inner_units(saved))
     sha = await page.evaluate(BLOCK_SHA)
     r = await page.evaluate(READERS)
     await b.close()
     readers = {"aw": len(want["awText"]), "cond": len(want["conditionText"]), "tce": len(want["tceText"]), "reload": [len(want["spells"]), len(want["_meta"]["books"])], "clear": [len(want["spells"]), len(want["_meta"]["books"])]}
-    check("write: the S file opens with each book, spell and homebrew source, the page reads its block to the text of the plain Save, and each reader of the open file reads it",
-          form == "S" and after == state and sha == hashlib.sha256(block_text(ref).encode("utf-8")).hexdigest() and r == readers and not errs, (after, state, r, errs[:1]))
+    check("write: the G file opens with each book, spell and homebrew source, its load reads the text in the gzip one time, the page reads its block to the text of the plain Save, and each reader of the open file reads it",
+          form == "G" and after == state and reads == 1 and sha == hashlib.sha256(block_text(ref).encode("utf-8")).hexdigest() and r == readers and not errs, (after, state, reads, r, errs[:1]))
     for name, text in (("blank", blank), ("one", one)):
         got_state, errs = await opened(pw, OUT / f"write-{name}.html")
         same = all(got_state[k] == state[k] for k in ("books", "spells", "brew"))
-        check(f"write: the {'blank sheet' if name == 'blank' else 'file of one character'} opens with each book, spell and homebrew source", edlib.block_form(text) == "S" and same and not errs, (got_state, state, errs[:1]))
+        check(f"write: the {'blank sheet' if name == 'blank' else 'file of one character'} opens with each book, spell and homebrew source", edlib.block_form(text) == "G" and same and not errs, (got_state, state, errs[:1]))
+
+    # Quick Print Blank Sheet, Universal: the page loads its own file again in a hidden frame. That copy does not wait
+    # for the storage, so the wait for the gzip is the first wait of its init.
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    ctx = await b.new_context(viewport={"width": 1300, "height": 900})
+    await ctx.add_init_script(BP.STUB)
+    page, errs, prints = await BP.open_sheet(ctx, (OUT / "write-saved.html").as_uri())
+    await BP.choose(page, "ucs")
+    for _ in range(240):
+        if any(p["blank"] for p in prints):
+            break
+        await page.wait_for_timeout(500)
+    await page.wait_for_timeout(1500)
+    frame_gone = not await page.evaluate("!!document.getElementById('blank-frame')")
+    await b.close()
+    fp = [p for p in prints if p["blank"]]
+    check("write: from the G file, Quick Print Blank Sheet prints one blank Universal sheet from its hidden frame and removes the frame",
+          form == "G" and len(fp) == 1 and fp[0]["theme"] == "ucs" and fp[0]["name"] == "" and len(prints) == 1 and frame_gone and not errs, (prints, frame_gone, errs[:1]))
+
+    # an older browser (no CompressionStream, no DecompressionStream): fflate does the gzip and the read
+    b, page, errs = await fresh(pw, build.as_uri(), OLD_BROWSER)
+    await page.evaluate(COUNT_FFLATE)
+    old = [await save_to(page, OUT / "write-oldbrowser.html"), await save_to(page, OUT / "write-oldbrowser-2.html")]
+    calls, has = await page.evaluate("window.__fg"), await page.evaluate("typeof CompressionStream")
+    await b.close()
+    got_state, errs2 = await opened(pw, OUT / "write-oldbrowser.html")
+    old_state, errs3 = await opened(pw, OUT / "write-oldbrowser.html", OLD_BROWSER)
+    check("write: a browser with no CompressionStream writes form G through fflate, two Saves of the same data hold the same block, the Python reader gets the block of the plain Save, and the file opens in a new browser and in the old one",
+          form == "G" and has == "undefined" and calls == 2 and edlib.block_form(old[0]) == "G" and block_text(old[0]) == block_text(old[1]) and dump(edlib.read_block(old[0])) == dump(want)
+          and all(s[k] == state[k] for s in (got_state, old_state) for k in ("books", "spells", "brew")) and not errs and not errs2 and not errs3, (has, calls, edlib.block_form(old[0]), got_state, old_state, (errs + errs2 + errs3)[:1]))
+
+    # a CompressionStream that gives no result: after the limit of 8 seconds fflate does the gzip
+    b, page, errs = await fresh(pw, build.as_uri(), HUNG_CS)
+    await page.evaluate(COUNT_FFLATE)
+    t0 = time.monotonic()
+    slow = await save_to(page, OUT / "write-hung.html")
+    took, calls = time.monotonic() - t0, await page.evaluate("window.__fg")
+    await b.close()
+    check("write: with a CompressionStream that gives no result, the Save ends after the limit of 8 seconds with form G from fflate, and the Python reader gets the block of the plain Save",
+          form == "G" and calls == 1 and 8 <= took < 60 and edlib.block_form(slow) == "G" and dump(edlib.read_block(slow)) == dump(want) and not errs, (calls, round(took, 1), edlib.block_form(slow), errs[:1]))
+
+    # a Save that WebKit and Firefox made, with the gzip of each browser, opens in Chromium
+    made = {}
+    for engine in ("webkit", "firefox"):
+        b, page, errs = await fresh(pw, build.as_uri(), engine=engine)
+        stream = await page.evaluate("typeof CompressionStream")
+        html = await save_to(page, OUT / f"write-{engine}.html")
+        await b.close()
+        got_state, errs2 = await opened(pw, OUT / f"write-{engine}.html")
+        made[engine] = [stream, edlib.block_form(html), dump(edlib.read_block(html)) == dump(want), all(got_state[k] == state[k] for k in ("books", "spells", "brew")), (errs + errs2)[:1]]
+    check("write: a Save from WebKit and one from Firefox hold form G from the gzip of that browser, the Python reader gets the block that Chromium writes, and each file opens in Chromium",
+          all(v == ["function", "G", True, True, []] for v in made.values()), made)
 
     # "Import files…" takes the data block of another sheet as a JSON file. The two smaller forms come from the outside writer.
     b, page, errs = await fresh(pw, build.as_uri())
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-    took = {}
+    took_in = {}
     for name, text in (("S", edlib.pack_block(want)), ("G", edlib.pack_block(want, gz=True))):
         write(OUT / f"write-block-{name}.json", text)
         await page.set_input_files("#file-input", str(OUT / f"write-block-{name}.json"))
         try:
             await page.wait_for_function(f"DATA._meta.books.indexOf('write-block-{name}') >= 0", timeout=45000, polling=200)
-            took[name] = await page.evaluate("DATA.spells.length")
+            took_in[name] = await page.evaluate("DATA.spells.length")
         except PwTimeout:
-            took[name] = "not taken"
+            took_in[name] = "not taken"
     await b.close()
-    check("write: Import files… takes the data block of another sheet in form S and in form G", all(isinstance(took.get(k), int) and took[k] >= state["spells"] for k in ("S", "G")) and not errs, (took, errs[:1]))
+    check("write: Import files… takes the data block of another sheet in form S and in form G", all(isinstance(took_in.get(k), int) and took_in[k] >= state["spells"] for k in ("S", "G")) and not errs, (took_in, errs[:1]))
 
-    # the file of an update: from this build, and from the release before (a rollback of the writer)
+    # the file of an update: from this build, and from the two releases before it (the site goes back)
     b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
-    for tag, body in (("new", read_bytes(build)), ("back", read_bytes(git_page(WRITE_PREV, "write-prev.html")))):
+    for tag, body, semver in (("new", read_bytes(build), None), ("back", read_bytes(git_page(WRITE_PREV, "write-prev.html")), "2.202.0"), ("far", read_bytes(git_page(READER_REV, "write-reader.html")), "2.201.1")):
         dest = OUT / f"write-updated-{tag}.html"
         await TF.press_update(b, OUT / "write-saved.html", dest, build=body)
-        made = edlib.block_form(read(dest))
+        wrote = edlib.block_form(read(dest))
         ctx = await b.new_context(viewport={"width": 1300, "height": 900})
         page = await ctx.new_page()
         await page.goto(dest.as_uri(), wait_until="load", timeout=180000)
         await ready(page)
         after = await page.evaluate(STATE)
-        semver = await page.evaluate("APP_SEMVER")
+        runs = await page.evaluate("APP_SEMVER")
         await ctx.close()
         same = all(after[k] == state[k] for k in ("books", "spells", "brew"))
         if tag == "new":
-            check("write: a copy with form S updates from a newer build: the new file holds form S and opens with each book", made == "S" and same, (made, after, state))
+            check("write: a copy with form G updates from a newer build: the new file holds form G and opens with each book", wrote == "G" and same, (wrote, after, state))
         else:
-            check("write: rollback: the same copy updates to 2.201.1, which has the reader and no writer. The new file is 2.201.1 with the block in form S, and it opens with each book", made == "S" and semver == "2.201.1" and same, (made, semver, after, state))
+            check(f"write: the site goes back to {semver}, which has the reader: the same copy updates, the new file is {semver} with the block in form G, and it opens with each book", wrote == "G" and runs == semver and same, (wrote, runs, after, state))
     ctx = await b.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
     page = await ctx.new_page()
     await page.goto(git_page(WRITE_PREV, "write-prev.html").as_uri(), wait_until="load", timeout=180000)
     await ready(page)
-    old = edlib.block_form(await save_to(page, OUT / "write-prev-saved.html"))
+    prev = edlib.block_form(await save_to(page, OUT / "write-prev-saved.html"))
     await b.close()
-    check("write: control: a Save from 2.201.1 holds the plain block", old == "plain", old)
+    check("write: control: a Save from 2.202.0 holds form S", prev == "S", prev)
 
 
 TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load, "pack": t_pack, "write": t_write}

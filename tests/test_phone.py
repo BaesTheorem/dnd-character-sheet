@@ -39,6 +39,8 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
+from edlib import spells_in
+
 ROOT = Path(__file__).resolve().parents[1]
 PREV = "09bda8f"   # 2.200.0, the last build with no play frame
 DATA_DIR = Path(os.environ.get("FIVETOOLS_DATA", Path.home() / "My Drive" / "5etools" / "data"))
@@ -791,9 +793,10 @@ async def t_print(pw):
     await tap(page, '#m-more [data-t="btn-savecopy"]')
     await page.wait_for_function("window.__pick.written !== null", timeout=90000)
     w = await page.evaluate(SAVED, FRAME_IDS)
-    check("print: a Save from the phone holds the character and the script, and no element, class or heading button of the frame",
-          w["len"] > 10_000_000 and w["script"] and w["name"] and not w["ids"] and w["transient"] == 0 and w["tog"] == 0 and w["open"] == 0 and w["roles"] == 0
-          and not {"mplay", "mfull", "msheet"} & set(w["body"].split()) and w["live"] == len(FRAME_IDS) and w["mplay"], w)
+    in_file, in_page = spells_in(await page.evaluate("window.__pick.written")), await page.evaluate("DATA.spells.length")
+    check("print: a Save from the phone holds the character, the script and the source data, and no element, class or heading button of the frame",
+          in_file == in_page > 0 and w["script"] and w["name"] and not w["ids"] and w["transient"] == 0 and w["tog"] == 0 and w["open"] == 0 and w["roles"] == 0
+          and not {"mplay", "mfull", "msheet"} & set(w["body"].split()) and w["live"] == len(FRAME_IDS) and w["mplay"], (w, in_file, in_page))
     await clean(page, errs, "print")
     await b.close()
 

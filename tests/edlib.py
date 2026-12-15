@@ -8,6 +8,7 @@ an anchor is not there exactly one time, so a wrong edit fails before it writes.
 Review the result with `git diff -U0 | grep '^[+-]' | cut -c1-170`, which keeps the data line out of the terminal.
 The data block of a file that the sheet saved can hold a smaller form (plans/save-file-one-copy.md):
     read_block(html)                                      the block of a page text as an object, from any of the three forms
+    spells_in(html)                                       the number of spells in that block, or -1 when it holds no data
     pack_block(data, gz=False)                            the text of form S, or of form G: the reference writer of the tests
     with_block(html, text)                                the page text with `text` as its data block"""
 import base64
@@ -97,6 +98,15 @@ def block_form(html):
     assert m, "no #source-data block"
     head = m.group(2)[:8]
     return "G" if head.startswith('{"$z":') else "S" if head.startswith('{"$t":') else "plain"
+
+
+def spells_in(html):
+    """The number of spells in the data block of the page text `html`, or -1 when the block holds no data. A test that
+    asks "is this file a full sheet?" compares this number with the open sheet's own. The size of the file is no such
+    sign, because the form of the block sets it."""
+    data = read_block(html) if BLOCK_RE.search(html) else None
+    spells = data.get("spells") if isinstance(data, dict) else None
+    return len(spells) if isinstance(spells, list) else -1
 
 
 def _b36(n):

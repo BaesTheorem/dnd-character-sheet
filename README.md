@@ -354,9 +354,10 @@ Chromium, WebKit and Firefox through Playwright (`pip install playwright`, then
 - `python3 tests/test_savefile.py`: the saved file. Its part `pack` checks the reader of the smaller
   forms of the book data, in Chromium, WebKit and Firefox, and that the published file keeps the plain
   form. `tests/plain_block.sh` is that last check as a script, and the pre-commit hook calls it. Its
-  part `write` checks each writer of a file: the smaller form, the plain form when the sheet cannot
-  read its own output back, a text that holds a script end tag, an update, and a step back of one
-  release.
+  part `write` checks each writer of a file: the gzip form, the next larger form when the sheet cannot
+  read its own output back, a text that holds a script end tag, a browser with no stream classes, an
+  update, and a step back of two releases. Its part `load` checks that one open reads the gzip one
+  time, with the gzip reader of the browser or, where that reader is absent or fails, with fflate.
 - `python3 tests/perf.py` asserts nothing. It prints the load, recompute and Save times of a build or
   of a saved copy, and the size and the write and read times of the book data in each form.
 
@@ -369,5 +370,7 @@ Visual rules for new screens (type, palette, spacing, the phone layout) are in [
 The six icons of the phone tab bar and Search are paths from Material Symbols, Outlined (Google LLC),
 under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 Three libraries are in the page as vendored code, each with its license notice beside it: three.js r147
-and cannon.js 0.6.2 for the 3D dice, and [fflate](https://github.com/101arrowz/fflate) 0.8.4, which reads
-gzip for the smaller form of the book data in a saved file. All three have the MIT license.
+and cannon.js 0.6.2 for the 3D dice, and [fflate](https://github.com/101arrowz/fflate) 0.8.4 for the gzip
+of the book data in a saved file. The browser's own stream classes do that work where they can: a Save
+and a load. fflate does it in a browser that has no such class, and at each reader that cannot wait.
+All three have the MIT license.

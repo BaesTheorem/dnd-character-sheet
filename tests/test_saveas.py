@@ -5,6 +5,7 @@ Usage: python3 tests/test_saveas.py [unit] [chromium] [webkit] [firefox]"""
 import asyncio, os, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
+from edlib import spells_in
 ROOT = str(Path(__file__).resolve().parents[1])
 URL = "file://" + ROOT + "/index.html"
 OUT = ROOT + "/tmp/test-out"   # tmp/ is gitignored
@@ -49,7 +50,8 @@ async def chromium_tests(pw):
     await page.click("#btn-savecopy"); await page.wait_for_function("window.__pick.written !== null", timeout=60000)
     r = await page.evaluate("({ calls: window.__pick.calls, len: window.__pick.written.length, head: window.__pick.written.slice(0,15), hasRoster: /id=\\\"embedded-roster\\\"/.test(window.__pick.written), hasModal: /id=\\\"saveas-modal\\\"/.test(window.__pick.written), status: document.getElementById('status').textContent, stored: localStorage.getItem(SAVE_NAME_KEY), modal: !!document.getElementById('saveas-modal') })")
     check("chromium: picker called once with the suggested name, .html type, id and startIn", len(r["calls"]) == 1 and r["calls"][0]["suggestedName"] == info["def"] and r["calls"][0]["types"][0]["accept"] == {"text/html": [".html"]} and r["calls"][0]["id"] == "dnd-sheet" and r["calls"][0]["startIn"] == "downloads", r["calls"])
-    check("chromium: wrote a full sheet (doctype, roster, >10 MB)", r["head"] == "<!DOCTYPE html>" and r["hasRoster"] and r["len"] > 10_000_000, (r["head"], r["len"]))
+    in_file, in_page = spells_in(await page.evaluate("window.__pick.written")), await page.evaluate("DATA.spells.length")
+    check("chromium: wrote a full sheet (doctype, roster, the source data)", r["head"] == "<!DOCTYPE html>" and r["hasRoster"] and in_file == in_page > 0, (r["head"], r["len"], in_file, in_page))
     check("chromium: no name box was shown or serialized", not r["modal"] and not r["hasModal"])
     check("chromium: status says Saved with the name", r["status"].startswith("Saved “" + info["def"] + "”: all 1 character"), r["status"])
     check("chromium: the default name is not remembered", r["stored"] is None, r["stored"])
@@ -123,7 +125,8 @@ async def namebox_tests(pw, engine):
     d = await di.value
     path = await d.path(); html = open(path, encoding="utf-8").read()
     check(f"{engine}: the download uses the cleaned name", d.suggested_filename == "Thorin the bold.html", d.suggested_filename)
-    check(f"{engine}: the file is a full sheet without the name box", html.startswith("<!DOCTYPE html>") and 'id="embedded-roster"' in html and 'id="saveas-modal"' not in html and len(html) > 10_000_000, len(html))
+    in_file, in_page = spells_in(html), await page.evaluate("DATA.spells.length")
+    check(f"{engine}: the file is a full sheet without the name box", html.startswith("<!DOCTYPE html>") and 'id="embedded-roster"' in html and 'id="saveas-modal"' not in html and in_file == in_page > 0, (len(html), in_file, in_page))
     check(f"{engine}: no modal is serialized open", 'class="modal open' not in html)
     st = await page.evaluate("({ status: document.getElementById('status').textContent, stored: localStorage.getItem(SAVE_NAME_KEY), box: !!document.getElementById('saveas-modal') })")
     check(f"{engine}: status and remembered name", st["status"].startswith("Downloaded “Thorin the bold.html”: all 1 character") and st["stored"] == "Thorin the bold.html" and not st["box"], st)

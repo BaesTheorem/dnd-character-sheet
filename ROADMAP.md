@@ -132,33 +132,46 @@ Measured at 390 × 664 with a level 5 Lore bard from the sheet's own builder, as
 - Not verified: Safari on an iPhone (the notch padding, the on-screen keyboard). The tests run in headless Chromium, WebKit and Firefox.
 - Open: the six-task player test of the plan. A healing spell rolls no dice, because the spell data holds damage dice only.
 
-### Built in 2.201.1 and 2.202.0
+### Built in 2.201.1, 2.202.0 and 2.203.0
 
-Releases A and B of `plans/save-file-one-copy.md`, which holds the as-built notes. 2.201.1 reads the smaller forms of the data block. 2.202.0 writes form S: a table holds each string of 40 characters or more that the block has more than one time.
+The three releases of `plans/save-file-one-copy.md`, which holds the as-built notes. 2.201.1 reads the smaller forms of the data block. 2.202.0 writes form S: a table holds each string of 40 characters or more that the block has more than one time. 2.203.0 writes form G: the gzip of the text of form S, as base64.
 
-The two columns are measured one after the other on a laptop at a load average of 2 to 3. The 13 characters are the saved copy of the audit after its own Update.
+The first two columns are measured one after the other on a laptop at a load average of 2 to 3. The third is from a later run at a load average of 4.6. 2.202.0 in the run after that one gave a Save of 379 ms, a write of 97 ms (386 ms) and a read of 27 ms (108 ms). The 13 characters are the saved copy of the audit after its own Update.
 
-| | 2.201.1 | 2.202.0 |
-| --- | --- | --- |
-| Save file, blank sheet | 20.1 MB | 15.0 MB |
-| Save file, 13 characters | 23.0 MB | 17.6 MB |
-| The data block in the blank Save | 15.07 MB | 9.96 MB |
-| Save, blank sheet | 300 ms, 4 passes through the block | 354 ms, 5 passes |
-| Write of the block | 32 ms (124 ms with the CPU 4 times slower) | 93 ms (397 ms) |
-| Read of the block | 29 ms (113 ms) | 28 ms (111 ms) |
+| | 2.201.1 | 2.202.0 | 2.203.0 |
+| --- | --- | --- | --- |
+| Save file, blank sheet | 20.1 MB | 15.0 MB | 7.9 MB |
+| Save file, 13 characters | 23.0 MB | 17.6 MB | 10.5 MB |
+| The data block in the blank Save | 15.07 MB | 9.96 MB | 2.86 MB |
+| Save, blank sheet | 300 ms, 4 passes through the block | 354 ms, 5 passes | 634 ms, 5 passes |
+| Write of the block | 32 ms (124 ms with the CPU 4 times slower) | 93 ms (397 ms) | 342 ms (1,362 ms) |
+| Read of the block | 29 ms (113 ms) | 28 ms (111 ms) | 57 ms (242 ms) at a load, 91 ms (343 ms) at each other reader |
+
+The time from the start of a load to the end of init, for the 2.203.0 build with its block in each form: medians of six reopens, two rounds, at a load average of 2.7. The column for fflate is from the run before, at a load average of 3.8, in which `init` read the gzip with fflate.
+
+| | Plain | Form S | Form G | Form G, read with fflate |
+| --- | --- | --- | --- | --- |
+| Chromium | 256 and 244 ms | 176 and 176 ms | 174 and 167 ms | 217 and 210 ms |
+| WebKit | 222 and 226 ms | 200 and 199 ms | 168 and 172 ms | 297 and 292 ms |
+| Firefox | 232 and 232 ms | 212 and 213 ms | 277 and 285 ms | 286 and 288 ms |
 
 - The write packs the block, reads the packed text back with the reader of a load, and compares the result with the data. A difference gives the plain block, and so does an error in the pack or in the reader.
 - The block of the open page keeps the plain form, and so does the copy in localStorage. A file gets the smaller form: a Save, the blank sheet, the export of one character, and the file of an update that a copy from 2.202.0 or later starts. An older copy writes the file of its update with its own code, so that file holds the plain block until the next Save.
 - Fixed: a text with the end tag of a script element, in a field of a character or in a homebrew source, cut the data of a saved file short. A character text gave a file with no characters, and a homebrew text a file with no books. With `<!--` and `<script` in the text too, the load did not end. Each writer now puts `<` into the data of a file as its JSON escape. The published block holds no `<`, so its size is the same.
 - "Import files…" takes the data block of another sheet in each form.
-- `tests/test_savefile.py` has the part `pack` (26 checks, 2.201.0 fails) and the part `write` (16 checks, and 2.201.1 fails each one but "no page error" and "control"). `tests/plain_block.sh` and the pre-commit hook keep the published block in the plain form.
+- 2.203.0: the browser's `CompressionStream` makes the gzip of the text of form S (150 to 225 ms in the three engines, and 252 to 352 ms with fflate). fflate makes it in a browser with no such class (Safari before 16.4, Firefox before 113), after an error, and after 8 seconds with no result. The writer then reads the gzip back with fflate, and the result must be the text of form S, character for character. A difference or an error gives form S. No step after the first wait reads the data: a test changes the data while the gzip runs, and the file gets form G with the data from before.
+- 2.203.0: `init` reads form G with the browser's `DecompressionStream` (18 to 40 ms for the gzip, where fflate takes 59 to 133 ms). That reader is asynchronous, so each other reader of the block keeps fflate. A browser with no such class, an error, and 3 seconds with no result give the read to fflate.
+- `tests/test_savefile.py` has the part `pack` (26 checks, 2.201.0 fails), the part `write` (22 checks) and the part `load` (6 checks). 2.202.0 fails 18 checks of `write` and the 2 new checks of `load`. It passes "no page error", "control", the script end tag and "Import files…". Five builds with one planted fault each fail their part: no time limit of the read, no fall back of the read, no time limit of the gzip, no check of the gzip, and no check of the length together with a check that reads the data after the wait. Without the check of the gzip, the writer gave a gzip with wrong bytes as the text for a file. `tests/plain_block.sh` and the pre-commit hook keep the published block in the plain form.
 - A release before 2.201.1 opens a file in a smaller form with no books. Thus the site must not go back to a release before 2.201.1.
-- Not verified: the time and the memory of the pack on a phone.
+- The full suite found four checks in `test_saveas.py`, `test_landing.py` and `test_phone.py` that used a file size of more than 10 MB as the sign of a full sheet. Each failed on a file of 7.9 to 8.1 MB. They now compare the number of spells in the block of the file (`spells_in` of `tests/edlib.py`, the outside reader) with the number in the open sheet. A Save that writes no source data is 5.07 MB, and it fails each of the four.
+- Not verified: Safari itself, and a phone. The WebKit of the tests is the Playwright build on macOS, and the CPU that is 4 times slower is the only stand-in for a phone.
 
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
-- Release C of `plans/save-file-one-copy.md` is not built: gzip of the packed block. The plan's measurement puts the block at 2.9 MB with it, and a Save of a blank sheet at approximately 8 MB.
+- A file in form G loads approximately 70 ms slower than a file in form S in Firefox (277 and 285 ms against 212 and 213 ms), with each of the two readers. The gzip read is 40 ms there, and the parse of the text in it is 37 ms.
+- `Uint8Array.fromBase64` reads the base64 of form G in 0 to 2 ms, where the loop of `bytesOfB64` takes 4 to 8 ms (three engines). The page does not use it: a second path, for 2 to 4 percent of a load.
+- The check of the gzip at a Save reads it with fflate: 62 ms in Chromium, 140 ms in WebKit and 72 ms in Firefox. The browser's reader takes 18 to 40 ms. But then no check covers fflate, which reads the block of the open file at each Save and at each synchronous reader.
 - A Save makes a JSON copy of the loaded data inside the update merge (`additiveMergeSources`). That copy is 2 of the 5 passes through the block, 29.8 M of their 61.2 M characters.
 - A Save holds the race lists of each book a second time (`bookRaces`, 172 KB) when the block of the open file holds that key, as the published file does (measured: two Saves from it, 15,062,079 characters each, and 14,890,029 after a blank sheet download). Only the file of an update needs the key.
 

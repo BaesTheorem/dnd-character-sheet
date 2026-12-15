@@ -5,6 +5,7 @@ Usage: python3 tests/test_landing.py [test names...]   (no names = all; names ar
 import asyncio, hashlib, os, re, shutil, socket, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
+from edlib import spells_in
 
 ROOT = str(Path(__file__).resolve().parents[1])
 OUT = ROOT + "/tmp/test-out"   # tmp/ is gitignored
@@ -234,7 +235,8 @@ async def t_returning(pw):
     res = await page.evaluate("""() => { const w = window.__pick.written, tag = /<html[^>]*>/.exec(w)[0], doc = new DOMParser().parseFromString(w, 'text/html');
         return { tag, hero: w.includes('Test Hero'), transient: doc.querySelectorAll('[data-transient]').length > 0, shot: !!doc.querySelector('#landing .lp-shot img'), manifestLink: !!doc.querySelector('link[rel=manifest], link[rel=apple-touch-icon]'),
                  doneLeft: [...doc.querySelectorAll('#landing .lp-done')].some(e => e.textContent), msg: document.querySelector('#landing .lp-desk .lp-done').textContent, len: w.length }; }""")
-    check("returning: the saved file holds the character", res["hero"] and res["len"] > 10_000_000, res["len"])
+    in_file, in_page = spells_in(await page.evaluate("window.__pick.written")), await page.evaluate("DATA.spells.length")
+    check("returning: the saved file holds the character and the source data", res["hero"] and in_file == in_page > 0, (res["len"], in_file, in_page))
     check("returning: the saved file carries no landing state (classes, picture, manifest link, messages)", "landing" not in res["tag"] and "lp-" not in res["tag"] and not res["transient"] and not res["shot"] and not res["manifestLink"] and not res["doneLeft"], res)
     check("returning: the page says what was saved and what to do next", res["msg"] == "Saved “My party.html” with 1 character inside. Open that file from now on.", res["msg"])
     saved = f"{OUT}/t-returning-saved.html"

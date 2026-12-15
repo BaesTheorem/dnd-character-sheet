@@ -5,8 +5,9 @@ It loads the page headless in a scratch browser profile and prints:
            and the functions that hold the most time in a reopen
   compute  milliseconds for one recompute of each character, and the functions that hold the most time
   save     milliseconds for the Save file, its size, and what the megabytes are (sources, portraits, per-book copies)
-  block    the data block as a file gets it (plans/save-file-one-copy.md): its size in the plain form and in the smaller
-           form, and milliseconds for the write (JSON text, pack, pack with the check of the reader) and for the read
+  block    the data block as a file gets it (plans/save-file-one-copy.md): its size in the plain form and in the two
+           smaller forms, and milliseconds for the write (JSON text, pack, gzip, the writer with its check) and for the
+           read (form G two times: with the gzip reader of the browser, as a load reads it, and with fflate)
 A saved copy is copied to a temporary folder first, so the original file gets no write. A recompute runs on each
 keystroke in each field, so the compute line is the typing delay.
 
@@ -54,12 +55,15 @@ SAVE = """async () => { window.__big.length = 0; const a = performance.now(), b 
     raw: size((sd._meta || {}).raw), portraits, copies, chars: b.count, passes}; }"""
 
 # The write and the read of the data block, each as the median of five runs. null for a build with no writer of the smaller form.
-BLOCK = """() => { if (typeof packBlock !== 'function' || typeof blockText !== 'function') return null;
-  const data = readBlock(document.getElementById('source-data'));
-  const med = f => { const ts = []; let out; for (let i = 0; i < 5; i++) { const a = performance.now(); out = f(); ts.push(performance.now() - a); } ts.sort((x, y) => x - y); return [ts[2], out]; };
-  const [tPlain, plain] = med(() => JSON.stringify(data)), [tPack, packed] = med(() => packBlock(data)), [tText, text] = med(() => blockText(data));
-  const [tRead] = med(() => JSON.parse(plain)), [tSmall] = med(() => unpackBlock(JSON.parse(packed || plain)));
-  return {plain: plain.length, small: (packed || '').length, wrote: text === packed ? 'S' : text === plain ? 'plain' : 'other', tPlain, tPack, tText, tRead, tSmall}; }"""
+BLOCK = """async () => { if (typeof packBlock !== 'function' || typeof blockText !== 'function') return null;
+  const data = readBlock(document.getElementById('source-data')), gz = typeof gzipBlock === 'function';
+  const med = async f => { const ts = []; let out; for (let i = 0; i < 5; i++) { const a = performance.now(); out = await f(); ts.push(performance.now() - a); } ts.sort((x, y) => x - y); return [ts[2], out]; };
+  const [tPlain, plain] = await med(() => JSON.stringify(data)), [tPack, packed] = await med(() => packBlock(data)), [tText, text] = await med(() => blockText(data));
+  const [tGzip, zipped] = gz && packed ? await med(() => gzipBlock(packed)) : [0, ''];
+  const [tRead] = await med(() => JSON.parse(plain)), [tSmall] = await med(() => unpackBlock(JSON.parse(packed || plain))), [tZipped] = zipped ? await med(() => unpackBlock(JSON.parse(zipped))) : [0];
+  const [tLoad] = zipped && typeof gunzipBlock === 'function' ? await med(async () => unpackBlock(await gunzipBlock(JSON.parse(zipped)))) : [0];
+  return {plain: plain.length, small: (packed || '').length, zipped: zipped.length, wrote: text === plain ? 'plain' : text === packed ? 'S' : text.startsWith('{"$z":') ? 'G' : 'other',
+    tPlain, tPack, tGzip, tText, tRead, tSmall, tZipped, tLoad}; }"""
 
 
 def top_self(profile, n=3, as_ms=False):
@@ -104,8 +108,9 @@ async def load_seconds(pw, profile, url, rate=1):
 
 
 def block_text(r):
-    return (f"write: JSON text {r['tPlain']:.0f} ms, pack {r['tPack']:.0f} ms, pack and check {r['tText']:.0f} ms | "
-            f"read: plain {r['tRead']:.0f} ms, form S {r['tSmall']:.0f} ms")
+    gzip, zipped = (f", gzip {r['tGzip']:.0f} ms", f", form G {r['tLoad']:.0f} ms at a load and {r['tZipped']:.0f} ms with fflate") if r["zipped"] else ("", "")
+    return (f"write: JSON text {r['tPlain']:.0f} ms, pack {r['tPack']:.0f} ms{gzip}, the writer with its check {r['tText']:.0f} ms | "
+            f"read: plain {r['tRead']:.0f} ms, form S {r['tSmall']:.0f} ms{zipped}")
 
 
 def pass_text(passes):
@@ -161,7 +166,8 @@ async def run(args):
                 else:
                     await cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
                     r4 = await page.evaluate(BLOCK)
-                    print(f"block    plain {r['plain'] / 1e6:.2f} MB, form S {r['small'] / 1e6:.2f} MB, and a file gets form {r['wrote']} | {block_text(r)}")
+                    zipped = f", form G {r['zipped'] / 1e6:.2f} MB" if r["zipped"] else ""
+                    print(f"block    plain {r['plain'] / 1e6:.2f} MB, form S {r['small'] / 1e6:.2f} MB{zipped}, and a file gets form {r['wrote']} | {block_text(r)}")
                     print(f"         CPU 4 times slower | {block_text(r4)}")
                 await ctx.close()
 
