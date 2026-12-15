@@ -5,24 +5,24 @@ The forward-looking work list for the sheet. Shipped work lives in the in-app ch
 ## Planned
 
 ### Phone layout for play: release 1 SHIPPED 2.169.0 (2026-10-27)
-Direction B from the phone audit. Release 1 shipped Search by box name, play cards that start open and remember their state, unarmored AC with a link when no armor is selected, roomier spell names, and own features above the pickers. Release 2 is a stats bar on every tab, a bottom tab bar, one slim top row, and Core in turn order. Spec, evidence and the player test that judges it: `plans/phone-play-layout.md`. A static mockup comes before any release 2 code.
+Direction B from the phone audit. Release 1 shipped Search by box name, play cards that start open and remember their state, unarmored AC with a link when no armor is selected, roomier spell names, and own features above the pickers. Release 2 is a stats bar on every tab, a bottom tab bar, one slim top row, and Core in turn order. Spec, evidence and the player test that judges it: `plans/phone-play-layout.md`. The static mockup of release 2 is `plans/mockups/phone-core-r2.html` (2026-12-14), with its measurements in the plan. Release 2 code waits for a yes on the mockup.
 
-### Integrations with other tables — SHIPPED 2.153.0 (2026-07-28)
+### Integrations with other tables: SHIPPED 2.153.0 (2026-07-28)
 Settings → Integrations: Beyond20 live-roll bridge (Roll20 / Foundry VTT / Discord), Discord webhook, Foundry `dnd5e` actor export, and importers for D&D Beyond and character-sheet PDFs (MPMB + the official fillable sheet, read directly via DecompressionStream). Follow-ups if wanted:
 - Beyond20's richer roll types (`attack`, `spell-card`) instead of the universal `chat-message`, so a VTT renders a proper attack card rather than a text line.
 - Foundry: match items against the dnd5e compendium so class features and item mechanics come across, not just names and numbers.
-- D&D Beyond fetch is paste-only in practice (no CORS on their character service). A proxy would fix it but would route character data through a third party — not worth it unasked. Their PDF export is not an option either: it carries no form fields and draws every value as vector outlines, so nothing is readable without OCR.
+- D&D Beyond fetch is paste-only in practice (no CORS on their character service). A proxy would fix it but would route character data through a third party, which is not worth it unasked. Their PDF export is not an option either: it carries no form fields and draws every value as vector outlines, so nothing is readable without OCR.
 - Owlbear Rodeo was built and then **removed in 2.156.0**: an extension has to be reachable over the web, and browser storage is per-origin, so an embedded copy could never see the characters in someone's local file. Don't rebuild it without solving that first.
 - Fantasy Grounds XML export, if there's ever a table that needs it. Needs one real exported FG 5E character to derive the node structure.
 
-### 3D dice rolling — SHIPPED 2.138.0–2.140.0 (phases A/B/C, 2026-07-22)
+### 3D dice rolling: SHIPPED 2.138.0 to 2.140.0 (phases A/B/C, 2026-07-22)
 All three phases live: roll engine + click wiring + roll log + plain-dice sidebar (2.138.0), 3D physics overlay with instant fallback under Disable animations / reduced motion / no WebGL (2.139.0), materials + color picker (2.140.0). Plan retained at [`plans/3d-dice-rolling.md`](plans/3d-dice-rolling.md) for the architecture notes. Possible follow-ups if asked: orient face digits upright on settle, d100 as paired d10s in 3D, roll-log entries tap-to-reroll. Ships in three phases (roll engine + log first, 3D second, materials third), each leaving the sheet fully working.
 
-### Per-book source loading pipeline (MPMB-style, no server) — consumer shipped 2.132.0
+### Per-book source loading pipeline (MPMB-style, no server): consumer shipped 2.132.0
 The stripped-file front door is live: an empty `#source-data` shows the sources flag in `mode="load"`, one click opens the native picker, per-book `source-data.json` files merge additively. **Do NOT strip the real `#source-data` until the owner has tested end-to-end and signed off.** Remaining polish once approved:
 - Host the 50 per-book JSON files as GitHub Release assets (the community-index equivalent) so recipients of a stripped file have somewhere to download from.
 - Decide whether the empty-state flag should also link that download URL.
-- 6 adventures have no per-book raw in the shipped bake (Waterdeep DH/DotMM, ToA, IDRotF, WBtW, Kwalish) — they still need a 5etools-server reload to split out.
+- 6 adventures have no per-book raw in the shipped bake (Waterdeep DH/DotMM, ToA, IDRotF, WBtW, Kwalish). They still need a 5etools-server reload to split out.
 
 ### Homebrew Studio: authoring forms for classes + monsters
 Import already covers all 8 content types (spells/items/feats/races/backgrounds/subclasses/classes/monsters) and creatures gained an in-Studio form in 2.123.0; classes still lack an authoring form (import-only). Full monster combat automation is out of scope (stat blocks are display + Companions-picker only).
@@ -91,7 +91,7 @@ Found through the phone mockup, whose sample bard showed advantage on two skills
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
-- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. 4.5 MB of that are long strings that the merged lists hold too. With each long string stored one time, the block is 10.5 MB (2.3 MB gzip against 3.4 MB). This changes the data model and the update merge, so it needs a plan first.
+- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. With each long string stored one time, the block is 9.8 MB, and 2.9 MB after gzip and base64. A Save of a 13-character library goes from 23.4 MB to 18.1 MB or 11.0 MB. The published block must keep its plain form, because an older copy reads it with its own merge. Plan with the measurements and three releases: `plans/save-file-one-copy.md`. It waits for a decision.
 
 ### Load (open)
 
@@ -103,7 +103,7 @@ Found through the phone mockup, whose sample bard showed advantage on two skills
 
 ### Interface (open)
 
-- Phone, first screen: 269 px of 664 hold the toolbar, the rest bar and the tabs. With the update banner and the install hint the number is 475 px. Attacks start 5.1 screens down. Release 2 of the phone plan covers this.
+- Phone, first screen: 269 px of 664 hold the toolbar, the rest bar and the tabs. With the update banner and the install hint the number is 475 px. Attacks start 5.1 screens down. Release 2 of the phone plan covers this, and its mockup puts the third attack of a sample bard at 575 px, where 2.199.1 has it at 3,700 px.
 - Phone: each card heading has `role="button"`, which a heading must not have. On the 13 characters axe-core reports `aria-allowed-role` 101 times and `nested-interactive` 25 times. A real `button` inside the heading clears both. That change belongs to release 2 of the phone plan, and `tests/test_ux.py axe` leaves the two rules out for the phone until then.
 - Desktop at 1440 x 900: the identity block is 208 px high, the tab bar starts at 747 px and the Attacks card at 833 px.
 - Contrast, which needs a palette decision. WCAG AA asks for 4.5:1 and these texts are below it: the card headings (`#a07d22` on white, 3.85), the Create button (white on `#9a7c33`, 3.95), the rest bar label (`#8a6d22` on `#e9eaec`, 4.06), the Heal button (`#2e9e4f` on white, 3.43), the active tab (`#a07d22` on `#e9eaec`, 3.2), the other tabs (`#6a6f78` on `#e9eaec`, 4.19) and the tabs with no content (`#b0b3b8` on `#e9eaec`, 1.74). On white, the gold text passes from `#93721f` and the button gold from `#907430`.
@@ -124,9 +124,9 @@ Found on 2026-12-14, with the sample character of the phone mockup (a Lore bard 
 - A feat from a background is not applied. 13 backgrounds give a feat through the text of their feature, and the builder has no slot for it: Wildspacer (Tough), Astral Drifter (Magic Initiate), Giant Foundling (Strike of the Giants), Rune Carver (Rune Shaper), Gate Warden and Planar Philosopher (Scion of the Outer Planes), the five Strixhaven students (Strixhaven Initiate), and with a choice Ruined (Alert, Skilled or Tough) and Rewarded (Lucky, Magic Initiate or Skilled). Only the hit points of Wildspacer's Tough apply (`hasFeatureNamed` reads "You gain the Tough feat"). A player with Ruined who chose Tough adds a Features card named Tough.
 - Rules that read the Features text for a phrase: `tests/test_named.py` holds the list (13 phrases, for example "dual wielder" and "agonizing blast"). No other feature of a book holds one of them today. A name that is also an ordinary word must go through `hasFeatureNamed`.
 
-Before that list the section was empty. (The 2026-07-17 audit shipped or retired the prior three: Arcane Archer Arcane Shot + Rune Knight rune pickers with save DCs, subclass limited-use resources, rune passives, and Pact of the Talisman shipped in 2.134.0–2.134.3; the `weaponOptions` item was retired because that field doesn't exist in the 5etools schema and Polearm Master was already handled in `FEATURE_ATTACKS`; the natural-weapons/feature-attack-subclasses item had already shipped — Tabaxi/Lizardfolk/etc. bake with structured `naturalWeapons`, and `FEATURE_ATTACKS` covers Soulknife, Armorer, Path of the Beast and more.)
+Before that list the section was empty. (The 2026-07-17 audit shipped or retired the prior three: Arcane Archer Arcane Shot + Rune Knight rune pickers with save DCs, subclass limited-use resources, rune passives, and Pact of the Talisman shipped in 2.134.0 to 2.134.3; the `weaponOptions` item was retired because that field doesn't exist in the 5etools schema and Polearm Master was already handled in `FEATURE_ATTACKS`; the natural-weapons/feature-attack-subclasses item had already shipped: Tabaxi/Lizardfolk/etc. bake with structured `naturalWeapons`, and `FEATURE_ATTACKS` covers Soulknife, Armorer, Path of the Beast and more.)
 
 ## Shelved (design done, deliberately not building yet)
 
 ### Save-in-place (self-overwriting HTML file)
-Feasibility confirmed: the File System Access API (`showSaveFilePicker` + `createWritable()` atomic temp-file swap) works from `file://` in Chrome — the TiddlyWiki saver model. Design when picked up: progressive enhancement (Chromium desktop only; the download flow stays as the fallback), a "Save to this file" item in the ☰ menu, reusing the `btn-savecopy` serializer + `stripTransientChrome`. Constraints: the page cannot auto-obtain a handle to its own file (picker once → cache the handle in the file://-origin IndexedDB; Chrome ~122+ can persist it); sanity-check name/size on `handle.getFile()` before writing; BASE_KEY churn per save is safe (baked roster loads regardless of partition). Playwright can't drive the native picker — verify headed or by mocking the handle. Est. 60–80 lines.
+Feasibility confirmed: the File System Access API (`showSaveFilePicker` + `createWritable()` atomic temp-file swap) works from `file://` in Chrome (the TiddlyWiki saver model). Design when picked up: progressive enhancement (Chromium desktop only; the download flow stays as the fallback), a "Save to this file" item in the ☰ menu, reusing the `btn-savecopy` serializer + `stripTransientChrome`. Constraints: the page cannot auto-obtain a handle to its own file (picker once → cache the handle in the file://-origin IndexedDB; Chrome ~122+ can persist it); sanity-check name/size on `handle.getFile()` before writing; BASE_KEY churn per save is safe (baked roster loads regardless of partition). Playwright can't drive the native picker: verify headed or by mocking the handle. Est. 60 to 80 lines.

@@ -1,0 +1,113 @@
+# A smaller data block in a saved file
+
+Row 7 of the 2026-12-14 audit. This is a plan with measurements. Nothing here is built. It changes the form of the data block in the files that the sheet writes, so it needs a decision first.
+
+## Why
+
+The data block (`#source-data`) holds each book two times. The top-level lists are the merged data that the sheet uses. `_meta.raw` holds the lists of each book again, so that a player can disable or remove one book and the sheet can merge the rest again.
+
+Sizes at 2.199.1:
+
+| File | Size | The block in it |
+|---|---|---|
+| Published `index.html` | 19.7 MB | 14.89 MB, of which `_meta.raw` is 7.80 MB (52 books) |
+| Save of a blank sheet | 20.0 MB | 14.89 MB |
+| Save of a library with 13 characters | 23.4 MB | 15.56 MB, of which 0.66 MB is homebrew |
+
+The download from the site is small already: the site sends gzip, and the block is 3.4 MB in that form. The cost is in each saved file: its size on the disk and in a synced folder.
+
+## What the two copies share
+
+One of the two copies cannot go, because they are not equal:
+
+| Entries of the books | Count | Size |
+|---|---|---|
+| Equal to the merged entry of the same name | 4,914 | 4.29 MB |
+| Same name, other content (the merge changed the entry) | 860 | 1.55 MB |
+| No merged entry of that name (the merge builds the list in another shape) | 9,384 | 1.93 MB |
+
+The long text is what they share. 10,124 strings of 40 characters or more occur more than one time, at 29,997 places.
+
+## Options
+
+Each row is measured on the published block and on a Save of the 13-character library. Times are medians of five runs in headless Chromium on the development laptop, and in parentheses with the CPU 4 times slower. The laptop did other work during the runs (load average 3 to 4), so compare the rows with each other and do not read one number alone.
+
+| Option | Published block | Library Save | Read | Write |
+|---|---|---|---|---|
+| Plain (today) | 14.89 MB | 23.4 MB | parse 35 ms (127 ms) | stringify 28 ms (126 ms) |
+| S: a table of the long strings | 9.79 MB | 18.1 MB | parse 21 ms, unpack 6 ms (87 ms, 24 ms) | pack 63 ms (264 ms) |
+| E: a reference in place of an equal entry | 10.66 MB | not measured | not measured | not measured |
+| G: gzip and base64 of the plain block | 4.53 MB | 12.9 MB | gunzip 123 ms (483 ms), then the parse | stringify, then gzip 263 ms (1,025 ms) |
+| S, then G | 2.86 MB | 11.0 MB | gunzip 61 ms (230 ms), then the read of S | pack, then gzip 161 ms (656 ms) |
+
+A blank sheet goes from 20.0 MB to approximately 14.9 MB with S and to approximately 8.0 MB with S, then G.
+
+- S stores each string of 40 characters or more that occurs more than one time in a table, one time, and puts a short token at each of its places. The reader puts the strings back. The result is equal to the plain block, character for character (checked in Python and in the page, for the published block and for the library with homebrew). The read is faster than today, because the parser has less text. After the read, the two copies share one string in memory, where today they are two.
+- E must know the shape of each list, and a reference from a book entry to a merged entry can point at nothing after a merge that an older build did (a homebrew entry with the name of a book entry). S needs no knowledge of the lists.
+- G is the smallest. The gunzip times in the table are for a synchronous reader in JavaScript ([fflate](https://github.com/101arrowz/fflate), MIT, newest release 0.8.4 of 2026-12-07, measured with 0.8.2, 33 kB for the full build). The browser's own `DecompressionStream` is two times faster (31 ms against 61 ms for S, then G), but it is asynchronous, four readers of the block are synchronous today, and it is absent before Safari 16.4 (2023-03-27) and Firefox 113 (2023-05-09), by MDN's compatibility data. With fflate as the reader, no reader changes to asynchronous and no browser is shut out. The write uses the browser's `CompressionStream` where it exists (the Save is asynchronous already) and `fflate.gzipSync` where it does not (356 ms, 1,424 ms slowed).
+
+## The constraint that decides where a smaller form can go
+
+An older copy updates itself with its own code. `updateApp` gets the published `index.html`, and `mergeUpdatedSources(shipped, user)` of the OLD build reads `shipped._meta.dataVersion` and the top-level lists of the published block.
+
+Checked in the page of two old builds, 2.171.0 and 2.198.2. Each one's own `mergeUpdatedSources` got its own data and a published block that was one data version newer and held one more spell. From the plain form it took the spell and the new data version. From the form `{"$t": …, "$d": …}` it read no data version, kept its own 510 spells, and gave no error. An old copy would thus stay on its old books at each update, with no message.
+
+Thus:
+
+1. The block in the published `index.html` keeps its plain form in each release, with no end date. A test must hold that.
+2. A smaller form can exist only in a file that a build with the reader wrote: a Save, the file that an update writes, the export of one character, a blank sheet download.
+3. The copy in localStorage (`SOURCES_KEY`) stays plain.
+4. The reader ships before the writer. If the writer release is taken back, the release before it still opens the files that the writer made.
+
+## Design
+
+- Form S: `{"$t": [strings], "$d": the block}`. In `$d` a token is a string that starts with U+0001, followed by the index into `$t` in base 36. JSON writes that character as `\u0001`, so the file holds no control character. A real string that starts with U+0001 gets one more U+0001 in front. No string of the block starts with that character today. Keys are never tokens.
+- Form G: `{"$z": "base64 of the gzip of the text of form S"}`.
+- A plain block has no `$t` and no `$z`, so the reader can tell the three forms apart.
+- `unpackBlock(obj)` returns `obj` when it is plain. For form G it reads the text back first. For form S it replaces the tokens in `$d` in place and returns `$d`. `readBlock(el)` is `unpackBlock(JSON.parse(el.textContent))`.
+- Nine places parse the block today, and each one calls `readBlock`: `init`, `reloadSourcesFromStorage`, `clearLoadedBooks`, `awBakedText`, `bakedTextMap`, `bakeAllInto` (the homebrew of the file), `loadMissingBook`, the repair of the Ancestral Weapons text, and the hosted update. The last three read the published file, which is plain. They go through the same function so that one form of call exists.
+- `awBakedText` and `bakedTextMap` read one small map of the block. With form G each call costs a gunzip, so they keep the map after the first read.
+- Two places write the block: `bakeSourceData` (the export of one character and the blank sheet) and `bakeAllInto` (Save and Update). Each one writes `packBlock(data)`.
+- `tests/edlib.py` gets `read_block(html)` for the Python tools and tests that read a saved file. The tools that write the published block (`build-data.py`, the Ancestral Weapons extractors) do not change.
+- fflate goes into the page as vendored code, with its license in the credits and the README.
+
+## Releases
+
+1. Release A, no visible change: the reader of the three forms at the nine places, `edlib.read_block`, and the tests of the reader. Nothing writes a new form.
+2. Release B: the two writers write form S. The release note gives the measured sizes.
+3. Release C: the two writers write form G. Against today, the write of the block takes 0.2 s more on the laptop and approximately 0.8 s more with the CPU 4 times slower.
+
+B and C are separate so that a fault of the string table shows before gzip makes the block unreadable to the eye. Each of the two can be the last one.
+
+## Tests
+
+A new part `pack` in `tests/test_savefile.py`. Each check of a writer release must fail on release A.
+
+- The pack and the unpack give the published block back, character for character. The same for a library with homebrew, and the same through gzip.
+- A string that starts with U+0001 comes back unchanged.
+- A Save holds the new form. The file opens with the same books, and each list is equal to the list before the Save.
+- Each of the nine readers works on a saved file: the Ancestral Weapons text, the condition text, a book that is removed and loaded again, a missing book.
+- A copy with the new form updates from a newer build, and the result opens.
+- A 2.171.0 copy and a 2.199.1 copy update from the working tree (the seam of `tests/test_textfix.py`). The published block is plain, so this is the check that older copies see no change.
+- Guard: the block of `index.html` in the repository has no `$t` and no `$z`. The pre-commit hook refuses a commit that fails this.
+- Rollback: a file that release B or C wrote opens in release A.
+- A browser without `CompressionStream` (the function removed in an init script) writes form G through fflate, and the file opens.
+- `tests/perf.py` prints the size of the block and the time of the pack, of the gzip and of the read.
+
+## What does not change
+
+The published file and its size, the copy in localStorage, the book files of "Export books as JSON", the characters, and the update of an older copy.
+
+## Rejected
+
+- `_meta.raw` as the only copy: the two copies differ in 860 entries, and the merged `itemText` holds more than the books.
+- E, for the two reasons above.
+- A smaller form in the published file, because of the constraint above.
+- `DecompressionStream` as the only reader of form G: four readers would change to asynchronous, and a file from a new browser would not open on an iPad from before 2023.
+
+## Risk
+
+- A rollback to a release before A, after B shipped, leaves saved files that open with no books. The rule is: no rollback past A.
+- The pack and the gzip run on each Save. The table gives their time.
+- Form G is not text. A search in a saved file with a text tool finds no spell name, and a look at the file shows base64.
+- A tool outside this repository that reads the block of a saved file would need the reader. None is known. The integrations read characters only.

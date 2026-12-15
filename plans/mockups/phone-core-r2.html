@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phone layout for play, release 2: mockup of the Core page</title>
+<!--
+  A static mockup for plans/phone-play-layout.md, release 2. It is not app code. The numbers come from a character that
+  the sheet's own builder made (2.199.1), so each value is what the sheet computes. The page draws them from the JSON
+  block at the end. States for a screenshot: #more, #hp, #dark, #y=<px> (scroll), and a combination such as #dark,y=420.
+  Icons of the tab bar and the search button: Material Symbols (Google, Apache License 2.0). The die and the menu icon
+  are the sheet's own.
+-->
+<style>
+  :root{
+    --bg:#e9eaec; --card:#ffffff; --ink:#1d1f23; --muted:#6a6f78; --line:#dadde2; --line2:#9a7c33;
+    --accent:#8a6d22; --accent-soft:#f3eedf; --field:#f5f6f8; --hp:#9e2b25; --on-accent:#ffffff;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  body.dark{
+    --bg:#0c0d0f; --card:#16181c; --ink:#e4e5e8; --muted:#8a8f98; --line:#2c3037; --line2:#c6a458;
+    --accent:#e2c477; --accent-soft:#23262c; --field:#1c1f25; --hp:#e0685f; --on-accent:#1a1a1a;
+  }
+  *{box-sizing:border-box; border-radius:0; box-shadow:none}
+  html{background:var(--bg)}
+  body{margin:0; background:var(--bg); color:var(--ink); font:14px/1.35 var(--font); -webkit-text-size-adjust:100%}
+  button{font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; cursor:pointer; text-align:inherit}
+  svg{display:block}
+  .app{max-width:430px; margin:0 auto; min-height:100vh; padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px))}
+
+  /* ---- one slim top row, then the stats bar. Both stay on screen on every tab ---- */
+  .top{position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line)}
+  .top-row{display:flex; align-items:center; height:44px; padding:0 0 0 12px}
+  .who{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .who b{font-size:16px; font-weight:800; letter-spacing:.01em}
+  .who span{color:var(--muted); font-size:12px; margin-left:8px}
+  .icon-btn{flex:none; width:44px; height:44px; display:inline-flex; align-items:center; justify-content:center}
+  .icon-btn svg{width:22px; height:22px}
+  .stats{display:grid; grid-template-columns:1.45fr 1fr 1fr 1fr 1fr; border-top:1px solid var(--line)}
+  .stat{display:flex; flex-direction:column; align-items:center; justify-content:center; height:52px; gap:1px; border-right:1px solid var(--line)}
+  .stat:last-child{border-right:0}
+  .stat .k{font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .stat .v{font-size:19px; font-weight:800; line-height:1.1; white-space:nowrap}
+  .stat .v small{font-size:12px; font-weight:700; color:var(--muted)}
+  .stat.hp .v{color:var(--hp)}
+  .stat.hp .v .tmp{font-size:11px; font-weight:800; color:var(--accent); margin-left:4px}
+  .badges{display:flex; gap:6px; padding:5px 12px; border-top:1px solid var(--line); background:var(--accent-soft); overflow-x:auto; white-space:nowrap}
+  .badge{font-size:11px; font-weight:700; padding:2px 8px; border:1px solid var(--line2); background:var(--card)}
+  .badge small{font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:5px}
+
+  /* ---- cards. The heading holds a real button, so a screen reader gets a heading and a control ---- */
+  .card{background:var(--card); border:1px solid var(--line); margin:8px; padding:0 12px 4px}
+  .card > h2{margin:0; font-size:11px; letter-spacing:.13em; text-transform:uppercase; font-weight:800; color:var(--accent)}
+  .card > h2 button{display:flex; align-items:center; justify-content:space-between; width:100%; min-height:36px; letter-spacing:inherit; text-transform:inherit; font-weight:inherit}
+  .card > h2 svg{width:18px; height:18px; color:var(--muted); transition:transform .15s}
+  .card > h2 button[aria-expanded="false"] svg{transform:rotate(-90deg)}
+  .card > .body{border-top:1px solid var(--line); padding:8px 0}
+  .card > .body[hidden]{display:none}
+  .sub{font-size:10px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted); margin:12px 0 2px}
+  .sub:first-child{margin-top:2px}
+
+  /* abilities and saves: one 3 by 2 grid, two targets in each cell */
+  .abil{display:grid; grid-template-columns:repeat(3, 1fr); gap:8px}
+  .ab{border:1px solid var(--line); background:var(--field)}
+  .ab-head{display:flex; justify-content:space-between; align-items:baseline; padding:5px 8px 0}
+  .ab-head .n{font-size:10px; letter-spacing:.1em; font-weight:800; color:var(--muted)}
+  .ab-head .s{font-size:11px; color:var(--muted); font-weight:700}
+  .ab-btns{display:grid; grid-template-columns:1fr 1fr}
+  .ab-btns button{height:46px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px}
+  .ab-btns button + button{border-left:1px solid var(--line)}
+  .ab-btns .v{font-size:18px; font-weight:800; line-height:1.1}
+  .ab-btns .k{display:flex; align-items:center; gap:4px; font-size:9px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .dot{flex:none; width:7px; height:7px; border:1.5px solid var(--line2)}
+  .dot.on{background:var(--line2)}
+  .dot.ex{background:var(--line2); outline:1.5px solid var(--line2); outline-offset:1.5px}
+
+  /* actions: the name has the full row, the two rolls are under it */
+  .atk{padding:9px 0; border-bottom:1px solid var(--line)}
+  .atk .nm{font-size:15px; font-weight:700}
+  .atk .row{display:flex; align-items:center; gap:8px; margin-top:6px}
+  .roll{flex:none; min-height:36px; padding:0 10px; border:1.5px solid var(--line2); background:var(--field); font-weight:800; font-size:15px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
+  .roll small{font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+  .atk .note{margin-left:auto; color:var(--muted); font-size:12px; text-align:right; min-width:0}
+  .act{display:flex; align-items:center; min-height:40px; gap:8px; border-bottom:1px solid var(--line)}
+  .act .nm{flex:1; min-width:0; font-weight:600}
+  .act .cost{flex:none; font-size:12px; color:var(--muted)}
+  .last{border-bottom:0}
+
+  /* resources */
+  .res{display:flex; align-items:center; min-height:46px; gap:10px; border-bottom:1px solid var(--line)}
+  .res .nm{flex:1; min-width:0; font-weight:600}
+  .res .nm small{display:block; font-weight:400; font-size:12px; color:var(--muted)}
+  .tag{flex:none; font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); border:1px solid var(--line); padding:2px 5px}
+  .pips{flex:none; display:flex; gap:6px}
+  .pip{width:26px; height:26px; border:1.5px solid var(--line2); background:var(--card)}
+  .pip.used{background:var(--line2)}
+  .step{flex:none; display:flex; align-items:center; border:1.5px solid var(--line2)}
+  .step button{width:34px; height:34px; font-size:18px; font-weight:800; display:flex; align-items:center; justify-content:center; background:var(--field)}
+  .step span{min-width:52px; text-align:center; font-weight:800}
+
+  /* skills in two columns */
+  .skills{display:grid; grid-template-columns:1fr 1fr; column-gap:14px}
+  .sk{display:flex; align-items:center; min-height:34px; gap:7px; border-bottom:1px solid var(--line)}
+  .sk .nm{flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .sk .a{flex:none; font-size:9px; letter-spacing:.06em; color:var(--muted); font-weight:700}
+  .sk .v{flex:none; min-width:24px; text-align:right; font-weight:800}
+  .sk .adv{flex:none; width:14px; height:14px; font-size:9px; font-weight:800; line-height:11px; text-align:center; border:1.5px solid var(--ink); color:var(--ink)}
+  .sk .adv.dis{background:var(--ink); color:var(--card)}
+  .fact{display:flex; gap:10px; padding:8px 0 0; font-size:13px}
+  .fact .k{flex:none; width:58px; font-size:9px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted); padding-top:3px}
+  .fact .t{flex:1; min-width:0}
+  .fact .t b{font-weight:800}
+
+  /* ---- the tab bar, in thumb reach. The dice button is a part of it ---- */
+  .nav{position:fixed; left:0; right:0; bottom:0; z-index:6; max-width:430px; margin:0 auto; background:var(--card); border-top:1px solid var(--line);
+       display:grid; grid-template-columns:repeat(5, 1fr) 60px; padding-bottom:env(safe-area-inset-bottom, 0px)}
+  .nav button{height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.03em; border-top:2px solid transparent}
+  .nav button svg{width:22px; height:22px; fill:currentColor}
+  .nav button.on{color:var(--accent); border-top-color:var(--line2)}
+  .nav .dice{background:var(--accent); color:var(--on-accent); border-top-color:var(--accent)}
+  .nav .dice svg{fill:none}
+
+  /* ---- More, and the hit point panel ---- */
+  .dim{position:fixed; inset:0; z-index:7; background:rgba(12,13,15,.5)}
+  .more{position:fixed; left:0; right:0; bottom:0; z-index:8; max-width:430px; margin:0 auto; background:var(--card); border-top:2px solid var(--line2); padding:4px 10px calc(10px + env(safe-area-inset-bottom, 0px))}
+  .more .grid{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+  .more .grid button{height:46px; padding:0 12px; border:1px solid var(--line); background:var(--field); font-weight:600}
+  .more-head{display:flex; align-items:center; justify-content:space-between}
+  .more-head .sub{margin:0}
+  .more-head button{min-height:40px; padding:0 4px 0 16px; font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--accent)}
+  .more .grid button.go{background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:800}
+  .hp-panel{position:fixed; top:138px; left:8px; right:8px; z-index:8; max-width:414px; margin:0 auto; background:var(--card); border:1.5px solid var(--line2); padding:12px}
+  .hp-panel .line{display:flex; align-items:center; gap:8px}
+  .hp-panel .line + .line{margin-top:10px}
+  .hp-panel .amt{flex:1; height:48px; border:1px solid var(--line); background:var(--field); font-size:22px; font-weight:800; display:flex; align-items:center; padding:0 12px}
+  .hp-panel button.b{flex:none; height:48px; padding:0 16px; font-weight:800; border:1.5px solid var(--line2)}
+  .hp-panel button.dmg{background:var(--hp); border-color:var(--hp); color:#fff}
+  body.dark .hp-panel button.dmg{color:#1a1a1a}
+  .hp-panel .k{font-size:9px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted); width:70px}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="who"><b id="m-name"></b><span id="m-sub"></span></div>
+      <button class="icon-btn" type="button" aria-label="Search"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M781.69-136.92 530.46-388.16q-30 24.77-69 38.77-39 14-80.69 14-102.55 0-173.58-71.01-71.03-71.01-71.03-173.54 0-102.52 71.01-173.6 71.01-71.07 173.54-71.07 102.52 0 173.6 71.03 71.07 71.03 71.07 173.58 0 42.85-14.38 81.85-14.39 39-38.39 67.84l251.23 251.23-42.15 42.16ZM380.77-395.38q77.31 0 130.96-53.66 53.66-53.65 53.66-130.96t-53.66-130.96q-53.65-53.66-130.96-53.66t-130.96 53.66Q196.15-657.31 196.15-580t53.66 130.96q53.65 53.66 130.96 53.66Z"/></svg></button>
+      <button class="icon-btn" type="button" aria-label="Menu"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
+    </div>
+    <div class="stats" id="m-stats"></div>
+    <div class="badges" id="m-badges" hidden></div>
+  </header>
+
+  <main id="m-main"></main>
+</div>
+
+<nav class="nav" aria-label="Pages">
+  <button type="button" class="on" aria-current="page"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M757.77-114.08 638.08-233.16l-88 88-19.54-19.53q-20.69-20.7-20.69-51.23 0-30.54 20.69-51.23l166.31-166.31q20.69-20.69 51.23-20.69 30.53 0 51.23 20.69l19.53 19.54-88 88 119.08 119.69q10.85 10.84 10.85 25.31 0 14.46-10.85 25.3l-41.54 41.54q-10.84 10.85-25.3 10.85-14.47 0-25.31-10.85ZM860-732.46 412.15-284.23l17.31 16.69q20.69 20.69 20.69 51.23 0 30.54-20.69 51.23l-19.54 19.54-88-88-119.69 119.08q-10.84 10.84-25.31 10.84-14.46 0-25.3-10.84L110.08-156q-10.85-10.85-10.85-25.31 0-14.46 10.85-25.31l119.08-119.69-88-88 19.53-19.54q20.7-20.69 51.23-20.69 30.54 0 51.23 20.69l17.08 17.7L728.46-864H860v131.54ZM334-583l23.62-23.38 23-24-23 24L334-583Zm-42.15 42.77L100-732.46V-864h131.54L423-672.15l-42.38 41.77L207-804h-47v47l174 174-42.15 42.77ZM370-327l430-430v-47h-47L323-374l47 47Zm0 0-23.62-23.38L323-374l23.38 23.62L370-327Z"/></svg>Play</button>
+  <button type="button"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M479.23-185.39q-48.38-35.69-104-55.15Q319.62-260 260-260q-36.61 0-71.92 8.11Q152.77-243.77 120-228q-21.38 9.84-40.69-2.93Q60-243.69 60-267.08v-433.53q0-12.93 6.85-23.89 6.84-10.96 19-15.96 40.61-19.77 84.65-29.65Q214.54-780 260-780q58.38 0 113.69 16.54Q429-746.92 480-716.92v459.38q50.62-32 106.81-47.23Q643-320 700-320q34.46 0 65.11 4.85 30.66 4.84 63.35 15.3 4.23 1.16 7.89.2 3.65-.97 3.65-6.35v-449.23q10.38 3.08 20.27 6.85 9.88 3.77 19.27 9.46 10.23 5 15.34 14.61 5.12 9.62 5.12 20.62v435.84q0 23.39-19.89 35.96-19.88 12.58-42.42 3.12-32.38-15.39-67.11-23.31Q735.85-260 700-260q-60 0-116.38 18.88-56.39 18.89-104.39 55.73ZM560-360v-360l200-200v380L560-360Zm-140 73.46v-394.07q-37.61-18.62-77.92-29.01Q301.77-720 260-720q-37 0-70.27 6.81-33.27 6.81-62.42 18.88-3.08 1.16-5.19 3.27-2.12 2.12-2.12 5.19v381.23q0 5.39 3.65 6.35 3.66.96 7.89-.58 29.61-10.69 61.04-15.92Q224-320 260-320q44.85 0 85.69 9.27 40.85 9.27 74.31 24.19Zm0 0v-394.07 394.07Z"/></svg>Spells</button>
+  <button type="button"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143Zm-91 125.46 57.31-246.77-191.46-165.92 252.61-21.92L480-828.84l98.54 232.69 252.61 21.92-191.46 165.92L697-161.54 480-292.46 263-161.54ZM480-470Z"/></svg>Features</button>
+  <button type="button"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M252.31-100q-29.92 0-51.12-21Q180-142 180-171.15v-460.77q0-53.31 34-93.39 34-40.07 86-50.61V-860h100v80h160v-80h100v84.08q52 10.54 86 50.61 34 40.08 34 93.39v460.77Q780-142 758.81-121q-21.2 21-51.12 21H252.31Zm0-60h455.38q5.39 0 8.85-3.27t3.46-7.88v-460.77q0-36.46-26.38-62.27Q667.23-720 630-720H330q-37.23 0-63.62 25.81Q240-668.38 240-631.92v460.77q0 4.61 3.46 7.88 3.46 3.27 8.85 3.27Zm340-168.46h60v-138.46H307.69v60h284.62v78.46ZM480-440Z"/></svg>Gear</button>
+  <button type="button" id="m-more-btn" aria-haspopup="true"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M249.23-420q-24.75 0-42.37-17.63-17.63-17.62-17.63-42.37 0-24.75 17.63-42.37Q224.48-540 249.23-540q24.75 0 42.38 17.63 17.62 17.62 17.62 42.37 0 24.75-17.62 42.37Q273.98-420 249.23-420ZM480-420q-24.75 0-42.37-17.63Q420-455.25 420-480q0-24.75 17.63-42.37Q455.25-540 480-540q24.75 0 42.37 17.63Q540-504.75 540-480q0 24.75-17.63 42.37Q504.75-420 480-420Zm230.77 0q-24.75 0-42.38-17.63-17.62-17.62-17.62-42.37 0-24.75 17.62-42.37Q686.02-540 710.77-540q24.75 0 42.37 17.63 17.63 17.62 17.63 42.37 0 24.75-17.63 42.37Q735.52-420 710.77-420Z"/></svg>More</button>
+  <button type="button" class="dice" aria-label="Dice"><svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.5 17.5,6 17.5,14 10,18.5 2.5,14 2.5,6" stroke="currentColor" stroke-width="1.6"/></svg>Dice</button>
+</nav>
+
+<div class="dim" id="m-dim" hidden></div>
+<div class="more" id="m-more" role="dialog" aria-label="More" hidden>
+  <div class="more-head"><span class="sub">Pages</span><button type="button" id="m-more-x">Close</button></div>
+  <div class="grid"><button type="button">Background</button><button type="button">Backstory</button><button type="button">Notes</button><button type="button">Companions</button><button type="button">Mini</button><button type="button">Session Log</button></div>
+  <div class="sub">Rest</div>
+  <div class="grid"><button type="button">Short rest</button><button type="button">Long rest</button></div>
+  <div class="sub">Character</div>
+  <div class="grid"><button type="button" class="go">Save</button><button type="button">Edit Character</button><button type="button">Print / PDF</button><button type="button">Settings</button></div>
+</div>
+<div class="hp-panel" id="m-hp" role="dialog" aria-label="Hit points" hidden>
+  <div class="line"><div class="amt" id="m-hp-amt">7</div><button type="button" class="b dmg">Damage</button><button type="button" class="b">Heal</button></div>
+  <div class="line"><span class="k">Temp HP</span><div class="amt" style="height:40px; font-size:16px" id="m-hp-tmp"></div><span class="k" style="width:auto" id="m-hp-max"></span></div>
+</div>
+
+<script type="application/json" id="m-data">{"name":"Sable Venn","sub":"Half-Elf · Bard 5 (College of Lore)","hp":{"cur":"31","max":"38","temp":"5"},"ac":"14","init":"+3","speed":"30 ft","dc":"15","badges":[["Concentration","Faerie Fire"]],"abilities":[{"k":"STR","name":"Strength","score":"8","mod":"-1","save":"-1","prof":false},{"k":"DEX","name":"Dexterity","score":"16","mod":"+3","save":"+6","prof":true},{"k":"CON","name":"Constitution","score":"14","mod":"+2","save":"+2","prof":false},{"k":"INT","name":"Intelligence","score":"10","mod":"+0","save":"+0","prof":false},{"k":"WIS","name":"Wisdom","score":"12","mod":"+1","save":"+1","prof":false},{"k":"CHA","name":"Charisma","score":"18","mod":"+4","save":"+7","prof":true}],"attacks":[{"name":"Rapier","kind":"Hit","bonus":"+6","dmg":"1d8+3 piercing","note":"Melee"},{"name":"Dagger","kind":"Hit","bonus":"+6","dmg":"1d4+3 piercing","note":"20/60 ft"},{"name":"Shortbow","kind":"Hit","bonus":"+6","dmg":"1d6+3 piercing","note":"80/320 ft"},{"name":"Vicious Mockery","kind":"Save","bonus":"WIS 15","dmg":"2d4 psychic","note":"60 ft"},{"name":"Unarmed Strike","kind":"Hit","bonus":"+2","dmg":"0 bludgeoning","note":"Melee"}],"taskAttack":2,"bonus":[["Bardic Inspiration","3 of 4 left"],["Healing Word","1st-level slot"]],"reactions":[["Cutting Words","Uses Bardic Inspiration"],["Feather Fall","1st-level slot"]],"resources":[{"name":"Spell slots, 1st level","max":4,"used":2,"rest":"Long rest"},{"name":"Spell slots, 2nd level","max":3,"used":1,"rest":"Long rest"},{"name":"Spell slots, 3rd level","max":2,"used":0,"rest":"Long rest"},{"name":"Bardic Inspiration (d8)","max":4,"used":1,"rest":"Short rest"},{"name":"Hit Dice","sub":"1d8+2 each","max":5,"used":0,"rest":"Long rest"}],"skills":[{"name":"Acrobatics","ab":"DEX","mod":"+6","adv":"","prof":1},{"name":"Animal Handling","ab":"WIS","mod":"+1","adv":"","prof":0},{"name":"Arcana","ab":"INT","mod":"+3","adv":"","prof":1},{"name":"Athletics","ab":"STR","mod":"-1","adv":"","prof":0},{"name":"Deception","ab":"CHA","mod":"+7","adv":"","prof":1},{"name":"History","ab":"INT","mod":"+3","adv":"","prof":1},{"name":"Insight","ab":"WIS","mod":"+4","adv":"","prof":1},{"name":"Intimidation","ab":"CHA","mod":"+4","adv":"","prof":0},{"name":"Investigation","ab":"INT","mod":"+3","adv":"","prof":1},{"name":"Medicine","ab":"WIS","mod":"+1","adv":"","prof":0},{"name":"Nature","ab":"INT","mod":"+0","adv":"","prof":0},{"name":"Perception","ab":"WIS","mod":"+7","adv":"","prof":2},{"name":"Performance","ab":"CHA","mod":"+7","adv":"","prof":1},{"name":"Persuasion","ab":"CHA","mod":"+10","adv":"","prof":2},{"name":"Religion","ab":"INT","mod":"+0","adv":"","prof":0},{"name":"Sleight of Hand","ab":"DEX","mod":"+3","adv":"","prof":0},{"name":"Stealth","ab":"DEX","mod":"+6","adv":"","prof":1},{"name":"Survival","ab":"WIS","mod":"+1","adv":"","prof":0}],"passive":[["Perception","17"],["Investigation",13],["Insight",14]],"senses":["Darkvision 60 ft"],"profs":[["Armor","Light"],["Weapons","Simple, Hand Crossbows, Longswords, Rapiers, Shortswords"],["Tools","Lute, Flute, Drum, Disguise Kit, Viol"],["Languages","Common, Sylvan, Dwarvish"]],"identity":[["Race","Half-Elf"],["Background","Entertainer"],["Alignment","Chaotic Good"],["Experience","0"]]}</script>
+<script>
+(function(){
+  var C = JSON.parse(document.getElementById("m-data").textContent), $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]; }); };
+  var CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  $("m-name").textContent = C.name; $("m-sub").textContent = C.sub;
+  $("m-stats").innerHTML =
+    '<button type="button" class="stat hp" id="m-hp-btn" data-task="hp" aria-label="Hit points ' + esc(C.hp.cur) + ' of ' + esc(C.hp.max) + '"><span class="k">Hit points</span><span class="v">' + esc(C.hp.cur) + '<small>/' + esc(C.hp.max) + '</small>' + (C.hp.temp ? '<span class="tmp">+' + esc(C.hp.temp) + '</span>' : '') + '</span></button>' +
+    [["AC", C.ac, "ac"], ["Init", C.init, ""], ["Speed", C.speed, ""], [C.dc ? "Spell DC" : "Prof", C.dc || C.pb, C.dc ? "dc" : ""]].map(function(s){
+      return '<button type="button" class="stat"' + (s[2] ? ' data-task="' + s[2] + '"' : '') + '><span class="k">' + s[0] + '</span><span class="v">' + esc(s[1]) + '</span></button>'; }).join("");
+  if((C.badges || []).length){ $("m-badges").hidden = false; $("m-badges").innerHTML = C.badges.map(function(b){ return '<span class="badge"><small>' + esc(b[0]) + '</small>' + esc(b[1]) + '</span>'; }).join(""); }
+
+  var card = function(id, title, body, open){
+    return '<section class="card" id="' + id + '"><h2><button type="button" aria-expanded="' + (open ? "true" : "false") + '" aria-controls="' + id + '-b">' + esc(title) + CHEV + '</button></h2><div class="body" id="' + id + '-b"' + (open ? "" : " hidden") + '>' + body + '</div></section>'; };
+  var dot = function(p){ return '<span class="dot' + (p === 2 ? " ex" : p ? " on" : "") + '"></span>'; };
+
+  var abil = '<div class="abil">' + C.abilities.map(function(a){
+    return '<div class="ab"><div class="ab-head"><span class="n">' + esc(a.k) + '</span><span class="s">' + esc(a.score) + '</span></div><div class="ab-btns">' +
+      '<button type="button" aria-label="' + esc(a.name) + ' check ' + esc(a.mod) + '"><span class="v">' + esc(a.mod) + '</span><span class="k">Check</span></button>' +
+      '<button type="button"' + (a.k === "DEX" ? ' data-task="save"' : '') + ' aria-label="' + esc(a.name) + ' saving throw ' + esc(a.save) + '"><span class="v">' + esc(a.save) + '</span><span class="k">' + dot(a.prof ? 1 : 0) + 'Save</span></button>' +
+      '</div></div>'; }).join("") + '</div>';
+
+  var rows = function(list, cls){ return list.map(function(x, i){ return x.replace('class="' + cls + '"', 'class="' + cls + (i === list.length - 1 ? " last" : "") + '"'); }).join(""); };
+  var acts = '<div class="sub">Attacks</div>' + rows(C.attacks.map(function(a, i){
+      return '<div class="atk"' + (i === C.taskAttack ? ' data-task="attack"' : '') + '><div class="nm">' + esc(a.name) + '</div><div class="row">' +
+        (a.bonus ? '<button type="button" class="roll"><small>' + esc(a.kind || "Hit") + '</small>' + esc(a.bonus) + '</button>' : '') +
+        (a.dmg ? '<button type="button" class="roll"><small>Dmg</small>' + esc(a.dmg) + '</button>' : '') +
+        '<span class="note">' + esc(a.note || "") + '</span></div></div>'; }), "atk");
+  [["Bonus actions", C.bonus], ["Reactions", C.reactions]].forEach(function(g){
+    if(!(g[1] || []).length) return;
+    acts += '<div class="sub">' + g[0] + '</div>' + rows(g[1].map(function(x){ return '<button type="button" class="act" style="width:100%"><span class="nm">' + esc(x[0]) + '</span><span class="cost">' + esc(x[1] || "") + '</span></button>'; }), "act"); });
+
+  var res = rows(C.resources.map(function(r){
+    var ctl = r.max <= 6
+      ? '<span class="pips" role="group" aria-label="' + esc(r.name) + '">' + Array.apply(null, Array(r.max)).map(function(_, i){ return '<button type="button" class="pip' + (i < r.used ? " used" : "") + '" aria-pressed="' + (i < r.used) + '" aria-label="Use ' + (i + 1) + '"></button>'; }).join("") + '</span>'
+      : '<span class="step"><button type="button" aria-label="One less">&minus;</button><span>' + (r.max - r.used) + ' / ' + r.max + '</span><button type="button" aria-label="One more">+</button></span>';
+    var left = r.max <= 6 ? '<span class="left">' + (r.max - r.used) + ' of ' + r.max + ' left</span>' : '';
+    var tail = r.sub || (r.rest ? r.rest.toLowerCase() : '');
+    return '<div class="res"><span class="nm">' + esc(r.name) + '<small>' + left + (left && tail ? ' &middot; ' : '') + esc(tail) + '</small></span>' + ctl + '</div>'; }), "res");
+
+  var skills = '<div class="skills">' + C.skills.map(function(s){
+      return '<button type="button" class="sk">' + dot(s.prof) + '<span class="nm">' + esc(s.name) + '</span><span class="a">' + esc(s.ab) + '</span><span class="v">' + esc(s.mod) + '</span>' + (s.adv ? '<span class="adv ' + s.adv + '" title="' + (s.adv === "adv" ? "Advantage" : "Disadvantage") + '">' + (s.adv === "adv" ? "A" : "D") + '</span>' : '') + '</button>'; }).join("") + '</div>' +
+    '<div class="fact"><span class="k">Passive</span><span class="t">' + C.passive.map(function(p){ return esc(p[0]) + ' <b>' + esc(p[1]) + '</b>'; }).join(" &middot; ") + '</span></div>' +
+    '<div class="fact" data-task="darkvision"><span class="k">Senses</span><span class="t">' + esc(C.senses.join(", ") || "None") + '</span></div>';
+
+  var profs = C.profs.map(function(p){ return '<div class="fact"><span class="k">' + esc(p[0]) + '</span><span class="t">' + esc(p[1]) + '</span></div>'; }).join("");
+  var ident = C.identity.map(function(p){ return '<div class="fact"><span class="k">' + esc(p[0]) + '</span><span class="t">' + esc(p[1]) + '</span></div>'; }).join("");
+
+  $("m-main").innerHTML = card("c-abil", "Abilities and saves", abil, true) + card("c-act", "Actions", acts, true) + card("c-res", "Resources", res, true) +
+    card("c-skill", "Skills", skills, true) + card("c-prof", "Proficiencies", profs, true) + card("c-id", "Identity", ident, false);
+
+  document.addEventListener("click", function(e){
+    var h = e.target.closest(".card > h2 button"), p = e.target.closest(".pip");
+    if(h){ var open = h.getAttribute("aria-expanded") !== "true"; h.setAttribute("aria-expanded", open); $(h.getAttribute("aria-controls")).hidden = !open; return; }
+    if(p){ p.classList.toggle("used"); p.setAttribute("aria-pressed", p.classList.contains("used"));
+      var g = p.closest(".res"), n = g.querySelectorAll(".pip").length, l = g.querySelector(".left"); if(l) l.textContent = (n - g.querySelectorAll(".pip.used").length) + " of " + n + " left"; return; }
+    if(e.target.closest("#m-more-btn")){ show("more"); return; }
+    if(e.target.closest("#m-hp-btn")){ show("hp"); return; }
+    if(e.target.closest("#m-dim") || e.target.closest("#m-more-x")) show("");
+  });
+  function show(what){ $("m-more").hidden = what !== "more"; $("m-hp").hidden = what !== "hp"; $("m-dim").hidden = !what;
+    if(what === "hp") $("m-hp").style.top = Math.round(document.querySelector(".top").getBoundingClientRect().bottom + 8) + "px"; }
+  $("m-hp-tmp").textContent = C.hp.temp || "0"; $("m-hp-max").textContent = "Max " + C.hp.max;
+  (location.hash.slice(1).split(",")).forEach(function(s){
+    if(s === "more" || s === "hp") show(s);
+    if(s === "dark") document.body.classList.add("dark");
+    if(s.indexOf("y=") === 0) window.scrollTo(0, +s.slice(2));
+  });
+})();
+</script>
+</body>
+</html>
