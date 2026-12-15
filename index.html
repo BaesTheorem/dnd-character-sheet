@@ -2692,7 +2692,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.199.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.199.1", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3955,11 +3955,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v696 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v697 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.199.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.199.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3967,6 +3967,11 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v697", semver:"2.199.1", items:[
+      "Fixed: the Tough feat was applied to characters that do not have it. The sheet looked for the word in the Features text, so a Lizardfolk (\"tough, scaly skin\") and a barbarian with the Bear totem (\"tough enough\") got 2 extra hit points for each level. When such a character opens in this version, its hit point maximum goes down to the correct number, and its current hit points follow if they were higher. A character with the feat keeps the hit points, and so does one with the Wildspacer background, which gives the feat.",
+      "Fixed: a character with the Entertainer background got advantage on Deception and Performance, on the sheet and in the dice roller. The routine table of the background has the word Actor, and the sheet read it as the Actor feat.",
+      "Fixed: a cleric with Blessed Strikes got the Wisdom modifier on cantrip damage. The text of Blessed Strikes names Potent Spellcasting as the feature that it replaces, and the sheet read that as the feature itself."
+    ]},
     {v:"v696", semver:"2.199.0", items:[
       "Undo for a delete. When you delete an inventory or equipment row, an attack, a limited feature, a spell, a feature card, a companion, an infusion, a typed defense, the portrait, or a session, an entry or a tracker of the Session Log, a bar at the bottom of the page names it and offers Undo for 12 seconds. Deletes stack: Undo brings back the last one, then the one before it, 10 at most. Ctrl+Z (⌘Z on a Mac) does the same when the cursor is not in a field. The offer ends when you change something else on the sheet.",
       "Portraits take less room. The sheet now keeps a portrait at 1024 px on its long side, and the first Save in this version does that for the portraits your library already holds. A library of 13 characters with portraits goes from 40.6 MB to 23.4 MB. A small picture, an animated one and one that a smaller copy would not improve keep their bytes. \"Download image\" (before: \"Download original\") gives the stored copy, so keep your own file if you want the full-size picture. The files of an older Save still hold the originals.",
@@ -5729,8 +5734,7 @@
   // Returns {total, parts:[{label, amt}]} for the given character level (HP is counted per level, like Con).
   function hpFeatureBonus(lvl){
     lvl = lvl || 0; const parts = [], featText = ($("features").value || ""), race = ($("race").value || "");
-    const hasFeat = re => (asiChoices||[]).some(s => re.test(s.feat||"")) || re.test(featText);
-    if(hasFeat(/\btough\b/i)) parts.push({label:"Tough", amt: 2*lvl});                                  // Tough feat: +2 HP/level
+    if(hasFeatureNamed("Tough")) parts.push({label:"Tough", amt: 2*lvl});                              // Tough feat: +2 HP/level
     if((/dwarf/i.test(race) && /hill/i.test(race)) || /dwarven toughness/i.test(featText)) parts.push({label:"Dwarven Toughness", amt: lvl});   // Hill Dwarf: +1 HP/level
     const sorc = (charClasses||[]).find(c => /sorcerer/i.test(c.name||""));                             // Draconic Bloodline: +1 HP per sorcerer level
     if((sorc && /draconic/i.test(sorc.sub||"")) || /draconic resilience/i.test(featText)) parts.push({label:"Draconic Resilience", amt: sorc ? (sorc.level||0) : lvl});
@@ -10520,7 +10524,7 @@
     const featText = ($("features").value || ""), has = re => re.test(featText);
     const type = ((d.dmg.type)||"").toLowerCase(), nm = (d.name||"").toLowerCase();
     if(/evoc/i.test(d.school||"") && (hasSubclassLvl(/wizard/i, /evocation/i, 10) || has(/empowered evocation/i)) && modOf("int") > 0){ mod += modOf("int"); sources.push("Empowered Evocation"); }   // School of Evocation feature (not all wizards)
-    if(d.level === 0 && has(/potent spellcasting/i) && modOf("wis") > 0){ mod += modOf("wis"); sources.push("Potent Spellcasting"); }
+    if(d.level === 0 && hasFeatureNamed("Potent Spellcasting") && modOf("wis") > 0){ mod += modOf("wis"); sources.push("Potent Spellcasting"); }   // by name: the text of Blessed Strikes says which feature it replaces
     if(nm === "eldritch blast" && has(/agonizing blast/i) && modOf("cha") > 0){ mod += modOf("cha"); sources.push("Agonizing Blast"); }
     if(lvlRe(/sorcerer/i) >= 6 && has(/elemental affinity/i) && modOf("cha") > 0){ const el = draconicElement(); if(el && el === type){ mod += modOf("cha"); sources.push("Elemental Affinity"); } }
     return {mod, sources};
@@ -11441,7 +11445,7 @@
     const has = re => re.test(feats);
     if(/barbarian/.test(cls)) out.push({kind:'adv', targets:['skill:athletics','save:str'], note:'while raging (not in heavy armor)'});   // Rage
     if(/gnome/.test(race) || /gnome cunning/.test(feats)) out.push({kind:'adv', targets:['save:int','save:wis','save:cha'], note:'vs magic (Gnome Cunning)'});
-    if(has(/\bactor\b/)) out.push({kind:'adv', targets:['skill:deception','skill:performance'], note:'to pass as someone else (Actor)'});
+    if(hasFeatureNamed("Actor")) out.push({kind:'adv', targets:['skill:deception','skill:performance'], note:'to pass as someone else (Actor)'});
     if(has(/dungeon delver/)) out.push({kind:'adv', targets:['skill:perception','skill:investigation'], note:'to detect secret doors (Dungeon Delver)'});
     if(has(/one with the word/)) out.push({kind:'adv', targets:['skill:arcana'], note:'Awakened Spellbook on your person (One with the Word)'});
     // Rune Knight rune passives (each applies while wearing or carrying the rune-inscribed object)
@@ -16537,6 +16541,15 @@
   function classLevelMatching(re){ const w = (charClasses||[]).find(c => re.test(c.name||"")); return w ? (w.level||0) : 0; }   // by regex; the by-NAME classLevelOf is declared later and would otherwise shadow this
   function hasSubclassLvl(clsRe, subRe, min){ return (charClasses||[]).some(c => clsRe.test(c.name||"") && subRe.test(c.sub||"") && (c.level||0) >= (min||1)); }
   function hasFeatNamed(re){ return (asiChoices||[]).some(s => re.test(s.feat||"")) || re.test($("features").value||""); }
+  // A feature that the character HAS: a feat in an ability score slot, a Features block of that name, or a block that grants the feat outright
+  // ("You gain the Tough feat", the Wildspacer background). The name inside the text of another feature does not count: a Lizardfolk has
+  // "tough, scaly skin", and the Entertainer's routine table has "Actor". Use this for a name that is also an ordinary word.
+  function hasFeatureNamed(name){
+    const n = name.toLowerCase();
+    if((asiChoices||[]).some(s => s.type === "feat" && (s.feat||"").toLowerCase() === n)) return true;
+    const ft = ($("features").value||"").toLowerCase(); if(ft.indexOf(n) < 0) return false;
+    return ft.indexOf("you gain the " + n + " feat") >= 0 || featureBlocks().some(b => b.name.toLowerCase().replace(/[.:]+$/, "") === n);
+  }
   function equippedPolearm(){ for(let i=0;i<NINV;i++){ const cb=$("invequip-"+i), nm=$("invname-"+i); if(cb && cb.checked && nm && /\b(glaive|halberd|pike|quarterstaff|spear)\b/i.test(nm.value||"")) return true; } return false; }
   // Subclass / feat granted attacks (specs sourced from 5etools). die: fixed | ma (Martial Arts die) | scale [[lvl,"NdM"]].
   const FEATURE_ATTACKS = [

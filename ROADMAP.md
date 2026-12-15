@@ -76,6 +76,18 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 - The 24 px buttons of a spell row make the phone Spells page of a caster 0 to 2.2% longer.
 - On a phone, the page ends above the dice strip (`--rail-bottom` in the body padding), and a closed strip takes a tap only on its button.
 
+### Built in 2.199.1
+
+Found through the phone mockup, whose sample bard showed advantage on two skills. Three rules looked for the name of a feature as a word in the Features text, and the text of another feature can hold that word.
+
+| Rule | Text that set it off | Wrong result |
+| --- | --- | --- |
+| Tough | "tough, scaly skin" (Lizardfolk), "tough enough" (Bear totem) | 2 hit points too many for each level |
+| Actor | the routine table of the Entertainer background | advantage on Deception and Performance, also in the dice roller |
+| Potent Spellcasting | Blessed Strikes names the feature that it replaces | the Wisdom modifier on cantrip damage |
+
+`hasFeatureNamed(name)` now decides: a feat in a slot, a Features block of that name, or a block that gives the feat outright. A character from 2.199.0 gets the correct hit point maximum on load, because the base is computed each pass. `tests/test_named.py` finds each such text in every book (9 today) and puts it on a plain character.
+
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
@@ -106,7 +118,13 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 
 ## Backlog (smaller mechanics)
 
-Empty — file new items here. (The 2026-07-17 audit shipped or retired the prior three: Arcane Archer Arcane Shot + Rune Knight rune pickers with save DCs, subclass limited-use resources, rune passives, and Pact of the Talisman shipped in 2.134.0–2.134.3; the `weaponOptions` item was retired because that field doesn't exist in the 5etools schema and Polearm Master was already handled in `FEATURE_ATTACKS`; the natural-weapons/feature-attack-subclasses item had already shipped — Tabaxi/Lizardfolk/etc. bake with structured `naturalWeapons`, and `FEATURE_ATTACKS` covers Soulknife, Armorer, Path of the Beast and more.)
+Found on 2026-12-14, with the sample character of the phone mockup (a Lore bard at level 5):
+
+- Half proficiency is not applied. Jack of All Trades (Bard 2) adds half the proficiency bonus, rounded down, to each ability check that does not include the bonus: the skills without proficiency, and initiative. Remarkable Athlete (Champion 7) does the same for Strength, Dexterity and Constitution checks, rounded up. The sample bard shows Intimidation +4 and Initiative +3, where the rule gives +5 and +4.
+- A feat from a background is not applied. 13 backgrounds give a feat through the text of their feature, and the builder has no slot for it: Wildspacer (Tough), Astral Drifter (Magic Initiate), Giant Foundling (Strike of the Giants), Rune Carver (Rune Shaper), Gate Warden and Planar Philosopher (Scion of the Outer Planes), the five Strixhaven students (Strixhaven Initiate), and with a choice Ruined (Alert, Skilled or Tough) and Rewarded (Lucky, Magic Initiate or Skilled). Only the hit points of Wildspacer's Tough apply (`hasFeatureNamed` reads "You gain the Tough feat"). A player with Ruined who chose Tough adds a Features card named Tough.
+- Rules that read the Features text for a phrase: `tests/test_named.py` holds the list (13 phrases, for example "dual wielder" and "agonizing blast"). No other feature of a book holds one of them today. A name that is also an ordinary word must go through `hasFeatureNamed`.
+
+Before that list the section was empty. (The 2026-07-17 audit shipped or retired the prior three: Arcane Archer Arcane Shot + Rune Knight rune pickers with save DCs, subclass limited-use resources, rune passives, and Pact of the Talisman shipped in 2.134.0–2.134.3; the `weaponOptions` item was retired because that field doesn't exist in the 5etools schema and Polearm Master was already handled in `FEATURE_ATTACKS`; the natural-weapons/feature-attack-subclasses item had already shipped — Tabaxi/Lizardfolk/etc. bake with structured `naturalWeapons`, and `FEATURE_ATTACKS` covers Soulknife, Armorer, Path of the Beast and more.)
 
 ## Shelved (design done, deliberately not building yet)
 
