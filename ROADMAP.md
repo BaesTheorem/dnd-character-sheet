@@ -132,10 +132,35 @@ Measured at 390 × 664 with a level 5 Lore bard from the sheet's own builder, as
 - Not verified: Safari on an iPhone (the notch padding, the on-screen keyboard). The tests run in headless Chromium, WebKit and Firefox.
 - Open: the six-task player test of the plan. A healing spell rolls no dice, because the spell data holds damage dice only.
 
+### Built in 2.201.1 and 2.202.0
+
+Releases A and B of `plans/save-file-one-copy.md`, which holds the as-built notes. 2.201.1 reads the smaller forms of the data block. 2.202.0 writes form S: a table holds each string of 40 characters or more that the block has more than one time.
+
+The two columns are measured one after the other on a laptop at a load average of 2 to 3. The 13 characters are the saved copy of the audit after its own Update.
+
+| | 2.201.1 | 2.202.0 |
+| --- | --- | --- |
+| Save file, blank sheet | 20.1 MB | 15.0 MB |
+| Save file, 13 characters | 23.0 MB | 17.6 MB |
+| The data block in the blank Save | 15.07 MB | 9.96 MB |
+| Save, blank sheet | 300 ms, 4 passes through the block | 354 ms, 5 passes |
+| Write of the block | 32 ms (124 ms with the CPU 4 times slower) | 93 ms (397 ms) |
+| Read of the block | 29 ms (113 ms) | 28 ms (111 ms) |
+
+- The write packs the block, reads the packed text back with the reader of a load, and compares the result with the data. A difference gives the plain block, and so does an error in the pack or in the reader.
+- The block of the open page keeps the plain form, and so does the copy in localStorage. A file gets the smaller form: a Save, the blank sheet, the export of one character, and the file of an update that a copy from 2.202.0 or later starts. An older copy writes the file of its update with its own code, so that file holds the plain block until the next Save.
+- Fixed: a text with the end tag of a script element, in a field of a character or in a homebrew source, cut the data of a saved file short. A character text gave a file with no characters, and a homebrew text a file with no books. With `<!--` and `<script` in the text too, the load did not end. Each writer now puts `<` into the data of a file as its JSON escape. The published block holds no `<`, so its size is the same.
+- "Import files…" takes the data block of another sheet in each form.
+- `tests/test_savefile.py` has the part `pack` (26 checks, 2.201.0 fails) and the part `write` (16 checks, and 2.201.1 fails each one but "no page error" and "control"). `tests/plain_block.sh` and the pre-commit hook keep the published block in the plain form.
+- A release before 2.201.1 opens a file in a smaller form with no books. Thus the site must not go back to a release before 2.201.1.
+- Not verified: the time and the memory of the pack on a phone.
+
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
-- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. With each long string stored one time, the block is 9.8 MB, and 2.9 MB after gzip and base64. A Save of a 13-character library goes from 23.4 MB to 18.1 MB or 11.0 MB. The published block must keep its plain form, because an older copy reads it with its own merge. Plan with the measurements and three releases: `plans/save-file-one-copy.md`. Release A is built (2.201.1): the sheet reads the two smaller forms, and no file holds one yet.
+- Release C of `plans/save-file-one-copy.md` is not built: gzip of the packed block. The plan's measurement puts the block at 2.9 MB with it, and a Save of a blank sheet at approximately 8 MB.
+- A Save makes a JSON copy of the loaded data inside the update merge (`additiveMergeSources`). That copy is 2 of the 5 passes through the block, 29.8 M of their 61.2 M characters.
+- A Save holds the race lists of each book a second time (`bookRaces`, 172 KB) when the block of the open file holds that key, as the published file does (measured: two Saves from it, 15,062,079 characters each, and 14,890,029 after a blank sheet download). Only the file of an update needs the key.
 
 ### Load (open)
 

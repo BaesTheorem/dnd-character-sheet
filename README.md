@@ -353,7 +353,12 @@ Chromium, WebKit and Firefox through Playwright (`pip install playwright`, then
   repair did not reach. It never writes to the original file.
 - `python3 tests/test_savefile.py`: the saved file. Its part `pack` checks the reader of the smaller
   forms of the book data, in Chromium, WebKit and Firefox, and that the published file keeps the plain
-  form. `tests/plain_block.sh` is that last check as a script, and the pre-commit hook calls it.
+  form. `tests/plain_block.sh` is that last check as a script, and the pre-commit hook calls it. Its
+  part `write` checks each writer of a file: the smaller form, the plain form when the sheet cannot
+  read its own output back, a text that holds a script end tag, an update, and a step back of one
+  release.
+- `python3 tests/perf.py` asserts nothing. It prints the load, recompute and Save times of a build or
+  of a saved copy, and the size and the write and read times of the book data in each form.
 
 ## Design / longevity rules
 Vanilla HTML/CSS/JS only: no frameworks, no build step, no CDN, no web-fetched fonts (uses the

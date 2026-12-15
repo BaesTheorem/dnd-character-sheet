@@ -1,6 +1,6 @@
 # A smaller data block in a saved file
 
-Row 7 of the 2026-12-14 audit. This is a plan with measurements, and the record of what is built. It changes the form of the data block in the files that the sheet writes. The decision for all three releases came on 2026-12-14. Release A is built (2.201.1). Releases B and C are not.
+Row 7 of the 2026-12-14 audit. This is a plan with measurements, and the record of what is built. It changes the form of the data block in the files that the sheet writes. The decision for all three releases came on 2026-12-14. Releases A (2.201.1) and B (2.202.0) are built. Release C is not.
 
 ## Why
 
@@ -122,3 +122,17 @@ The published file and its size, the copy in localStorage, the book files of "Ex
 - The part `pack` of `tests/test_savefile.py` has 26 checks. The page reads each form to the text of the plain block (SHA-256 in Chromium, the length and two sums in WebKit and Firefox). Each reader of the open file works from each form. A file in form G with no Ancestral Weapons text gets the text of the published file, and "Load the missing book" works in it. A copy in each smaller form updates from a newer build. A 2.199.1 copy updates from this build with its own code, and its new file holds the plain block. The part fails on 2.201.0, and one of its checks shows the cause: 2.201.0 opens a file in form S with no spell.
 - Sizes in that test: the block is 14.89 MB. A copy of the build is 19.8 MB with the plain block, 14.7 MB with form S and 7.8 MB with form G.
 - Nothing writes a smaller form in this release.
+
+## Release B as built (2.202.0, 2026-12-15)
+
+- Each writer of a file writes form S: `bakeAllInto` (a Save, and the file of an update), the blank sheet download and the export of one character. `packBlock(data)` is the pack, and `blockText(data)` gives the text for a file.
+- A change from the design: the block of the open page keeps the plain form. `bakeSourceData` writes it as before and returns its object, and `packFileBlock` puts the smaller form into the clone that becomes a file. Each reader of the open page thus reads what it read before.
+- A second change: a writer checks the pack. `blockText` reads the packed text back with `unpackBlock`, which is the reader of a load, and `sameJson` compares the result with the data, value for value. A difference gives the plain text, and so does an error in the pack or in the reader. The block holds the player's homebrew, so a form that does not read back must not be in a file.
+- A fault from before this work, found by a probe and fixed here. A file held the JSON text of each data element as it was, and a browser reads a script element as raw text up to the first end tag. A text with `</script>` thus cut the element short. In a character it gave a file with no characters, and in a homebrew source a file with no books. With `<!--` and `<script` in the text too, the load did not end. `scriptSafe` now writes each `<` of the data as its JSON escape, in the data block and in the three character elements of a file. The published block holds no `<`.
+- "Import files…" reads its JSON through `unpackBlock`. The data block of another sheet is one of the files that it takes, and from this release on that block can hold a smaller form.
+- An older copy writes the file of its update with its own code, so that file holds the plain block. The first Save from the new version writes form S.
+- Sizes: a Save of a blank sheet is 15.0 MB, from 20.1 MB (the block: 9.96 MB, from 15.07 MB). A Save of the library with 13 characters is 17.6 MB, from 23.0 MB.
+- Times from `tests/perf.py` on the published block: medians of five runs at a load average of 2.6, and in parentheses with the CPU 4 times slower. Write: the JSON text 32 ms (124 ms), the pack 43 ms (188 ms), the pack with its check 93 ms (397 ms). Read: plain 29 ms (113 ms), form S 28 ms (111 ms). A Save of a blank sheet took 354 ms, and 300 ms at 2.201.1 in the next run.
+- A Save has 5 passes through the block, and 2.201.1 had 4. The pack writes the data with its tokens and reads the packed text back, and 2.201.1 wrote the plain text one time. The string table is one more text of 3.4 M characters.
+- The part `write` of `tests/test_savefile.py` has 16 checks, and 2.201.1 fails each one but "no page error" and "control". A Save, the blank sheet and the export hold form S, and the block of the open page stays plain after each. The Python reader gets the block of the same Save with the plain writer. A pack that puts each string at a wrong place gives a file with the plain block. So does a reader that gives a wrong block or stops, and a pack that stops. A file with the end tag text opens with its character and both texts. A copy with form S updates from a newer build. The same copy also goes back to 2.201.1: the new file holds 2.201.1 with the block in form S, and it opens with each book.
+- Not verified: the time and the memory of the pack on a phone. The CPU that is 4 times slower is the only stand-in.

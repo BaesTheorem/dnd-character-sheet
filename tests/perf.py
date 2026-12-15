@@ -5,6 +5,8 @@ It loads the page headless in a scratch browser profile and prints:
            and the functions that hold the most time in a reopen
   compute  milliseconds for one recompute of each character, and the functions that hold the most time
   save     milliseconds for the Save file, its size, and what the megabytes are (sources, portraits, per-book copies)
+  block    the data block as a file gets it (plans/save-file-one-copy.md): its size in the plain form and in the smaller
+           form, and milliseconds for the write (JSON text, pack, pack with the check of the reader) and for the read
 A saved copy is copied to a temporary folder first, so the original file gets no write. A recompute runs on each
 keystroke in each field, so the compute line is the typing delay.
 
@@ -12,7 +14,8 @@ The times move with the load of the machine (a run at a load average of 10 was 1
 the first line prints the load average. Compare two runs that you made one after the other. The sizes do not move.
 
 Usage: python3 tests/perf.py [--copy "/path/to/a saved sheet.html"] [--all] [--no-save]
-       (SHEET_COPY in the environment works as --copy; --all measures each character of the roster, not only the open one)"""
+       (SHEET_COPY in the environment works as --copy; --all measures each character of the roster, not only the open one;
+       --no-save skips the save line and the block line)"""
 import argparse
 import asyncio
 import os
@@ -41,13 +44,22 @@ COMPUTE = """() => { const ts = []; for (let i = 0; i < 40; i++) { const a = per
 SAVE = """async () => { window.__big.length = 0; const a = performance.now(), b = await buildSheetHtml(), ms = performance.now() - a, doc = b.html;
   const passes = window.__big.slice();
   const isl = id => { const i = doc.indexOf('id="' + id + '"'), s = doc.indexOf('>', i) + 1; return i < 0 ? '' : doc.slice(s, doc.indexOf('</scr' + 'ipt>', s)); };
-  const sd = JSON.parse(isl('source-data') || 'null') || {}, ros = JSON.parse(isl('embedded-roster') || 'null') || {chars: []};
+  const held = JSON.parse(isl('source-data') || 'null'), form = held && typeof held.$z === 'string' ? 'G' : held && Array.isArray(held.$t) ? 'S' : 'plain';
+  const sd = (typeof unpackBlock === 'function' ? unpackBlock(held) : held) || {}, ros = JSON.parse(isl('embedded-roster') || 'null') || {chars: []};
   const size = v => v == null ? 0 : JSON.stringify(v).length;
   let portraits = 0; (ros.chars || []).forEach(c => { if (c.portrait && c.portrait.data) portraits += c.portrait.data.length; });
   const open = (typeof portraitData !== 'undefined' && portraitData && portraitData.data) ? portraitData.data : null;
   let copies = 0; if (open) { const n = open.slice(open.indexOf(',') + 1, open.indexOf(',') + 400); for (let i = doc.indexOf(n); i >= 0; i = doc.indexOf(n, i + 1)) copies++; }
-  return {ms, html: doc.length, source: isl('source-data').length, roster: isl('embedded-roster').length, sources: size(sd.sources), raw: size((sd._meta || {}).raw),
-    portraits, copies, chars: b.count, passes}; }"""
+  return {ms, html: doc.length, source: isl('source-data').length, form, plain: size(sd), roster: isl('embedded-roster').length, sources: size(sd.sources),
+    raw: size((sd._meta || {}).raw), portraits, copies, chars: b.count, passes}; }"""
+
+# The write and the read of the data block, each as the median of five runs. null for a build with no writer of the smaller form.
+BLOCK = """() => { if (typeof packBlock !== 'function' || typeof blockText !== 'function') return null;
+  const data = readBlock(document.getElementById('source-data'));
+  const med = f => { const ts = []; let out; for (let i = 0; i < 5; i++) { const a = performance.now(); out = f(); ts.push(performance.now() - a); } ts.sort((x, y) => x - y); return [ts[2], out]; };
+  const [tPlain, plain] = med(() => JSON.stringify(data)), [tPack, packed] = med(() => packBlock(data)), [tText, text] = med(() => blockText(data));
+  const [tRead] = med(() => JSON.parse(plain)), [tSmall] = med(() => unpackBlock(JSON.parse(packed || plain)));
+  return {plain: plain.length, small: (packed || '').length, wrote: text === packed ? 'S' : text === plain ? 'plain' : 'other', tPlain, tPack, tText, tRead, tSmall}; }"""
 
 
 def top_self(profile, n=3, as_ms=False):
@@ -89,6 +101,11 @@ async def load_seconds(pw, profile, url, rate=1):
     passes = await page.evaluate("window.__big.slice()")
     await ctx.close()
     return t, passes
+
+
+def block_text(r):
+    return (f"write: JSON text {r['tPlain']:.0f} ms, pack {r['tPack']:.0f} ms, pack and check {r['tText']:.0f} ms | "
+            f"read: plain {r['tRead']:.0f} ms, form S {r['tSmall']:.0f} ms")
 
 
 def pass_text(passes):
@@ -134,8 +151,19 @@ async def run(args):
                 await ctx.close()
                 mb = lambda v: f"{v / 1e6:.1f} MB"   # noqa: E731 - a one-line formatter for the two prints below
                 print(f"save     {r['ms']:.0f} ms | file {mb(r['html'])} for {r['chars']} characters | {pass_text(r['passes'])}")
-                print(f"         source data {mb(r['source'])} (derived sources index {mb(r['sources'])}, per-book copies {mb(r['raw'])}) | roster {mb(r['roster'])} "
-                      f"(portraits {mb(r['portraits'])}) | copies of the open portrait in the file: {r['copies']}")
+                print(f"         source data {mb(r['source'])} in form {r['form']} ({mb(r['plain'])} as plain text: derived sources index {mb(r['sources'])}, per-book copies {mb(r['raw'])}) | "
+                      f"roster {mb(r['roster'])} (portraits {mb(r['portraits'])}) | copies of the open portrait in the file: {r['copies']}")
+                ctx, page, cdp = await open_page(pw, profile, url)
+                await page.wait_for_timeout(1500)
+                r = await page.evaluate(BLOCK)
+                if r is None:
+                    print("block    this build has no writer of the smaller form")
+                else:
+                    await cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+                    r4 = await page.evaluate(BLOCK)
+                    print(f"block    plain {r['plain'] / 1e6:.2f} MB, form S {r['small'] / 1e6:.2f} MB, and a file gets form {r['wrote']} | {block_text(r)}")
+                    print(f"         CPU 4 times slower | {block_text(r4)}")
+                await ctx.close()
 
 
 if __name__ == "__main__":

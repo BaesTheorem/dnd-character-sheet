@@ -1,5 +1,5 @@
 """The saved file, and the work of one load and one recompute (2.198.2). The size of a stored picture (2.199.0).
-    python3 tests/test_savefile.py [index] [save] [portrait] [shrink] [key] [memo] [load] [pack] [--build old.html]
+    python3 tests/test_savefile.py [index] [save] [portrait] [shrink] [key] [memo] [load] [pack] [write] [--build old.html]
 index     a file whose baked source index lacks a book still has that book after a rebuild of the sources
 save      the Save file has no copy of the derived index, the rest of its data block is what 2.198.1 wrote, and it opens
 portrait  the open character's picture is in a Save 2 times, and the saved file shows it (Universal and Classic)
@@ -11,6 +11,9 @@ load      a load parses the data block one time and the roster one time (a saved
 pack      the smaller forms of the data block (plans/save-file-one-copy.md): the page reads the plain form, form S and
           form G to the same block, at each place that reads it, and the build before it (PACK_PREV) reads only the plain
           form. The outside writer of the two smaller forms is tests/edlib.py
+write     each writer of a file (Save, the blank sheet, the export of one character, the file of an update) writes the
+          smaller form, the file opens with the same data, and a fault of the pack or of the reader gives the plain
+          block. The release before (WRITE_PREV) must FAIL each check of this part but "no page error" and "control"
 `--build` runs another build. 2.198.1 (git show 7b6cf68:index.html) must FAIL each part but `key`: the old loop is the
 oracle of that part, so an old build passes it.
 One more part runs only by name, because it needs a file of yours:
@@ -308,11 +311,13 @@ async def blank_save(pw, build, name):
 async def t_save(pw, build):
     html, big, state, errs = await blank_save(pw, build, "save.html")
     old_html, old_big, _, _ = await blank_save(pw, prev_file(), "save-prev.html")
-    new, old = block(html, "source-data"), block(old_html, "source-data")
+    new, old = edlib.read_block(html), block(old_html, "source-data")
     check("save: the file has no copy of the derived index", "sources" not in new, f"{len(json.dumps(new.get('sources'))) / 1e6:.1f} M characters")
     want = {k: v for k, v in old.items() if k != "sources"}
     check("save: the rest of the data block is what 2.198.1 wrote, in the same order", new == want and list(new) == list(want), [k for k in want if new.get(k) != want[k]][:8] + sorted(set(new) - set(want)))
-    check("save: 4 passes through the data block (2.198.1: 8)", len(big) <= 4, (len(big), len(old_big)))
+    # 2.201.1 had 4: the read of the block, the JSON copy of the update merge (2) and the plain text. The pack writes the
+    # data with a token at each long string and reads the packed text back for its check: 2 in place of the plain text.
+    check("save: 5 passes through the data block (2.198.1: 8)", len(big) <= 5, (len(big), len(old_big)))
     print(f"     save: the file of a blank sheet is {len(old_html) / 1e6:.1f} MB at 2.198.1 and {len(html) / 1e6:.1f} MB from this build")
     b, page, errs2 = await fresh(pw, (OUT / "save.html").as_uri())
     after = await page.evaluate(STATE)
@@ -468,7 +473,7 @@ async def t_copy(pw, build):
         b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
         await tf.press_update(b, mine, work / "updated.html", build=build.read_bytes())
         html = read(work / "updated.html")
-        d = block(html, "source-data")
+        d = edlib.read_block(html)
         baked = [s["name"] for s in d.get("sources") or []]
         print(f"     copy: the copy's own Update wrote {len(html) / 1e6:.1f} MB. Its baked index has {len(baked)} entries and lacks {len([n for n in d['_meta']['books'] if n not in baked]) if baked else 0} of {len(d['_meta']['books'])} books")
         ctx = await b.new_context(user_agent=tf.UA, viewport={"width": 1300, "height": 900})
@@ -486,9 +491,11 @@ async def t_copy(pw, build):
         check(f"copy: each of the {r['chars']} characters gives the same sheet with the memo off", bad == 0 and r["chars"] > 0, bad)
         await page.evaluate("window.__big = []")
         s = await page.evaluate(perf.SAVE)
-        print(f"     copy: a Save from this build is {s['html'] / 1e6:.1f} MB for {s['chars']} characters: source data {s['source'] / 1e6:.1f} MB (index {s['sources'] / 1e6:.1f}), "
+        print(f"     copy: a Save from this build is {s['html'] / 1e6:.1f} MB for {s['chars']} characters, and {(s['html'] - s['source'] + s['plain']) / 1e6:.1f} MB with the plain block: "
+              f"source data {s['source'] / 1e6:.1f} MB in form {s['form']} ({s['plain'] / 1e6:.1f} MB plain, index {s['sources'] / 1e6:.1f}), "
               f"roster {s['roster'] / 1e6:.1f} MB (portraits {s['portraits'] / 1e6:.1f}), copies of the open portrait: {s['copies']}")
         check("copy: the Save from the updated copy has no index and 2 copies of the open portrait at most", s["sources"] <= 4 and s["copies"] <= 2, (s["sources"], s["copies"]))
+        check("copy: that Save holds the data block in form S", s["form"] == "S", s["form"])
         check("copy: no page error", not page.errs, page.errs[:2])   # pyright: ignore[reportAttributeAccessIssue] - tf.boot puts the list on the page
         await b.close()
     finally:
@@ -660,7 +667,176 @@ async def t_pack(pw, build):
     check("pack: control: 2.201.0 opens its plain file with each book, and the same file in form S with no spell", seen["plain"]["spells"] > 400 and seen["S"]["spells"] == 0, seen)
 
 
-TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load, "pack": t_pack}
+WRITE_PREV = "8082161"   # 2.201.1, the last release whose writers write the plain form
+LIVE_FORM = """(() => { const t = document.getElementById('source-data').textContent; return t.startsWith('{"$z":') ? 'G' : t.startsWith('{"$t":') ? 'S' : 'plain'; })()"""
+# The page's writer with a right reader, with a reader that gives a wrong block, with one that stops, and with a pack that stops.
+FAULTS = """() => { if (typeof blockText !== 'function') return null;
+  const form = t => t.startsWith('{"$z":') ? 'G' : t.startsWith('{"$t":') ? 'S' : 'plain', u = unpackBlock, p = packBlock, d = readBlock(document.getElementById('source-data')), out = {};
+  out.right = form(blockText(d));
+  window.unpackBlock = o => { const v = u(o); if (v && Array.isArray(v.spells)) v.spells = v.spells.slice(1); return v; }; out.wrong = form(blockText(d));
+  window.unpackBlock = () => { throw new Error('a test error'); }; out.stops = form(blockText(d));
+  window.unpackBlock = u; window.packBlock = () => { throw new Error('a test error'); }; out.pack = form(blockText(d));
+  window.packBlock = p; out.after = form(blockText(d));
+  return out; }"""
+ODD_WRITE = """(odd) => { if (typeof blockText !== 'function') return null; const t = blockText(odd);
+  return {head: t.slice(0, 6), raw: t.indexOf('\\u0001') >= 0, back: unpackBlock(JSON.parse(t)), none: blockText({a: 1, b: ['x', 'y']}), nul: blockText(null)}; }"""
+
+
+# A text that ends a script element early when a file holds it as it is, in a character and in a homebrew source.
+TAG_TEXT = 'a note </script><b id="leak">x</b> <!-- <script> end'
+TAG_SET = """(t) => { document.getElementById('charname').value = 'Tag Person'; const e = document.getElementById('backstory'); e.value = t; e.dispatchEvent(new Event('input', {bubbles: true}));
+  const hb = (DATA && DATA.homebrew) || homebrewSources; if (hb && hb[0]) hb[0].zzNote = t;
+  save(); flushSave(); return !!(hb && hb[0]); }"""
+TAG_SEEN = """() => { let roster = null, note = null; try { roster = JSON.parse(document.getElementById('embedded-roster').textContent).chars.length; } catch (e) { roster = String(e).slice(0, 60); }
+  try { const d = readBlock(document.getElementById('source-data')); note = ((d && d.homebrew) || [{}])[0].zzNote || null; } catch (e) { note = String(e).slice(0, 60); }
+  let spells = 0; try { spells = DATA.spells.length; } catch (e) {}
+  return {name: document.getElementById('charname').value, text: document.getElementById('backstory').value, roster, note, leak: !!document.getElementById('leak'), spells}; }"""
+
+
+def block_text(html):
+    a, z = island(html, "source-data")
+    return html[a:z]
+
+
+def dump(v):
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+
+async def download_of(page, js, dest):
+    """Run `js` in the page and keep the file that it downloads. Returns its text."""
+    async with page.expect_download(timeout=180000) as di:
+        await page.evaluate(js)
+    await (await di.value).save_as(str(dest))
+    return read(dest)
+
+
+async def opened(pw, path):
+    """What a file shows when it opens in a new browser: (STATE, page errors)."""
+    b, page, errs = await fresh(pw, path.as_uri())
+    state = await page.evaluate(STATE)
+    await b.close()
+    return state, errs
+
+
+async def tag_seen(pw, path):
+    """What the file with the end tag text shows when it opens: (TAG_SEEN, page errors). The file that WRITE_PREV wrote
+    does not end its load, and it gives a text in place of TAG_SEEN."""
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    page = await (await b.new_context(viewport={"width": 1300, "height": 900})).new_page()
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    await page.goto(path.as_uri(), wait_until="load", timeout=180000)
+    try:
+        await page.wait_for_function(READY, timeout=90000, polling=200)
+        await page.wait_for_timeout(1500)
+        seen = await page.evaluate(TAG_SEEN)
+    except PwTimeout:
+        seen = "the load of the file did not end in 90 s"
+    await b.close()
+    return seen, errs
+
+
+async def t_write(pw, build):
+    b, page, errs = await fresh(pw, build.as_uri())
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    state = await page.evaluate(STATE)
+    saved = await save_to(page, OUT / "write-saved.html")
+    form = edlib.block_form(saved)
+    live = [await page.evaluate(LIVE_FORM)]
+    check("write: a Save holds the data block in form S", form == "S", form)
+    await page.evaluate("() => { if (typeof blockText === 'function') { window.__bt = blockText; window.blockText = d => JSON.stringify(d); } }")
+    ref = await save_to(page, OUT / "write-plain.html")   # the same Save with the plain writer
+    await page.evaluate("() => { if (window.__bt) window.blockText = window.__bt; }")
+    size = {"S": len(saved.encode("utf-8")), "plain": len(ref.encode("utf-8")), "block S": len(block_text(saved).encode("utf-8")), "block plain": len(block_text(ref).encode("utf-8"))}
+    print(f"     write: the Save of a blank sheet is {size['S'] / 1e6:.1f} MB with form S and {size['plain'] / 1e6:.1f} MB with the plain block (the block: {size['block S'] / 1e6:.2f} MB and {size['block plain'] / 1e6:.2f} MB)")
+    check("write: the file with form S is at least 4 MB smaller than the same Save with the plain block", size["plain"] - size["S"] >= 4_000_000, size)
+    want, got = json.loads(block_text(ref)), edlib.read_block(saved)
+    check("write: the Python reader gives, from the S file, the block of the plain Save: each value, and each key in its place", form == "S" and dump(got) == dump(want) and len(want["spells"]) > 400, [k for k in want if got.get(k) != want[k]][:8])
+
+    # Before the blank sheet download: that download writes the live block again, and a Save after it holds another block
+    # (no carrier of the race lists, 174 KB less).
+    await page.evaluate("() => { if (typeof packBlock === 'function') { window.__pb = packBlock; window.packBlock = d => { const o = JSON.parse(window.__pb(d)); o.$t.reverse(); return JSON.stringify(o); }; } }")
+    bad = await save_to(page, OUT / "write-bad.html")
+    await page.evaluate("() => { if (window.__pb) window.packBlock = window.__pb; }")
+    check("write: a Save with a pack that puts each string at a wrong place holds the plain block, equal to the block of the plain Save", form == "S" and edlib.block_form(bad) == "plain" and block_text(bad) == block_text(ref), (edlib.block_form(bad), len(block_text(bad)), len(block_text(ref))))
+
+    blank = await download_of(page, "shareBlankSheet()", OUT / "write-blank.html")
+    live.append(await page.evaluate(LIVE_FORM))
+    one = await download_of(page, "exportSlot({slot: SLOT, key: ''})", OUT / "write-one.html")
+    live.append(await page.evaluate(LIVE_FORM))
+    forms = [edlib.block_form(blank), edlib.block_form(one)]
+    check("write: the blank sheet download and the export of one character hold form S, and the live document keeps the plain block after each of the three writes", forms == ["S", "S"] and live == ["plain"] * 3, (forms, live))
+
+    f = await page.evaluate(FAULTS)
+    check("write: the writer gives form S with a right reader, and the plain text with a reader that gives a wrong block, a reader that stops or a pack that stops", f == {"right": "S", "wrong": "plain", "stops": "plain", "pack": "plain", "after": "S"}, f)
+    odd = await page.evaluate(ODD_WRITE, ODD)
+    check("write: the page's writer keeps a string that starts with U+0001 and writes no control character, and it gives the plain text when no long string occurs two times",
+          odd == {"head": '{"$t":', "raw": False, "back": ODD, "none": '{"a":1,"b":["x","y"]}', "nul": "null"}, odd)
+    has_brew = await page.evaluate(TAG_SET, TAG_TEXT)
+    await save_to(page, OUT / "write-tag.html")
+    check("write: no page error in the page that wrote the files", not errs, errs[:2])
+    await b.close()
+    seen, errs = await tag_seen(pw, OUT / "write-tag.html")
+    check("write: a character text and a homebrew text with a script end tag: the saved file opens with the character, both texts and each spell, and no part of the text is an element of the page",
+          has_brew and seen == {"name": "Tag Person", "text": TAG_TEXT, "roster": 1, "note": TAG_TEXT, "leak": False, "spells": len(want["spells"])} and not errs, (seen, errs[:1]))
+
+    b, page, errs = await fresh(pw, (OUT / "write-saved.html").as_uri())
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))   # "clear the loaded books" asks first
+    after = await page.evaluate(STATE)
+    sha = await page.evaluate(BLOCK_SHA)
+    r = await page.evaluate(READERS)
+    await b.close()
+    readers = {"aw": len(want["awText"]), "cond": len(want["conditionText"]), "tce": len(want["tceText"]), "reload": [len(want["spells"]), len(want["_meta"]["books"])], "clear": [len(want["spells"]), len(want["_meta"]["books"])]}
+    check("write: the S file opens with each book, spell and homebrew source, the page reads its block to the text of the plain Save, and each reader of the open file reads it",
+          form == "S" and after == state and sha == hashlib.sha256(block_text(ref).encode("utf-8")).hexdigest() and r == readers and not errs, (after, state, r, errs[:1]))
+    for name, text in (("blank", blank), ("one", one)):
+        got_state, errs = await opened(pw, OUT / f"write-{name}.html")
+        same = all(got_state[k] == state[k] for k in ("books", "spells", "brew"))
+        check(f"write: the {'blank sheet' if name == 'blank' else 'file of one character'} opens with each book, spell and homebrew source", edlib.block_form(text) == "S" and same and not errs, (got_state, state, errs[:1]))
+
+    # "Import files…" takes the data block of another sheet as a JSON file. The two smaller forms come from the outside writer.
+    b, page, errs = await fresh(pw, build.as_uri())
+    page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    took = {}
+    for name, text in (("S", edlib.pack_block(want)), ("G", edlib.pack_block(want, gz=True))):
+        write(OUT / f"write-block-{name}.json", text)
+        await page.set_input_files("#file-input", str(OUT / f"write-block-{name}.json"))
+        try:
+            await page.wait_for_function(f"DATA._meta.books.indexOf('write-block-{name}') >= 0", timeout=45000, polling=200)
+            took[name] = await page.evaluate("DATA.spells.length")
+        except PwTimeout:
+            took[name] = "not taken"
+    await b.close()
+    check("write: Import files… takes the data block of another sheet in form S and in form G", all(isinstance(took.get(k), int) and took[k] >= state["spells"] for k in ("S", "G")) and not errs, (took, errs[:1]))
+
+    # the file of an update: from this build, and from the release before (a rollback of the writer)
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    for tag, body in (("new", read_bytes(build)), ("back", read_bytes(git_page(WRITE_PREV, "write-prev.html")))):
+        dest = OUT / f"write-updated-{tag}.html"
+        await TF.press_update(b, OUT / "write-saved.html", dest, build=body)
+        made = edlib.block_form(read(dest))
+        ctx = await b.new_context(viewport={"width": 1300, "height": 900})
+        page = await ctx.new_page()
+        await page.goto(dest.as_uri(), wait_until="load", timeout=180000)
+        await ready(page)
+        after = await page.evaluate(STATE)
+        semver = await page.evaluate("APP_SEMVER")
+        await ctx.close()
+        same = all(after[k] == state[k] for k in ("books", "spells", "brew"))
+        if tag == "new":
+            check("write: a copy with form S updates from a newer build: the new file holds form S and opens with each book", made == "S" and same, (made, after, state))
+        else:
+            check("write: rollback: the same copy updates to 2.201.1, which has the reader and no writer. The new file is 2.201.1 with the block in form S, and it opens with each book", made == "S" and semver == "2.201.1" and same, (made, semver, after, state))
+    ctx = await b.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+    page = await ctx.new_page()
+    await page.goto(git_page(WRITE_PREV, "write-prev.html").as_uri(), wait_until="load", timeout=180000)
+    await ready(page)
+    old = edlib.block_form(await save_to(page, OUT / "write-prev-saved.html"))
+    await b.close()
+    check("write: control: a Save from 2.201.1 holds the plain block", old == "plain", old)
+
+
+TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load, "pack": t_pack, "write": t_write}
 BY_NAME = {"copy": t_copy}   # needs a file of yours
 
 
