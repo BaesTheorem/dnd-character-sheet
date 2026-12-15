@@ -9,13 +9,14 @@ labels    each control of the sheet has a name: every tab, in the Universal, pho
 dialogs   each control of the builder (6 builds, each step, 10 races), ASI and feats, conditions, settings, rest,
           search, the character manager, homebrew, the weapon builder and the prepare overlay has a name
 race      a race's ability picks show the amount before its select, on one line at desktop width
-rail      on a phone the closed dice strip lets a tap through to the page, and the page ends above the strip
+rail      on a phone the closed dice strip lets a tap through to the page, and the page ends above the strip. With the
+          play frame (2.201.0) the tray is shut until the Dice button of the tab bar opens it on top of that bar
 `--build` runs another build. 2.198.2 (git show adfa1a4:index.html) must FAIL each part.
 One more part runs only by name, because it needs axe-core (npm install axe-core in a scratch folder):
-  axe     AXE_JS=/path/to/axe.min.js: the name and role rules of axe-core on the same pages and dialogs. The phone
-          layout leaves out `aria-allowed-role` and `nested-interactive`: its card headings are buttons until the phone
-          layout work in ROADMAP.md changes them.
+  axe     AXE_JS=/path/to/axe.min.js: the name and role rules of axe-core on the same pages and dialogs
 `labels` and `dialogs` use a name check written here. `axe` is the outside judge of that check.
+On a phone the Core tab has two views since 2.201.0: the play cards, and the Core fields behind "Edit the Core
+fields". `targets`, `labels` and `axe` look at both. tests/test_phone.py holds the checks of the play frame itself.
 Needs `pip install playwright` and `playwright install chromium`."""
 import asyncio
 import os
@@ -106,8 +107,11 @@ AXE_RUN = r"""async ([rules, sel]) => { const vis = e => e.getBoundingClientRect
     r.violations.forEach(v => v.nodes.forEach(n => out.none.push(v.id + ' ' + n.target.join(' ').replace(/\d+/g, 'N')))); }
   return out; }"""
 
-TABS = """(mobile) => { const sel = (!mobile && document.body.classList.contains('ucs-layout')) ? '#ucs-tabbar .ucs-tab' : '.ptab[data-page]';
-  return [...document.querySelectorAll(sel)].filter(t => getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0).map(t => [sel, t.dataset.tab || t.dataset.page]); }"""
+# The play frame of a phone hides the row of tabs and opens each page from its own tab bar and from More. A tab that
+# the sheet took away has display:none of its own, and that is what the frame reads too.
+TABS = """(mobile) => { const frame = document.body.classList.contains('mplay'), sel = (!mobile && document.body.classList.contains('ucs-layout')) ? '#ucs-tabbar .ucs-tab' : '.ptab[data-page]';
+  return [...document.querySelectorAll(sel)].filter(t => frame ? t.style.display !== 'none' : getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0).map(t => [sel, t.dataset.tab || t.dataset.page]); }"""
+FULL = """() => { const b = document.body.classList.contains('mplay') && document.querySelector('#m-play [data-m="full"]'); if (b) b.click(); return !!b; }"""   # "Edit the Core fields"
 GO = "([sel, t]) => { const el = [...document.querySelectorAll(sel)].find(e => (e.dataset.tab || e.dataset.page) === t); if (el) el.click(); }"
 CLASSIC = "() => { if (typeof renderThemeOptions === 'function') renderThemeOptions(); const s = document.getElementById('set-theme'); s.value = 'classic'; s.dispatchEvent(new Event('change', {bubbles: true})); }"
 PICK_RACE = "(re) => { const s = document.getElementById('wiz-race'), o = [...s.options].find(o => new RegExp(re).test(o.value)); if (!o) return null; s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); return o.value; }"
@@ -144,6 +148,13 @@ RAIL = """() => { const r = document.getElementById('dice-rail'), t = r.querySel
   const b = r.getBoundingClientRect(), tb = t.getBoundingClientRect(), last = [...document.querySelectorAll('.sheet .card')].filter(e => e.getBoundingClientRect().height > 0).pop();
   return {open: r.classList.contains('open'), left: at(20, innerHeight - 12), mid: at(innerWidth / 2 - 60, innerHeight - 12), toggle: at(tb.x + tb.width / 2, tb.y + tb.height / 2), inside: at(b.x + 24, b.y + b.height / 2),
     railTop: Math.round(b.y), lastBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null}; }"""
+# The same questions with the play frame: the tab bar is at the bottom edge, and the tray is not drawn while it is shut.
+NAV = """() => { const r = document.getElementById('dice-rail'), n = document.getElementById('m-nav'), d = n.querySelector('.m-dice');
+  const at = (x, y) => { const e = document.elementFromPoint(x, y); return !e ? null : e.closest('#dice-rail') ? 'rail' : e.closest('.m-dice') ? 'dice' : e.closest('#m-nav') ? 'nav' : 'page'; };
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  const b = r.getBoundingClientRect(), nb = n.getBoundingClientRect(), db = d.getBoundingClientRect(), last = [...document.querySelectorAll('.sheet .card, .sheet .m-card, .sheet .m-editrow')].filter(e => e.getBoundingClientRect().height > 0).pop();
+  return {open: r.classList.contains('open'), shown: b.height > 0, left: at(20, innerHeight - 12), dice: at(db.x + db.width / 2, db.y + db.height / 2), inside: b.height > 0 ? at(b.x + 24, b.y + b.height / 2) : null,
+    navTop: Math.round(nb.y), navBottom: Math.round(innerHeight - nb.bottom), railTop: Math.round(b.y), railBottom: Math.round(b.bottom), lastBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null}; }"""
 
 
 def check(label, ok, got=None):
@@ -297,10 +308,14 @@ async def sizes(pw, build, mobile):
     for tab in await page.evaluate(TABS, mobile):
         await page.evaluate(GO, tab)
         await page.wait_for_timeout(200)
-        m = await page.evaluate(SIZES)
-        for k in ("size", "row"):
-            for sel, v in m[k].items():
-                out[k].setdefault(sel, v)
+        views = [await page.evaluate(SIZES)]
+        if tab[1] == "core" and await page.evaluate(FULL):   # the rows of the Attacks and Limited Features tables are in the Core fields
+            await page.wait_for_timeout(200)
+            views.append(await page.evaluate(SIZES))
+        for m in views:
+            for k in ("size", "row"):
+                for sel, v in m[k].items():
+                    out[k].setdefault(sel, v)
     await b.close()
     return out
 
@@ -352,6 +367,9 @@ async def walk_sheet(pw, build, names, layout):
         await page.evaluate(GO, tab)
         await page.wait_for_timeout(200)
         await names.scan(page, f"{layout} {tab[1]}")
+        if tab[1] == "core" and await page.evaluate(FULL):
+            await page.wait_for_timeout(200)
+            await names.scan(page, f"{layout} core fields")
     await b.close()
     return len(tabs), errs
 
@@ -462,6 +480,19 @@ async def t_race(pw, build):
 async def t_rail(pw, build):
     b, page, errs = await fresh(pw, build, True)
     await page.wait_for_timeout(400)
+    if await page.evaluate("document.body.classList.contains('mplay')"):
+        r = await page.evaluate(NAV)
+        check("rail: with the play frame the shut tray is not drawn, a tap at the bottom of a phone screen reaches the tab bar, and its Dice button takes a tap",
+              r["open"] is False and r["shown"] is False and r["left"] == "nav" and r["dice"] == "dice" and r["navBottom"] == 0, r)
+        check("rail: shut, the last element of the page ends above the tab bar", r["lastBottom"] is not None and r["lastBottom"] <= r["navTop"] + 1, r)
+        await page.evaluate("document.querySelector('#m-nav .m-dice').click()")
+        await page.wait_for_timeout(500)
+        r = await page.evaluate(NAV)
+        check("rail: open, the tray sits on top of the tab bar, takes its own taps, and the last element of the page ends above it",
+              r["open"] is True and r["shown"] is True and r["inside"] == "rail" and abs(r["railBottom"] - r["navTop"]) <= 1 and r["lastBottom"] <= r["railTop"] + 1, r)
+        check("rail: no page error", not errs, errs[:2])
+        await b.close()
+        return
     r = await page.evaluate(RAIL)
     check("rail: closed, a tap at the bottom of a phone screen reaches the page, and the button still takes a tap", r["open"] is False and r["left"] == "page" and r["mid"] == "page" and r["toggle"] == "toggle", r)
     check("rail: closed, the last card ends above the strip", r["lastBottom"] is not None and r["lastBottom"] <= r["railTop"] + 1, r)
@@ -480,7 +511,7 @@ async def t_axe(pw, build):
         return
     axe = read(src)
     for layout in ("Universal", "phone", "Classic"):
-        names = Names(axe, ("aria-allowed-role", "nested-interactive") if layout == "phone" else ())
+        names = Names(axe)
         tabs, errs = await walk_sheet(pw, build, names, layout)
         check(f"axe: no finding on the {layout} sheet ({tabs} tabs, {len(names.rules)} rules)", tabs >= (4 if layout == "Classic" else 8) and not names.none, {"findings": len(names.none), "first": list(names.none.items())[:8]})
         check(f"axe: no page error ({layout})", not errs, errs[:2])

@@ -50,8 +50,16 @@ On iOS, use the web version, which installs as a real offline app:
    then on. It updates itself automatically the next time you're online.
 
 Notes for touch:
-- The **phone layout** turns on automatically: stacked cards, bigger tap targets, a swipeable page-tab
-  strip, and spell properties folded under each spell name.
+- The **phone layout** turns on automatically under the Universal theme. Hit points, Armor Class,
+  initiative, speed and the spell save DC stay at the top of the screen on every tab, with a badge for
+  each spell slot level, each limited feature with a number of uses, each condition and the spell you
+  concentrate on. A tab bar at the bottom opens **Play**, **Spells**, **Features**, **Gear** and
+  **More**, and holds the dice button.
+- The **Play** page follows the order of a turn: abilities and saves, attacks and actions, resources,
+  skills. Tap a number to roll it. Tap Hit points for Damage, Heal and temporary hit points. **Edit
+  the Core fields**, at the end of the page and in the menu, shows every field of the Core tab.
+- On the Spells tab, the properties of a spell are folded under its name. The Classic theme keeps its
+  own layout on a phone.
 - There's no double-click or Alt key on touch, so **long-press** a calculated field to pin a manual
   override; long-press, clear, and commit to revert one (see **Manual overrides** below).
 - Characters auto-save to the app's own storage **on that device**. iOS keeps the home-screen app's
@@ -69,7 +77,8 @@ page you don't want via **Settings → Layout**.
    checkboxes on print); senses & passive perception; and Proficiencies & Languages. The
    combat area holds Proficiency Bonus, Inspiration, a D&D-Beyond-style **HP widget** (Heal/Damage
    buttons, temp HP, death saves), AC / Initiative / Speed, a **Defenses** box (with auto-computed
-   resistance/immunity/advantage chips), a **Conditions & Exhaustion** tracker, an **Attacks** table
+   resistance/immunity/advantage chips), a **Conditions & Exhaustion** tracker (it also shows the
+   spell you concentrate on), an **Attacks** table
    (with a calculated *attacks per action* from Extra Attack), a **Limited Features** tracker
    (Feature / Max / Recover / Used), and an **Action Economy** summary. A **Rest** bar above the page
    tabs runs **Short** and **Long** rests: spend Hit Dice to heal, restore HP / slots / limited uses,
@@ -329,6 +338,10 @@ Chromium, WebKit and Firefox through Playwright (`pip install playwright`, then
 - `python3 tests/test_landing.py`: the download page, per device and per state. It starts
   `tests/serve.py`, a local stand-in for GitHub Pages.
 - `python3 tests/test_saveas.py`: the Save dialog and the name box.
+- `python3 tests/test_phone.py`: the phone play layout, on a phone-size screen with a sample character
+  from the sheet's own builder. It checks the frame, how far each table task is from the opening
+  view, the taps, concentration and the print, and it requires that the release before fails.
+- `tests/run_all.sh` runs every test file in sequence and prints one result line for each.
 - `python3 tests/test_tags.py`: the plain text of every 5etools `{@tag}`, in `build-data.py` and in the
   sheet's loader, against 5etools' own renderer; and every spell's damage, upcast and attack-roll
   values against its 2014 source entry. The comparisons with 5etools need a local 5etools mirror
@@ -345,3 +358,5 @@ system font stack). Edit it with any text editor. Data model is plain JSON keyed
 code stays free of copyrighted WotC text. All such content lives only in the baked `#source-data`
 block, so the app itself stays clean.
 Visual rules for new screens (type, palette, spacing, the phone layout) are in [`DESIGN.md`](DESIGN.md).
+The six icons of the phone tab bar and Search are paths from Material Symbols, Outlined (Google LLC),
+under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).

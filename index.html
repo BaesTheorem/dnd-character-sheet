@@ -2052,16 +2052,24 @@
   html.mobile #page-core .card[data-csec="senses"]{ order:9; }
   html.mobile #page-core .card[data-csec="defenses"]{ order:10; }
   html.mobile #page-core .card[data-csec="proficiencies"]{ order:11; }
-  /* the heading (h2, or the .atk-top row on Attacks) becomes the toggle */
+  /* the heading (h2, or the .atk-top row on Attacks) holds the toggle: a real button at its start (.csec-tog, made by the script
+     "Mobile Core"). The button's ::after covers the heading and the free space of the card around it (44 px high), so a tap
+     there reaches the button */
+  .csec-tog{ display:none; }
   html.mobile #page-core .card.collapsible > :first-child{
-    cursor:pointer; -webkit-user-select:none; user-select:none;
+    position:relative; cursor:pointer; -webkit-user-select:none; user-select:none;
   }
-  html.mobile #page-core .card.collapsible > :first-child::before{
-    content:"\25BE  "; color:var(--muted); font-weight:400;   /* ▾ open */
+  html.mobile #page-core .card.collapsible .csec-tog{
+    display:block; float:left; width:1.6em; margin:0; padding:0; border:0; border-radius:0; background:none;
+    font:inherit; font-weight:400; text-align:left; color:var(--muted); cursor:pointer;
   }
-  html.mobile #page-core .card.collapsible.collapsed > :first-child::before{
-    content:"\25B8  ";   /* ▸ collapsed */
-  }
+  html.mobile #page-core .card.collapsible .csec-tog::before{ content:"\25BE"; }   /* ▾ open */
+  html.mobile #page-core .card.collapsible.collapsed .csec-tog::before{ content:"\25B8"; }   /* ▸ collapsed */
+  html.mobile #page-core .card.collapsible .csec-tog::after{ content:""; position:absolute; left:-14px; right:-14px; top:-12px; bottom:-10px; }
+  html.mobile #page-core .card.collapsible .csec-tog:focus-visible{ outline:none; }
+  html.mobile #page-core .card.collapsible .csec-tog:focus-visible::after{ outline:2px solid var(--accent); outline-offset:-2px; }
+  html.mobile #page-core .card.collapsible > :first-child #sk-sort, html.mobile #page-core .card.collapsible > :first-child .cl-toggle,
+  html.mobile #page-core .card.collapsible > .atk-top .atk-per-box{ position:relative; z-index:1; }   /* the other controls of a heading stay above that cover */
   html.mobile #page-core .card.collapsible.collapsed > *:not(:first-child){ display:none; }
   html.mobile #page-core .card.collapsible.collapsed .atk-per-box{ display:none; }   /* Attacks: clean single-line header when collapsed (the per-action box rides in the heading row) */
   html.mobile #page-core .card.collapsible.collapsed > .atk-top{ justify-content:flex-start; margin-bottom:0; }   /* left-align the lone heading like every other collapsed section */
@@ -2523,6 +2531,223 @@
     body.ucs-print .pf-cont:not(.excluded){ display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:3mm; align-items:start; }
     body.ucs-print .pf-cont > .card{ margin:0; }
   }
+  /* ============================================================
+     PHONE PLAY LAYOUT (2.201.0): release 2 of plans/phone-play-layout.md.
+     On a phone the Universal theme gets a frame for play: one slim top row, a stats bar and a badge strip that stay
+     on screen on each tab, a tab bar at the bottom, and a Core page in turn order (#m-play). The last script of
+     the page ("PHONE PLAY LAYOUT") builds every element here at run time (data-transient, so a Save drops them)
+     and sets body.mplay. Nothing of the sheet moves: the play cards read the computed values and act through the
+     sheet's own controls, and body.mfull shows the Core fields again for an edit.
+     The first rule hides the elements of the frame in each medium. Every other rule is under @media screen, and a rule
+     for an element of the sheet is under body.mplay, so paper, Classic and a wide screen never see one.
+     ============================================================ */
+  #m-top, #m-nav, #m-play, #m-fullbar, #m-dim, .m-sheet, #m-hp, #m-toast{display:none}
+  @media screen{
+    body.mplay{--m-hp:#9e2b25; --m-on:#ffffff; --m-navh:57px}
+    body.mplay.dark{--m-hp:#e0685f; --m-on:#1a1a1a}
+    /* the chrome that the frame replaces, and the Core fields that wait in the full sheet */
+    body.mplay .toolbar, body.mplay #rest-bar, body.mplay #pagetabs{display:none !important}
+    body.mplay:not(.mfull) #page-core > .card, body.mplay:not(.mfull) #page-core > .columns{display:none !important}
+    body.mplay.mfull #m-play{display:none !important}
+    html.mobile body.mplay{padding-bottom:calc(16px + var(--m-navh) + var(--rail-bottom, 0px) + env(safe-area-inset-bottom, 0px))}
+    html.mobile body.mplay .sheet{margin-top:0}
+    body.mplay .sheet > .page:not(#page-core){padding-top:8px}
+    :where(#m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp) button{font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; cursor:pointer; text-align:inherit}
+    :where(#m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp) svg{display:block}
+    #m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp, #m-toast{font:14px/1.35 var(--font); color:var(--ink); -webkit-text-size-adjust:100%}
+    .m-sr{position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap}   /* text for a screen reader: the rest of a button's name */
+
+    /* ---- one slim top row, the stats bar, the badge strip ---- */
+    body.mplay #m-top{display:block; position:sticky; top:0; z-index:30; background:var(--card); border-bottom:1px solid var(--line); padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px)}   /* a phone on its side: clear of the notch */
+    #m-top .m-row{display:flex; align-items:center; height:44px; padding:0 0 0 12px}
+    #m-top .m-who{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    #m-top .m-who b{font-size:16px; font-weight:800; letter-spacing:.01em}
+    #m-top .m-who span{color:var(--muted); font-size:12px; margin-left:8px}
+    #m-top .m-icon{flex:none; width:44px; height:44px; display:inline-flex; align-items:center; justify-content:center}
+    #m-top .m-icon svg{width:22px; height:22px}
+    #m-stats{display:grid; grid-template-columns:1.45fr 1fr 1fr 1fr 1fr; border-top:1px solid var(--line)}
+    #m-stats .m-stat{display:flex; flex-direction:column; align-items:center; justify-content:center; height:52px; gap:1px; border-right:1px solid var(--line); min-width:0}
+    #m-stats .m-stat:last-child{border-right:0}
+    #m-stats .m-k{font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700}
+    #m-stats .m-v{font-size:19px; font-weight:800; line-height:1.1; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis}
+    #m-stats .m-v small{font-size:12px; font-weight:700; color:var(--muted)}
+    #m-stats .m-hpv{color:var(--m-hp)}
+    #m-stats .m-tmp{font-size:11px; font-weight:800; color:var(--accent)}
+    #m-badges{display:flex; gap:6px; padding:5px 12px; border-top:1px solid var(--line); background:var(--accent-soft); overflow-x:auto; white-space:nowrap; scrollbar-width:none}
+    #m-badges::-webkit-scrollbar{display:none}
+    #m-badges[hidden]{display:none}
+    #m-badges .m-badge{flex:none; display:inline-flex; align-items:center; min-height:24px; font-size:11px; font-weight:700; padding:2px 8px; border:1px solid var(--line2); background:var(--card)}
+    #m-badges .m-badge small{font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:2px}
+    #m-badges .m-badge .m-x{margin-left:7px; color:var(--muted); font-weight:900}
+    #m-badges .m-badge.m-out{color:var(--muted); border-color:var(--line)}
+
+    /* ---- the play cards. A heading holds a real button ---- */
+    body.mplay #m-play{display:block}
+    body.mplay #page-core{padding-top:1px}
+    .m-card{background:var(--card); border:1px solid var(--line); margin:8px -2px; padding:0 12px 4px}
+    .m-card > h2{display:flex; align-items:center; margin:0; padding:0; border:0; font-size:11px; letter-spacing:.13em; text-transform:uppercase; font-weight:800; color:var(--accent)}
+    .m-card > h2 .m-tog{flex:1; display:flex; align-items:center; justify-content:space-between; min-height:36px; letter-spacing:inherit; text-transform:inherit; font-weight:inherit}
+    .m-card > h2 .m-tog svg{width:18px; height:18px; color:var(--muted); transition:transform .15s}
+    .m-card > h2 .m-tog[aria-expanded="false"] svg{transform:rotate(-90deg)}
+    .m-card > .m-body{border-top:1px solid var(--line); padding:8px 0}
+    .m-card > .m-body[hidden]{display:none}
+    .m-sub{font-size:10px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted); margin:12px 0 2px}
+    .m-sub:first-child{margin-top:2px}
+    .m-sub small{font-size:10px; letter-spacing:.04em; text-transform:none; font-weight:600; margin-left:6px}
+    .m-none{color:var(--muted); font-size:13px; padding:6px 0}
+    .m-editrow{display:block; width:calc(100% + 4px); min-height:44px; margin:10px -2px 4px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; text-align:center}
+
+    /* abilities and saves: one 3 by 2 grid, two targets in each cell */
+    .m-abil{display:grid; grid-template-columns:repeat(3, 1fr); gap:8px}
+    .m-ab{border:1px solid var(--line); background:var(--field); min-width:0}
+    .m-ab-head{display:flex; justify-content:space-between; align-items:baseline; padding:5px 8px 0}
+    .m-ab-head .m-n{font-size:10px; letter-spacing:.1em; font-weight:800; color:var(--muted)}
+    .m-ab-head .m-s{font-size:11px; color:var(--muted); font-weight:700}
+    .m-ab-btns{display:grid; grid-template-columns:1fr 1fr}
+    .m-ab-btns button{height:46px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-width:0}
+    .m-ab-btns button + button{border-left:1px solid var(--line)}
+    .m-ab-btns .m-v{font-size:18px; font-weight:800; line-height:1.1}
+    .m-ab-btns .m-k{display:flex; align-items:center; gap:4px; font-size:9px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700}
+    .m-dot{flex:none; position:relative; width:7px; height:7px; border:1.5px solid var(--line2)}
+    .m-dot.m-on{background:var(--line2)}
+    .m-dot.m-ex{background:var(--line2); outline:1.5px solid var(--line2); outline-offset:1.5px}
+    .m-dot.m-half::before{content:""; position:absolute; left:0; top:0; bottom:0; width:50%; background:var(--line2)}
+    .m-adv{flex:none; width:14px; height:14px; font-size:9px; font-weight:800; line-height:11px; text-align:center; border:1.5px solid var(--ink); color:var(--ink)}
+    .m-adv.m-dis{background:var(--ink); color:var(--card)}
+    #m-stats .m-adv{display:inline-block; vertical-align:middle; margin-left:2px}
+
+    /* actions: the name has the full row with the range at its end, the rolls are under it */
+    .m-atk{padding:9px 0; border-bottom:1px solid var(--line)}
+    .m-atk .m-nm{display:flex; align-items:baseline; gap:10px; font-size:15px; font-weight:700}
+    .m-atk .m-nm > span:first-child{flex:1; min-width:0; overflow-wrap:anywhere}
+    .m-atk .m-note{flex:none; max-width:50%; color:var(--muted); font-size:12px; font-weight:400; text-align:right}
+    .m-atk .m-btns{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px}
+    .m-roll{flex:none; max-width:100%; min-height:36px; padding:3px 10px; border:1.5px solid var(--line2); background:var(--field); font-weight:800; font-size:15px; display:inline-flex; align-items:center; gap:6px; text-align:left}
+    .m-roll small{flex:none; font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+    .m-roll[disabled]{opacity:.45; border-style:dashed; cursor:default}
+    span.m-roll{border-style:dashed; cursor:default}
+    .m-act{border-bottom:1px solid var(--line)}
+    .m-act > .m-act-h{display:flex; align-items:center; width:100%; min-height:44px; gap:8px}
+    .m-act .m-nm{flex:1; min-width:0; font-weight:600; overflow-wrap:anywhere}
+    .m-act .m-cost{flex:none; max-width:46%; font-size:12px; color:var(--muted); text-align:right}
+    .m-act-b{padding:2px 0 10px; font-size:13px; color:var(--ink)}
+    .m-act-b .m-meta{font-size:12px; color:var(--muted); margin-bottom:6px}
+    .m-act-b .m-text{white-space:pre-wrap; overflow-wrap:anywhere}
+    .m-act-b .m-btns{display:flex; gap:8px; margin-top:8px}
+    .m-last{border-bottom:0}
+    .m-more-row{display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
+    .m-more-row svg{width:18px; height:18px; transition:transform .15s}
+    .m-more-row[aria-expanded="false"] svg{transform:rotate(-90deg)}
+
+    /* resources */
+    .m-res{border-bottom:1px solid var(--line)}
+    .m-res > .m-res-h{display:flex; align-items:center; min-height:46px; gap:10px}
+    .m-res .m-nm{flex:1; min-width:0; font-weight:600; text-align:left; overflow-wrap:anywhere}
+    .m-res .m-nm small{display:block; font-weight:400; font-size:12px; color:var(--muted)}
+    .m-res button.m-nm{min-height:44px}
+    .m-pips{flex:none; display:flex; gap:6px}   /* 6 boxes at most (a higher count gets the stepper), so one line */
+    .m-pip{width:26px; height:26px; border:1.5px solid var(--line2); background:var(--card)}
+    .m-pip.m-used{background:var(--line2)}
+    .m-step{flex:none; display:flex; align-items:center; border:1.5px solid var(--line2)}
+    .m-step button{width:34px; height:34px; font-size:18px; font-weight:800; display:flex; align-items:center; justify-content:center; background:var(--field)}
+    .m-step span{min-width:52px; text-align:center; font-weight:800}
+
+    /* skills in two columns */
+    .m-skills{display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(var(--m-sk2, 9), auto); grid-auto-flow:column; column-gap:14px}
+    .m-sk{display:flex; align-items:center; min-height:34px; gap:7px; border-bottom:1px solid var(--line); min-width:0}
+    .m-sk .m-nm{flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .m-sk .m-a{flex:none; font-size:9px; letter-spacing:.06em; color:var(--muted); font-weight:700}
+    .m-sk .m-v{flex:none; min-width:24px; text-align:right; font-weight:800}
+    .m-sk .m-adv{order:3}
+    .m-sk .m-v{order:4}
+    .m-fact{display:flex; gap:10px; padding:8px 0 0; font-size:13px}
+    .m-fact .m-k{flex:none; width:64px; font-size:9px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted); padding-top:3px}
+    .m-fact .m-t{flex:1; min-width:0; overflow-wrap:anywhere}
+    .m-fact .m-t b{font-weight:800}
+
+    /* a target that is drawn lower than 44 px takes the tap in 44 px (DESIGN.md): the free space above and below it is a part of it.
+       The pad has a set size around the middle of the target, so a border or a longer text does not change it.
+       Three kinds stay smaller, because their neighbors leave no room: a skill row (34 px high), a resource box (32 px wide) and a badge (34 px high) */
+    .m-roll, .m-tog, .m-pip, .m-step button, #m-badges .m-badge, .m-sheet-head button{position:relative}
+    button.m-roll::after, .m-tog::after, .m-sheet-head button::after{content:""; position:absolute; left:0; right:0; top:50%; height:44px; margin-top:-22px}
+    .m-pip::after{content:""; position:absolute; left:50%; top:50%; width:32px; height:44px; margin:-22px 0 0 -16px}
+    .m-step button::after{content:""; position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px}
+    #m-badges .m-badge::after{content:""; position:absolute; left:0; right:0; top:50%; height:34px; margin-top:-17px}
+
+    /* ---- the full sheet (the Core fields), with a way back ---- */
+    body.mplay.mfull #m-fullbar{display:flex; align-items:center; gap:10px; position:sticky; top:var(--m-toph, 98px); z-index:16; margin:8px -2px; padding:4px 4px 4px 12px; background:var(--accent-soft); border:1px solid var(--line2); font-size:12px}
+    #m-fullbar span{flex:1; min-width:0}
+    #m-fullbar button{flex:none; min-height:44px; padding:0 14px; background:var(--accent); color:var(--m-on); font-weight:800; font-size:12px; letter-spacing:.04em}
+
+    /* ---- the tab bar, in thumb reach. The dice button is a part of it ---- */
+    body.mplay #m-nav{display:grid; grid-template-columns:repeat(var(--m-tabs, 5), minmax(0, 1fr)) var(--m-dicew, 60px); position:fixed; left:0; right:0; bottom:0; z-index:45; background:var(--card); border-top:1px solid var(--line); padding:0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)}
+    #m-nav button{height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.03em; border-top:2px solid transparent; min-width:0}
+    #m-nav button[hidden]{display:none}
+    #m-nav button svg{width:22px; height:22px}
+    #m-nav button.m-on{color:var(--accent); border-top-color:var(--line2)}
+    #m-nav .m-dice{background:var(--accent); color:var(--m-on); border-top-color:var(--accent)}
+    #m-nav .m-dice[aria-pressed="true"]{background:var(--card); color:var(--accent); border-top-color:var(--line2)}
+    /* the dice tray is a drawer above the tab bar. Its own handle is not needed: the Dice button opens and shuts it */
+    body.mplay #dice-rail[data-pos="bottom"]{bottom:calc(var(--m-navh) + env(safe-area-inset-bottom, 0px)); z-index:44}
+    body.mplay #dice-rail[data-pos="bottom"]:not(.open){display:none !important}
+    body.mplay #dice-rail[data-pos="bottom"] .dr-toggle{display:none}
+    body.mplay #dice-rail[data-pos="bottom"] .dr-body{border-top:2px solid var(--line2)}
+    html.mobile body.mplay #dice-card{bottom:calc(var(--m-navh) + var(--rail-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 12px)}
+    html.mobile body.mplay #undo-bar{bottom:calc(var(--m-navh) + var(--rail-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 12px)}
+
+    /* ---- More, Menu and the hit point panel ---- */
+    body.mplay #m-dim:not([hidden]){display:block; position:fixed; inset:0; z-index:46; background:rgba(12,13,15,.5); touch-action:none}
+    body.mplay .m-sheet:not([hidden]){display:block; position:fixed; left:0; right:0; bottom:0; z-index:47; max-height:84vh; overflow:auto; overscroll-behavior:contain; background:var(--card); border-top:2px solid var(--line2); padding:4px calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px))}
+    .m-sheet .m-grid{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+    .m-sheet .m-grid button{min-height:46px; padding:4px 12px; border:1px solid var(--line); background:var(--field); font-weight:600; overflow-wrap:anywhere}
+    .m-sheet .m-grid button.m-quiet{color:var(--muted)}
+    .m-sheet .m-grid button[aria-current="page"]{border-color:var(--line2); color:var(--accent); font-weight:800}
+    .m-sheet .m-grid button.m-go{background:var(--accent); border-color:var(--accent); color:var(--m-on); font-weight:800}
+    .m-sheet-head{display:flex; align-items:center; justify-content:space-between}
+    .m-sheet-head .m-sub{margin:0}
+    .m-sheet-head button{min-height:40px; padding:0 4px 0 16px; font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--accent)}
+    body.mplay #m-hp:not([hidden]){display:block; position:fixed; top:calc(var(--m-toph, 98px) + 8px); left:calc(8px + env(safe-area-inset-left, 0px)); right:calc(8px + env(safe-area-inset-right, 0px)); z-index:47; max-height:calc(100vh - var(--m-toph, 98px) - var(--m-navh) - 24px); overflow:auto; background:var(--card); border:1.5px solid var(--line2); padding:12px}
+    #m-hp .m-line{display:flex; align-items:center; gap:8px}
+    #m-hp .m-line + .m-line{margin-top:10px}
+    #m-hp input{flex:1; min-width:0; width:auto; height:48px; border:1px solid var(--line); font-size:22px; font-weight:800; padding:0 12px}
+    #m-hp input.m-small{height:44px; font-size:16px}
+    #m-hp button.m-b{flex:none; height:48px; padding:0 16px; font-weight:800; border:1.5px solid var(--line2)}
+    #m-hp button.m-dmg{background:var(--m-hp); border-color:var(--m-hp); color:#fff}
+    body.dark #m-hp button.m-dmg{color:#1a1a1a}
+    #m-hp button.m-small{height:44px; font-weight:700; font-size:13px}
+    #m-hp .m-k{flex:none; font-size:9px; letter-spacing:.1em; text-transform:uppercase; font-weight:800; color:var(--muted)}
+    #m-hp label.m-k{width:62px}
+    #m-hp .m-ds{display:flex; align-items:center; flex-wrap:wrap; gap:18px 16px}   /* on a narrow phone the two groups take two lines: 26 + 18 = the 44 px that each box takes the tap in */
+    #m-hp .m-dsg{display:flex; align-items:center; gap:6px}
+    #m-hp .m-dsg .m-k{min-width:30px; margin-right:2px}
+    #m-hp .m-defs{font-size:13px; overflow-wrap:anywhere}
+    body.mplay #m-toast:not([hidden]){display:block; position:fixed; left:calc(8px + env(safe-area-inset-left, 0px)); right:calc(8px + env(safe-area-inset-right, 0px)); top:calc(var(--m-toph, 98px) + 8px); z-index:48; padding:9px 12px; background:var(--ink); color:var(--card); font-size:13px; font-weight:600; pointer-events:none}
+    body.mplay.mfull #m-toast:not([hidden]){top:calc(var(--m-toph, 98px) + 70px)}   /* under the bar that holds "Back to Play" */
+
+    /* ---- each banner is one line. A tap on the text shows all of it (the script sets .m-open). An important update keeps its full form ---- */
+    body.mplay .update-banner:not(.critical):not(.m-open){flex-wrap:nowrap; gap:6px; padding:4px 6px 4px 12px; font-size:12px}
+    body.mplay .update-banner:not(.critical):not(.m-open) .ub-msg{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    body.mplay .update-banner:not(.critical):not(.m-open) .btn{flex:none; min-height:36px; padding:4px 10px; font-size:12px}
+  }
+  /* ---- a phone of 320 px: less space between the ability boxes, so each of their two targets stays 44 px wide ---- */
+  @media screen and (max-width:339px){
+    .m-abil{gap:4px}
+  }
+  /* ---- a wide phone screen (a phone on its side, a small tablet): the six abilities in one row, the skills in three columns ---- */
+  @media screen and (min-width:600px){
+    .m-abil{grid-template-columns:repeat(6, 1fr)}
+    .m-skills{grid-template-columns:repeat(3, 1fr); grid-template-rows:repeat(var(--m-sk3, 6), auto)}
+  }
+  /* ---- a phone on its side: the name and the stats share one row, and the tab bar is lower, so the page keeps most of a short screen ---- */
+  @media screen and (orientation:landscape) and (max-height:520px){
+    body.mplay{--m-navh:45px}
+    body.mplay #m-top{display:grid; grid-template-columns:minmax(0, 1fr) auto}
+    #m-top .m-row{height:52px}
+    #m-stats{grid-template-columns:104px repeat(4, 76px); border-top:0; border-left:1px solid var(--line)}
+    #m-badges{grid-column:1 / -1}
+    #m-nav button{height:44px; flex-direction:row; gap:6px}
+  }
+  /* ---- end of PHONE PLAY LAYOUT ---- */
 </style>
 </head>
 <body>
@@ -2693,7 +2918,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.200.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.201.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3956,11 +4181,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v699 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v700 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.200.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.201.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3968,6 +4193,16 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v700", semver:"2.201.0", items:[
+      "A new phone layout for play at the table, in the Universal theme. Hit points, Armor Class, initiative, speed and the spell save DC stay at the top of the screen on each tab. Under them, one badge for each spell slot level and each limited feature with a number of uses shows how many are left, and a tap on a badge goes to the Resources card. An active condition, a level of exhaustion and concentration are badges too.",
+      "A tab bar at the bottom of the screen opens Play, Spells, Features and Gear. More holds the other pages, the two rests, Save, Edit Character, Print and Settings. The Dice button of that bar opens the dice tray. Menu, at the top right, holds Dark mode and the entries of the old menu.",
+      "The Play page follows the order of a turn: abilities and saves, Actions (attacks, damage cantrips, bonus actions, reactions), Resources, Skills with the passive scores and senses, Proficiencies, then Identity. A tap on a number rolls it. A tap on Hit points opens Damage, Heal and temporary hit points, and at 0 hit points the death saves.",
+      "The fields of the Core tab are one tap away: \"Edit the Core fields\", at the end of the Play page and in Menu. Search goes to the play card that shows a field, or to the field itself when no card shows it. The new layout is for phones only. The Classic theme, a window wider than 820 px and the printed pages keep their layout.",
+      "Concentration. A cast of a concentration spell records it, and a second such spell replaces the first. The Conditions box shows it, and on a phone a badge does too. When you take damage, the status line gives the Constitution save and its DC: 10, or half the damage if that is higher. The ✕ ends it, and Undo brings it back. A concentration cantrip has a Concentrate button, which uses no slot.",
+      "On a phone, Bonus actions and Reactions also hold your spells with a casting time of 1 bonus action or 1 reaction. A tap on one shows its text, and a spell that uses a slot has a Cast button there.",
+      "Fixed: after Damage or Heal, the word \"Saved\" replaced the result line at once. The line now stays on screen.",
+      "Fixed: the text of a spell showed the label \"At Higher Levels.\" two times."
+    ]},
     {v:"v699", semver:"2.200.0", items:[
       "Jack of All Trades now applies. A bard of level 2 or higher adds half the proficiency bonus, rounded down, to each skill that has no proficiency and to initiative. The box of such a skill is half filled, and the hover text of the number names the feature.",
       "Remarkable Athlete (Champion, level 7) does the same for Strength, Dexterity and Constitution checks, rounded up, and Kefnet's Blessing for Intelligence checks. When two of these apply to one check, the larger one counts and they do not add up.",
@@ -5797,6 +6032,7 @@
   let asiChoices = [];                         // one entry per ASI the build is owed: {type:"asi"|"feat"|"", ab1, ab2, feat}
   let asiFeatsAdded = {};                      // feat names already written to the Features page (avoid dupes)
   let inspState = false;
+  let concSpell = "";                          // the spell the character concentrates on ("" = none); see setConcentration
   let hitDieFaces = null;                      // class hit-die size (e.g. 8) → Hit Dice box shows "1d8+CON"
   let speedBase = null;                        // base walking speed; Speed box shows the modified value, base shown only while focused
   let speedExtra = "";                          // non-walk movement modes from race, e.g. "fly 50 ft., swim 30 ft." — rendered as a Speeds line, penalties applied in compute()
@@ -8327,6 +8563,9 @@
     root.querySelectorAll("[data-transient]").forEach(el => el.remove());
     if(root.classList){ [...root.classList].forEach(c => { if(c === "landing" || c.indexOf("lp-") === 0 || c.indexOf("dev-") === 0) root.classList.remove(c); });   // landing-page and device state belong to the visit, not to the file
       if(!root.classList.length) root.removeAttribute("class"); }
+    const body = root.querySelector ? root.querySelector("body") : null;
+    if(body) body.classList.remove("mplay", "mfull", "msheet");   // the phone play view belongs to the visit too
+    root.querySelectorAll(".update-banner.m-open").forEach(b => b.classList.remove("m-open"));
   }
   // Strip THIS browser's library residue from a clone that isn't meant to carry the whole library.
   // The Character Manager grid holds fully-rendered cards — every character's name, campaign and portrait
@@ -9192,7 +9431,7 @@
     if(t==="bakeditem") return bakedItemCardHtml(o);   // sourcebook item → mechanics + description
     if(t==="spells"){ const ov = (typeof scFor==="function") && scFor(o.name), oo = ov ? Object.assign({}, o, ov) : o;   // active spellChanges override reshapes the meta (e.g. Armor of Shadows → Mage Armor Range: Self, no M)
       meta = ((typeof spellMetaLine==="function") && spellMetaLine(oo)) || [((oo.level||0)===0?"Cantrip":"Level "+oo.level), oo.school].filter(Boolean).join(" · ");   // full data line: level/school · cast · range · components · duration · ritual/conc
-      body = ((typeof spellTitle==="function") && spellTitle(o)) || (o.text||"") + (o.higher?"\n\nAt Higher Levels. "+o.higher:""); }
+      body = ((typeof spellTitle==="function") && spellTitle(o)) || (o.text||"") + (o.higher?"\n\n"+higherLine(o.higher):""); }
     else if(t==="items"){ meta = [o.type, o.rarity, o.attune?"requires attunement":""].filter(Boolean).join(" · "); body = o.text||""; flav = o.flavor||""; }
     else if(t==="feats"){ meta = o.prerequisite ? ("Prerequisite: "+o.prerequisite) : "Feat";
       const al = (typeof featAbilLine === "function") ? featAbilLine(o) : "";
@@ -10467,12 +10706,13 @@
     }
     return null;
   }
+  function higherLine(h){ h = String(h || "").trim(); return /^At Higher Levels\b/i.test(h) ? h : "At Higher Levels. " + h; }   // a sourcebook's text starts with the label, a homebrew spell's text does not
   function spellTitle(d){                         // hover tooltip: description + material + higher-level scaling (+ any spellChanges note)
     if(!d) return "";
     const ov = scFor(d.name), dd = ov ? Object.assign({}, d, ov) : d;
     let t = dd.text || "";
     if(dd.material) t += (t ? "\n\n" : "") + "Material: " + dd.material;
-    if(dd.higher)   t += (t ? "\n\n" : "") + "At Higher Levels. " + dd.higher;
+    if(dd.higher)   t += (t ? "\n\n" : "") + higherLine(dd.higher);
     { const scn = scChangeNote(ov); if(scn) t += (t ? "\n\n" : "") + "Changed: " + scn; }
     return t;
   }
@@ -10493,7 +10733,7 @@
     if(!d) return `<div class="pick-desc">(no description loaded — load this spell's sourcebook)</div>`;
     let body = d.text || "";
     if(d.material) body += (body ? "\n\n" : "") + "Material: " + d.material;
-    if(d.higher)   body += (body ? "\n\n" : "") + "At Higher Levels. " + d.higher;
+    if(d.higher)   body += (body ? "\n\n" : "") + higherLine(d.higher);
     return `<div class="sp-meta">${esc(spellMetaLine(d))}</div><div class="pick-desc">${esc(body)}</div>`;
   }
   // Ritual marker, shown on the LEFT in the Prep column. Full "RITUAL" badge for the roomier creation picker.
@@ -11075,6 +11315,7 @@
       if(lc === target && rowQty(i) > 0){ $("invqty-"+i).value = Math.max(0, rowQty(i) - 1); refreshRowWeight(i); save(); compute(); renderGrantedSpells();
         flashStatus(`Cast ${itemName}, ${rowQty(i)} left`);
         if(spell && window.DiceRoller) DiceRoller.rollScroll(spell);   // damage-only roll for a damaging scroll spell
+        if(spell) setConcentration(spell, true);
         return; } }
     flashStatus(`No ${itemName} left to cast`);
   }
@@ -11109,7 +11350,7 @@
       }
       // Scroll rows get a Cast button. It sits AFTER the spell-name text node so refreshSpellDamageCells() still
       // reads the name from firstChild; clicking it depletes one from inventory (handled in the global click delegate).
-      const castBtn = isScroll ? ` <button type="button" class="sp-cast noprint${scrollOk ? "" : " sp-cast-locked"}" data-scroll="${esc(r.item)}" tabindex="-1" title="${scrollOk ? "Cast this scroll; uses one from your inventory" : "Not on your class spell list; click to see why"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Cast</button>` : "";
+      const castBtn = isScroll ? ` <button type="button" class="sp-cast noprint${scrollOk ? "" : " sp-cast-locked"}" data-scroll="${esc(r.item)}" tabindex="-1" title="${scrollOk ? "Cast this scroll; uses one from your inventory" : "Not on your class spell list; click to see why"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Cast</button>` : concBtnHTML(d, r.spell);
       body += `<tr${d?' class="has-spell"':''}><td class="col-name"><span data-card="${esc(r.spell)}">${esc(r.spell)}</span>${castBtn}<span class="gs-src">${sub.filter(Boolean).join(" · ")}</span></td>${dmg}${propCellsRest(d)}</tr>`;
     });
     tbody.innerHTML = body;
@@ -11309,12 +11550,12 @@
     const d = (raw === "" || raw == null) ? 1 : Math.abs(num(raw, 0));   // empty field → step by 1
     if(!d){ if(f) f.focus(); return; }   // a typed 0 (or junk) is a no-op
     const maxRaw = ($("hpmax")||{}).value, max = maxRaw === "" ? null : num(maxRaw, 0);
-    let cur = num(($("hpcur")||{}).value, 0);
+    let cur = num(($("hpcur")||{}).value, 0), msg = "", ms = 2600;
     if(heal){
       const before = cur; cur += d; if(max != null) cur = Math.min(cur, max);
       if($("hpcur")) $("hpcur").value = String(cur);
       try{ lgCombatHp(0, cur - before); }catch(e){}   // healing during an open combat
-      flashStatus("Healed " + d + " — Current HP " + cur + (max != null ? " / " + max : ""));
+      msg = "Healed " + d + " — Current HP " + cur + (max != null ? " / " + max : "");
     } else {
       let tmp = num(($("hptmp")||{}).value, 0), dmg = d, absorbed = 0;
       if(tmp > 0){ absorbed = Math.min(tmp, dmg); tmp -= absorbed; dmg -= absorbed;
@@ -11322,10 +11563,13 @@
       cur = Math.max(0, cur - dmg);
       if($("hpcur")) $("hpcur").value = String(cur);
       try{ lgCombatHp(d, 0); }catch(e){}   // damage taken (temp HP included) during an open combat
-      flashStatus("Took " + d + " damage — Current HP " + cur + (max != null ? " / " + max : "") + (absorbed ? " (Temp absorbed " + absorbed + ")" : ""));
+      const conc = !concSpell ? "" : cur > 0 ? ". Concentration on " + concSpell + ": Constitution save, DC " + concentrationSaveDc(d)
+        : ". You lose concentration on " + concSpell + " if you are incapacitated";   // at 0 hit points the save does not matter
+      msg = "Took " + d + " damage — Current HP " + cur + (max != null ? " / " + max : "") + (absorbed ? " (Temp absorbed " + absorbed + ")" : "") + conc; ms = conc ? 7000 : 2600;
     }
     if(f) f.value = "";
     compute(); save();
+    flashStatus(msg, ms);   // after save(): its "Saved" line replaced this one at once in each release before 2.201.0
   }
 
   // ===== Conditions & Exhaustion =====
@@ -11409,6 +11653,36 @@
     p.innerHTML = h;
     p.dataset.built = '1';
   }
+  // ---- Concentration: the one spell that the character holds. It starts when a concentration spell is cast from the
+  // sheet: a slot cast, a cantrip, a scroll, or the Concentrate button of a spell that needs no slot. A second such
+  // cast replaces it, because a character concentrates on one spell at a time. It ends when the player removes the
+  // chip. The sheet does not end it at damage or at 0 hit points: a damage entry names the save and its DC.
+  function concentrationOn(){ return concSpell; }
+  // A passive score: 10 + the check total. Observant adds 5 to Perception and to Investigation. Advantage or
+  // disadvantage on the check from a condition moves the score by 5 (Blinded: Perception; Frightened, Poisoned and
+  // exhaustion 1 or more: each check).
+  function passiveScore(k, total){
+    if(total == null) return null;
+    const observant = asiChoices.some(s => (s.feat||"") === "Observant") || /observant/i.test($("senses").value||"");
+    const e = condEffects(), adv = e.adv.has("check") || e.adv.has("skill:" + k), dis = e.disadv.has("check") || e.disadv.has("skill:" + k);
+    return 10 + total + ((observant && (k === "perception" || k === "investigation")) ? 5 : 0) + ((adv && !dis) ? 5 : (dis && !adv) ? -5 : 0);
+  }
+  function setConcentration(name, keep){   // call after the cast took effect. keep: the cast wrote a status line that stays in front
+    const d = name ? spellData(name) : null; if(!(d && d.conc)) return false;
+    const was = concSpell, now = d.name || String(name), s = $("status"), lead = (keep && s && s.textContent !== "Saved") ? s.textContent : "";
+    concSpell = now; save(); compute();   // save() writes "Saved" to the status line, so the line of the cast was read first
+    flashStatus((lead ? lead + ". " : "") + "Concentrating on " + now + ((was && was.toLowerCase() !== now.toLowerCase()) ? ". Concentration on " + was + " ended" : ""), 3200);
+    return true;
+  }
+  function endConcentration(){
+    if(!concSpell) return;
+    const u = undoPoint(undoLabel(concSpell, "Ended concentration on"));
+    concSpell = ""; save(); compute(); offerUndo(u);
+  }
+  function concentrationSaveDc(damage){ return Math.max(10, Math.floor(damage / 2)); }   // 10 or half the damage, the higher of the two
+  function concBtnHTML(d, name){   // a spell that needs concentration and no slot from this row: the button starts the record
+    return (d && d.conc) ? `<button type="button" class="sp-cast noprint" data-conc="1" data-spell="${esc(name)}" tabindex="-1" title="Start concentration on this spell (no slot is used)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Concentrate</button>` : "";
+  }
   function renderConditions(){   // active chips + panel row/exhaustion state (called from compute)
     const wrap = $("cond-active");
     if(wrap){
@@ -11416,6 +11690,7 @@
       CONDITIONS.forEach(c => { if(isCondActive(c.k)) h += '<span class="cond-chip">'+esc(c.name)+'<span class="x" data-condoff="'+c.k+'" title="Remove">✕</span></span>'; });
       const ex = exhaustionLevel();
       if(ex>0) h += '<span class="cond-chip">Exhaustion '+ex+'<span class="x" data-exhoff title="Clear exhaustion">✕</span></span>';
+      if(concSpell) h += '<span class="cond-chip conc-chip noprint">Concentrating: '+esc(concSpell)+'<span class="x" data-concoff title="End concentration">✕</span></span>';
       wrap.innerHTML = h;
     }
     CONDITIONS.forEach(c => { const r = document.querySelector('.cond-row[data-cond="'+c.k+'"]'); if(r) r.classList.toggle('active', isCondActive(c.k)); });
@@ -11557,13 +11832,7 @@
       if(k === "perception") perceptionTotal = t;
     });
     if(typeof syncSkillTri === "function") syncSkillTri();   // repaint the tri-state controls (prof/exp can change via ASI, feats, race)
-    const observant = asiChoices.some(s => (s.feat||"") === "Observant") || /observant/i.test($("senses").value||"");   // Observant: +5 passive Perception
-    // Advantage/disadvantage on the Perception check shifts passive Perception by ±5 (RAW). Blinded (skill:perception), Frightened/Poisoned, and exhaustion ≥1 (check) impose disadvantage → −5.
-    const _pcEff = condEffects();
-    const _pcAdv = _pcEff.adv.has('check') || _pcEff.adv.has('skill:perception');
-    const _pcDis = _pcEff.disadv.has('check') || _pcEff.disadv.has('skill:perception');
-    const passAdj = (_pcAdv && !_pcDis) ? 5 : (_pcDis && !_pcAdv) ? -5 : 0;
-    $("passive").textContent = (perceptionTotal == null) ? "" : (10 + perceptionTotal + (observant ? 5 : 0) + passAdj);
+    $("passive").textContent = (perceptionTotal == null) ? "" : passiveScore("perception", perceptionTotal);
 
     { const ip = (mods.dex == null) ? null : initProf(halfSrc, pbAdd), fi = (mods.dex == null) ? [] : featureInitParts(mods, pbAdd);
       $("init").textContent = (mods.dex == null) ? "" : sgn(mods.dex + featInitBonus() + ib.ck + ip.amt + fi.reduce((s, p) => s + p.amt, 0));   // + Alert etc.; initiative is a Dexterity check, so an item bonus to ability checks and half proficiency apply
@@ -11969,6 +12238,7 @@
     if(simOf) data.simOf = simOf;   // keep the parent link so the Manager keeps nesting this Simulacrum under its source
     data.createdAt = createdAt || (createdAt = Date.now());   // stamp creation time on first save; preserved thereafter
     data.inspiration = inspState;
+    if(concSpell) data.concentration = concSpell;   // absent when the character holds no spell
     data.genMode = genMode;
     data.rolledArray = rolledArray;
     data.created = characterCreated;
@@ -12049,7 +12319,8 @@
     data.overrides = overrides;   // hand-pinned computed values
     return data;
   }
-  function applyFields(data){                 // restores data-save fields + inspiration
+  function applyFields(data){                 // restores data-save fields + inspiration + concentration
+    concSpell = (data && typeof data.concentration === "string") ? data.concentration : "";
     if(!data) return;
     document.querySelectorAll("[data-save]").forEach(el => {
       if(!(el.id in data)) return;
@@ -14691,6 +14962,7 @@
   function jumpToField(el, page, focus){
     if(!el) return;
     if(page) showPage(page);
+    if(typeof window._mplayReveal === "function") el = window._mplayReveal(el) || el;   // the phone play view: the play card that shows this field, or the Core fields come back
     const cc = el.closest(".card.collapsible.collapsed");
     if(cc && typeof window.setCoreCardOpen === "function") window.setCoreCardOpen(cc, true);
     setTimeout(()=>{ try{ el.scrollIntoView({block:"center", behavior:"smooth"}); el.classList.add("flash-hit"); setTimeout(()=>el.classList.remove("flash-hit"), 1400);
@@ -16503,7 +16775,7 @@
     if(l > 0) return `<button type="button" class="sp-cast noprint" data-castlvl="${l}" tabindex="-1" title="Cast: expend a spell slot (asks which level if you can upcast)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Cast</button>`;
     // Cantrips / no-slot spells: no slot to expend, but a damaging spell still gets a Cast button that just rolls its dice (data-roll → the click delegate skips slot logic).
     const d = name ? spellData(name) : null;
-    if(!(d && spellDamage(d))) return "";
+    if(!(d && spellDamage(d))) return concBtnHTML(d, name);   // no damage to roll: a concentration spell still gets its button
     return `<button type="button" class="sp-cast noprint" data-roll="1" data-spell="${esc(name)}" tabindex="-1" title="Cast: roll this spell's damage (no slot needed)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Cast</button>`;
   }
   function slotRemaining(L){ const tot = num(($("slot"+L)||{}).value, 0), used = num(($("slot"+L+"u")||{}).value, 0); return Math.max(0, tot - used); }
@@ -16522,7 +16794,7 @@
     const base = +btn.dataset.castlvl, avail = [];
     for(let L = base; L <= 9; L++) if(slotRemaining(L) > 0) avail.push(L);
     if(!avail.length){ flashStatus(`No level ${base} (or higher) spell slots available`); return; }
-    if(avail.length === 1){ expendSlot(avail[0]); castRoll(btn, avail[0]); return; }   // only one option → just cast it (no upcast choice)
+    if(avail.length === 1){ expendSlot(avail[0]); castRoll(btn, avail[0]); setConcentration(castSpellName(btn), true); return; }   // only one option → just cast it (no upcast choice)
     openCastPop(btn, avail);                                   // higher slots open → prompt for the upcast level
   }
   function closeCastPop(){ const p = $("cast-pop"); if(p) p.remove(); }
@@ -16533,9 +16805,10 @@
     pop.innerHTML = `<div class="cast-pop-h">Cast at level</div>` + avail.map(L =>
       `<button type="button" class="cast-pop-lvl" data-lvl="${L}">Lv ${L} <span>${slotRemaining(L)} left</span></button>`).join("");
     document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect();
+    const anc = (window._castAnchor && document.body.contains(window._castAnchor)) ? window._castAnchor : btn, r = anc.getBoundingClientRect();   // the phone play view casts through the button of a hidden row: the popover goes to the button the player tapped
     pop.style.left = Math.max(6, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left + window.scrollX)) + "px";
-    pop.style.top = (r.bottom + window.scrollY + 4) + "px";
+    const floor = window.innerHeight - (window._mplayBottom || 0), up = !!window._mplayBottom && r.bottom + 4 + pop.offsetHeight > floor && r.top - pop.offsetHeight - 4 > 0;   // above the button when the phone tab bar would cover it
+    pop.style.top = ((up ? r.top - pop.offsetHeight - 4 : r.bottom + 4) + window.scrollY) + "px";
   }
   // ---- Feature-granted special attacks (not inventory weapons) → Attacks table ----
   // Covers the Dragonborn Breath Weapon (save-based, bonus cell shows the save DC), racial natural weapons
@@ -18306,9 +18579,7 @@
     const weak = /\btake the \w+ action\b|\baction on (?:your|each of your) turns?\b/.test(tA);
     return {action: strong || (weak && !bonus && !reaction), bonus, reaction};
   }
-  function renderActionEconomy(){
-    const card = $("action-econ-card"), wrap = $("action-econ");
-    if(!card || !wrap) return;
+  function actionEconBuckets(){   // {action, bonus, reaction}: each a list of {title, body}, from the features, the worn items and the off hand
     const buckets = {action:[], bonus:[], reaction:[]};
     const seen = {action:new Set(), bonus:new Set(), reaction:new Set()};
     const place = (c, key, cost) => {   // drop a {title, body} card into whichever buckets its cost flags say (dedup per bucket by key)
@@ -18345,6 +18616,12 @@
     }
     { const h = effHands();   // two-weapon fighting: the off-hand weapon attacks as a bonus action
       if(twoWeaponOk(h)) place({title:"Off-hand attack: " + h.off.w.name, body:"Two-weapon fighting, after an attack with " + h.main.w.name}, "offhand", {bonus:true}); }
+    return buckets;
+  }
+  function renderActionEconomy(){
+    const card = $("action-econ-card"), wrap = $("action-econ");
+    if(!card || !wrap) return;
+    const buckets = actionEconBuckets();
     const total = buckets.action.length + buckets.bonus.length + buckets.reaction.length;
     if(!total){ card.style.display = "none"; wrap.innerHTML = ""; return; }
     card.style.display = "";
@@ -18827,18 +19104,21 @@
       const coff = e.target.closest("[data-condoff]");
       if(coff){ const c = $("cond-" + coff.dataset.condoff); if(c){ c.checked = false; save(); compute(); } return; }   // remove an active-condition chip
       if(e.target.closest("[data-exhoff]")){ const ex = $("exhaustion"); if(ex){ ex.value = "0"; save(); compute(); } return; }   // clear exhaustion chip
+      if(e.target.closest("[data-concoff]")){ endConcentration(); return; }   // end concentration: the chip, or the badge of the phone view
       const fire = e.target.closest(".atk-fire");
       if(fire && !fire.disabled){ fireAmmo(fire.dataset.kind); return; }
       const cast = e.target.closest(".sp-cast");
       if(cast){ e.preventDefault();
         if(cast.dataset.scroll != null) castScroll(cast.dataset.scroll);
-        else if(cast.dataset.roll != null){ if(window.DiceRoller) DiceRoller.rollSpell(cast.dataset.spell || castSpellName(cast), 0, castInst(cast)); }   // cantrip / no-slot spell: roll only, no slot logic
+        else if(cast.dataset.roll != null){ if(window.DiceRoller) DiceRoller.rollSpell(cast.dataset.spell || castSpellName(cast), 0, castInst(cast)); setConcentration(cast.dataset.spell || castSpellName(cast)); }   // cantrip / no-slot spell: roll only, no slot logic
+        else if(cast.dataset.conc != null) setConcentration(cast.dataset.spell || castSpellName(cast));   // no slot and no damage: the button records the concentration
         else onCastClick(cast);
         return; }
       const lvlBtn = e.target.closest(".cast-pop-lvl");
       if(lvlBtn){ const p = $("cast-pop"), sp = p ? p.dataset.spell : "", pinst = p ? +(p.dataset.inst || 0) : 0, L = +lvlBtn.dataset.lvl;
         expendSlot(L); closeCastPop();
         if(sp && window.DiceRoller) DiceRoller.rollSpell(sp, L, pinst);   // roll at the chosen upcast level
+        if(sp) setConcentration(sp, true);
         return; }
       if(!e.target.closest("#cast-pop")) closeCastPop();
     });
@@ -21728,43 +22008,50 @@
   </script>
 
   <script>
-  /* Mobile Core: make each section heading a tap-to-collapse toggle.
+  /* Mobile Core: each section heading holds a button that opens and shuts its card. On a phone these cards
+     are the Core fields view of the play layout.
      View state only (a class on the card), never in the character blob. Cards flagged [data-open]
      start expanded (every card a player reaches for in a turn); the rest start collapsed to a one-line
      header. Once a player opens or closes a card, this device remembers it (localStorage, per file like
      the skill sort), so a reload no longer undoes the choice. The handler is a no-op unless the mobile
-     layout is active: in the desktop column layout the headings are inert chrome and the collapse CSS
+     layout is active: in the desktop column layout the button is hidden and the collapse CSS
      doesn't apply. A saved copy serializes the live classes, so the start state is SET both ways, never
-     only added. window.setCoreCardOpen lets Search and other jumps open a card they land in. */
+     only added. window.setCoreCardOpen lets Search and other jumps open a card they land in.
+     Up to 2.200.0 the heading itself had role="button" and a tab stop. A heading must not have that role,
+     and two headings hold other buttons (axe-core: aria-allowed-role, nested-interactive). The button is
+     now an element of its own at the end of the h2. It is data-transient: a Save drops it, and the next
+     open makes it again. */
   (function(){
     var KEY = (typeof _TPL_ID !== "undefined" && _TPL_ID) ? ("dnd-sheet-mcards::tpl:" + _TPL_ID) : "dnd-sheet-mcards";
     var saved = {};
     try{ saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){ saved = {}; }
+    function title(card){   // the heading's own words: its first text node ("Skills", and "Abilities & Skills" while clustered)
+      var h = card.querySelector("h2"), t = h && h.firstChild;
+      return ((t && t.nodeType === 3 ? t.nodeValue : (h ? h.textContent : "")) || "").replace(/\s+/g, " ").trim();
+    }
     function setOpen(card, open, keep){
-      var head = card.firstElementChild;
+      var tog = card.querySelector(".csec-tog");
       card.classList.toggle("collapsed", !open);
-      if(head) head.setAttribute("aria-expanded", open ? "true" : "false");
+      if(tog){ tog.setAttribute("aria-expanded", open ? "true" : "false"); tog.setAttribute("aria-label", title(card)); }
       var k = card.getAttribute("data-csec");
       if(keep && k){ saved[k] = open; try{ localStorage.setItem(KEY, JSON.stringify(saved)); }catch(e){} }
     }
     window.setCoreCardOpen = function(card, open){ if(card && card.classList.contains("collapsible")) setOpen(card, !!open, true); };
     var cards = document.querySelectorAll("#page-core .columns .card");
     Array.prototype.forEach.call(cards, function(card){
-      if(!card.querySelector("h2")) return;        // skip the Prof-Bonus/Inspiration card (no heading)
+      var h2 = card.querySelector("h2");
+      if(!h2) return;                              // skip the Prof-Bonus/Inspiration card (no heading)
       var head = card.firstElementChild;           // the <h2>, or the .atk-top row on Attacks
       if(!head) return;
       card.classList.add("collapsible");
+      var tog = h2.querySelector(".csec-tog");
+      if(!tog){ tog = document.createElement("button"); tog.type = "button"; tog.className = "csec-tog noprint"; tog.setAttribute("data-transient", "1"); h2.appendChild(tog); }
+      tog.addEventListener("focus", function(){ tog.setAttribute("aria-label", title(card)); });   // the cluster layout renames the Skills heading
       var k = card.getAttribute("data-csec");
       setOpen(card, (k && typeof saved[k] === "boolean") ? saved[k] : card.hasAttribute("data-open"), false);
-      head.setAttribute("role", "button");
-      head.setAttribute("tabindex", "0");
-      function toggle(){
+      head.addEventListener("click", function(){   // a tap on the button, or on the heading around it
         if(!document.documentElement.classList.contains("mobile")) return;
         setOpen(card, card.classList.contains("collapsed"), true);
-      }
-      head.addEventListener("click", toggle);
-      head.addEventListener("keydown", function(e){
-        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); }
       });
     });
   })();
@@ -23274,7 +23561,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       renderAtkRollButtons();
       document.addEventListener("click", function(e){ try{ onDiceClick(e); }catch(err){} }, true);
       window.DiceRoller = { rollSpell: rollSpell, rollScroll: rollScroll, roll: plainRoll, d20: d20Roll, damage: damageRoll, prefs: prefs, savePrefs: savePrefs, applyRail: applyRail,
-                            charPrefs: charPrefs, adoptCharPrefs: adoptCharPrefs, openLog: openLog };
+                            charPrefs: charPrefs, adoptCharPrefs: adoptCharPrefs, openLog: openLog, parseDamage: parseDamageParts };
       window.__diceTest = { last: function(){ return _last; }, setRoller: function(fn){ _rng = fn; }, instant: instant,
                            engineActive: function(){ return Engine.active(); }, shown: function(){ return Engine.shown(); },
                            engine: Engine, log: logLoad, parseDamageParts: parseDamageParts };
@@ -24335,6 +24622,587 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
                               _queueDiscord: queueDiscord, _webhookOk: webhookOk };
     }catch(e){}
   })();
+  </script>
+
+  <script>
+  /* ================================================================================================
+     PHONE PLAY LAYOUT (2.201.0): release 2 of plans/phone-play-layout.md.
+     On a phone, under the Universal theme, the sheet gets a frame for play: one slim top row, a stats bar
+     and a badge strip that stay on screen on each tab, a tab bar at the bottom, and a Core page in turn
+     order (#m-play). This script builds each of those elements at run time (data-transient: a Save drops
+     them) and sets body.mplay. The CSS is the "PHONE PLAY LAYOUT" block of the style element.
+     Nothing of the sheet moves. A play card reads the values that compute() wrote into the sheet's own
+     fields, and a tap goes through the sheet's own control or function, so the ids, compute, Save and
+     print are as they were. body.mfull shows the Core fields again for an edit.
+     The print invariant: sync() does nothing while print media matches, and beforeprint takes the frame
+     off before the print lays out. Each CSS rule that shows a part of the frame is under @media screen.
+     Icons of the tab bar and Search: six paths from Material Symbols, Outlined (Google LLC), under the
+     Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+     ================================================================================================ */
+  (function(){
+    if(typeof BLANK_PRINT !== "undefined" && BLANK_PRINT) return;   // the off-screen frame of a blank print
+    var D = document, W = window, de = D.documentElement;
+    var $ = function(id){ return D.getElementById(id); };
+    var h = function(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]; }); };
+    var MS = function(d){ return '<svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+    var ICON = {
+      search: MS("M781.69-136.92 530.46-388.16q-30 24.77-69 38.77-39 14-80.69 14-102.55 0-173.58-71.01-71.03-71.01-71.03-173.54 0-102.52 71.01-173.6 71.01-71.07 173.54-71.07 102.52 0 173.6 71.03 71.07 71.03 71.07 173.58 0 42.85-14.38 81.85-14.39 39-38.39 67.84l251.23 251.23-42.15 42.16ZM380.77-395.38q77.31 0 130.96-53.66 53.66-53.65 53.66-130.96t-53.66-130.96q-53.65-53.66-130.96-53.66t-130.96 53.66Q196.15-657.31 196.15-580t53.66 130.96q53.65 53.66 130.96 53.66Z"), play: MS("M757.77-114.08 638.08-233.16l-88 88-19.54-19.53q-20.69-20.7-20.69-51.23 0-30.54 20.69-51.23l166.31-166.31q20.69-20.69 51.23-20.69 30.53 0 51.23 20.69l19.53 19.54-88 88 119.08 119.69q10.85 10.84 10.85 25.31 0 14.46-10.85 25.3l-41.54 41.54q-10.84 10.85-25.3 10.85-14.47 0-25.31-10.85ZM860-732.46 412.15-284.23l17.31 16.69q20.69 20.69 20.69 51.23 0 30.54-20.69 51.23l-19.54 19.54-88-88-119.69 119.08q-10.84 10.84-25.31 10.84-14.46 0-25.3-10.84L110.08-156q-10.85-10.85-10.85-25.31 0-14.46 10.85-25.31l119.08-119.69-88-88 19.53-19.54q20.7-20.69 51.23-20.69 30.54 0 51.23 20.69l17.08 17.7L728.46-864H860v131.54ZM334-583l23.62-23.38 23-24-23 24L334-583Zm-42.15 42.77L100-732.46V-864h131.54L423-672.15l-42.38 41.77L207-804h-47v47l174 174-42.15 42.77ZM370-327l430-430v-47h-47L323-374l47 47Zm0 0-23.62-23.38L323-374l23.38 23.62L370-327Z"), spells: MS("M479.23-185.39q-48.38-35.69-104-55.15Q319.62-260 260-260q-36.61 0-71.92 8.11Q152.77-243.77 120-228q-21.38 9.84-40.69-2.93Q60-243.69 60-267.08v-433.53q0-12.93 6.85-23.89 6.84-10.96 19-15.96 40.61-19.77 84.65-29.65Q214.54-780 260-780q58.38 0 113.69 16.54Q429-746.92 480-716.92v459.38q50.62-32 106.81-47.23Q643-320 700-320q34.46 0 65.11 4.85 30.66 4.84 63.35 15.3 4.23 1.16 7.89.2 3.65-.97 3.65-6.35v-449.23q10.38 3.08 20.27 6.85 9.88 3.77 19.27 9.46 10.23 5 15.34 14.61 5.12 9.62 5.12 20.62v435.84q0 23.39-19.89 35.96-19.88 12.58-42.42 3.12-32.38-15.39-67.11-23.31Q735.85-260 700-260q-60 0-116.38 18.88-56.39 18.89-104.39 55.73ZM560-360v-360l200-200v380L560-360Zm-140 73.46v-394.07q-37.61-18.62-77.92-29.01Q301.77-720 260-720q-37 0-70.27 6.81-33.27 6.81-62.42 18.88-3.08 1.16-5.19 3.27-2.12 2.12-2.12 5.19v381.23q0 5.39 3.65 6.35 3.66.96 7.89-.58 29.61-10.69 61.04-15.92Q224-320 260-320q44.85 0 85.69 9.27 40.85 9.27 74.31 24.19Zm0 0v-394.07 394.07Z"), feat: MS("m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143Zm-91 125.46 57.31-246.77-191.46-165.92 252.61-21.92L480-828.84l98.54 232.69 252.61 21.92-191.46 165.92L697-161.54 480-292.46 263-161.54ZM480-470Z"), gear: MS("M252.31-100q-29.92 0-51.12-21Q180-142 180-171.15v-460.77q0-53.31 34-93.39 34-40.07 86-50.61V-860h100v80h160v-80h100v84.08q52 10.54 86 50.61 34 40.08 34 93.39v460.77Q780-142 758.81-121q-21.2 21-51.12 21H252.31Zm0-60h455.38q5.39 0 8.85-3.27t3.46-7.88v-460.77q0-36.46-26.38-62.27Q667.23-720 630-720H330q-37.23 0-63.62 25.81Q240-668.38 240-631.92v460.77q0 4.61 3.46 7.88 3.46 3.27 8.85 3.27Zm340-168.46h60v-138.46H307.69v60h284.62v78.46ZM480-440Z"), more: MS("M249.23-420q-24.75 0-42.37-17.63-17.63-17.62-17.63-42.37 0-24.75 17.63-42.37Q224.48-540 249.23-540q24.75 0 42.38 17.63 17.62 17.62 17.62 42.37 0 24.75-17.62 42.37Q273.98-420 249.23-420ZM480-420q-24.75 0-42.37-17.63Q420-455.25 420-480q0-24.75 17.63-42.37Q455.25-540 480-540q24.75 0 42.37 17.63Q540-504.75 540-480q0 24.75-17.63 42.37Q504.75-420 480-420Zm230.77 0q-24.75 0-42.38-17.63-17.62-17.62-17.62-42.37 0-24.75 17.62-42.37Q686.02-540 710.77-540q24.75 0 42.37 17.63 17.63 17.62 17.63 42.37 0 24.75-17.63 42.37Q735.52-420 710.77-420Z"),
+      menu: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg>',
+      dice: '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><polygon points="10,1.5 17.5,6 17.5,14 10,18.5 2.5,14 2.5,6" stroke="currentColor" stroke-width="1.6"/></svg>',
+      chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+    };
+    var NAV = [["core", "Play", "play"], ["spells", "Spells", "spells"], ["feat", "Features", "feat"], ["inv", "Gear", "gear"]];
+    var CARDS = [["abil", "Abilities and saves"], ["act", "Actions"], ["res", "Resources"], ["skill", "Skills"], ["prof", "Proficiencies"], ["id", "Identity"]];
+    var CARD_FOR = {abil: "csec:abilities csec:saves", act: "csec:attacks csec:actionecon action-econ", res: "csec:limited csec:hitdice", skill: "csec:skills csec:senses", prof: "csec:proficiencies csec:topstats", id: ""};   // a jump to one of those Core cards lands on this play card
+    var ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
+    var KEY = (typeof _TPL_ID !== "undefined" && _TPL_ID) ? ("dnd-sheet-mplay::tpl:" + _TPL_ID) : "dnd-sheet-mplay";
+    var open = {abil:true, act:true, res:true, skill:true, prof:true, id:false};
+    try{ var sv = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; Object.keys(open).forEach(function(k){ if(typeof sv[k] === "boolean") open[k] = sv[k]; }); }catch(e){}
+    var el = {}, built = false, active = false, queued = false, last = {}, xitems = [], xopen = {}, otherOpen = false, sheet = "", opener = null, toastT = 0, topH = 0, navH = 0, lastErr = null;
+
+    /* ---- small reads of the sheet ---- */
+    function val(id){ var e = $(id); return e ? String(e.value == null ? "" : e.value).trim() : ""; }
+    function tx(e){   // the text of a computed box, without the advantage mark that sits in some totals
+      if(typeof e === "string") e = $(e); if(!e) return "";
+      if(e.querySelector(".advmark")){ e = e.cloneNode(true); Array.prototype.forEach.call(e.querySelectorAll(".advmark"), function(x){ x.remove(); }); }
+      return (e.textContent || "").replace(/\s+/g, " ").trim();
+    }
+    function int(v){ var x = parseInt(v, 10); return isNaN(x) ? 0 : x; }
+    function sign(v){ return (v >= 0 ? "+" : "") + v; }
+    function advKind(box){ var m = box && box.querySelector(":scope > .advmark"), t = m ? (m.title || "") : ""; return /^Dis/.test(t) ? "dis" : /^Adv/.test(t) ? "adv" : ""; }
+    function atkAdv(){ try{ var r = resolveAdv(gatherAdvSources(), ["attack"]); return r ? (r.kind === "adv" ? "adv" : "dis") : ""; }catch(e){ return ""; } }   // what the sheet marks on the Bonus cell of each attack row
+    function markOf(k){ return k ? '<span class="m-adv' + (k === "dis" ? " m-dis" : "") + '" aria-hidden="true">' + (k === "dis" ? "D" : "A") + '</span> ' : ""; }   // the words for a screen reader come from wordOf
+    function wordOf(k){ return k === "dis" ? ", disadvantage" : k === "adv" ? ", advantage" : ""; }
+    function advMark(box){ return markOf(advKind(box)); }
+    function srOnly(s){ return s ? '<span class="m-sr">' + h(s) + '</span>' : ""; }   // words for a screen reader only. The name of a button is its own text, so the name always holds what the screen shows
+    function advWord(box){ return wordOf(advKind(box)); }
+    function dot(p, half){ return '<span class="m-dot' + (p === 2 ? " m-ex" : p ? " m-on" : half ? " m-half" : "") + '"></span>'; }
+    function sheets(){ return (typeof spellSheets === "number" && spellSheets > 0) ? spellSheets : 1; }
+    function sid(inst, base){ return inst ? base + "__" + inst : base; }
+    function printing(){ try{ return !!(W.matchMedia && W.matchMedia("print").matches); }catch(e){ return false; } }
+    function coreActive(){ var c = $("page-core"); return !!(c && c.classList.contains("active")); }
+    function activePage(){ var p = D.querySelector(".sheet > .page.active"); return p ? (p.getAttribute("data-page") || "") : ""; }
+    function fire(e){ e.dispatchEvent(new Event("input", {bubbles:true})); }
+    function feet(s){ return String(s || "").replace(/\bfeet\b/i, "ft").replace(/^./, function(c){ return c.toUpperCase(); }); }
+
+    /* ---- when the frame is wanted ---- */
+    function want(){
+      if(!de.classList.contains("mobile") || de.classList.contains("landing") || W.__ucsPaper) return false;
+      var b = D.body, th = "";
+      try{ th = (typeof theme !== "undefined" && theme) || ""; }catch(e){}
+      if((th || b.getAttribute("data-theme")) === "classic" || b.classList.contains("classic-layout")) return false;
+      return !(b.classList.contains("blank-printing") || b.classList.contains("mini-printing"));
+    }
+    function sync(){
+      if(printing()) return;                       // the print invariant: no layout change while print media matches
+      var w = want();
+      if(w && !active) on(); else if(!w && active) off(); else if(active) schedule();
+    }
+    function on(){ if(!build()) return; active = true; D.body.classList.add("mplay"); render(); }
+    function off(){ active = false; hideSheet(); D.body.classList.remove("mplay", "mfull", "msheet"); W._mplayBottom = 0; topH = navH = 0; if(el.vars) el.vars.textContent = ""; if(el.toast){ clearTimeout(toastT); el.toast.hidden = true; } }
+    function schedule(){ if(queued || !active) return; queued = true; Promise.resolve().then(function(){ queued = false; render(); }); }
+
+    /* ---- the elements, made at the first use ---- */
+    function mk(tag, id, cls, attrs){
+      var e = D.createElement(tag); e.id = id; e.className = (cls ? cls + " " : "") + "noprint"; e.setAttribute("data-transient", "1");
+      Object.keys(attrs || {}).forEach(function(a){ e.setAttribute(a, attrs[a]); });
+      return e;
+    }
+    function build(){
+      if(built) return true;
+      var sh = D.querySelector(".sheet"), core = $("page-core"); if(!sh || !core) return false;
+      el.top = mk("header", "m-top");
+      el.top.innerHTML = '<div class="m-row"><div class="m-who" id="m-who" data-for="charname classlevel"></div>' +
+        '<button type="button" class="m-icon" data-m="search" aria-label="Search">' + ICON.search + '</button>' +
+        '<button type="button" class="m-icon" data-m="menu" aria-label="Menu" aria-haspopup="dialog">' + ICON.menu + '</button></div>' +
+        '<div id="m-stats"></div><div id="m-badges" hidden></div>';
+      sh.parentNode.insertBefore(el.top, sh);
+      el.play = mk("div", "m-play");
+      el.play.innerHTML = CARDS.map(function(c){
+        return '<section class="m-card" id="m-c-' + c[0] + '" data-for="' + CARD_FOR[c[0]] + '"><h2><button type="button" class="m-tog" data-m="card" data-c="' + c[0] + '" data-k="t' + c[0] + '" aria-controls="m-b-' + c[0] + '">' + c[1] + ICON.chev + '</button></h2><div class="m-body" id="m-b-' + c[0] + '"></div></section>'; }).join("") +
+        '<button type="button" class="m-editrow" data-m="full" data-k="edit">Edit the Core fields</button>';
+      core.appendChild(el.play);                   // after .columns: the three flags stay before .columns, where the Universal layout puts them back
+      el.fullbar = mk("div", "m-fullbar"); el.fullbar.innerHTML = '<span>The Core fields</span><button type="button" data-m="play">Back to Play</button>';
+      core.insertBefore(el.fullbar, core.firstChild);
+      el.nav = mk("nav", "m-nav", "", {"aria-label": "Pages"});
+      el.nav.innerHTML = NAV.map(function(p){ return '<button type="button" data-m="page" data-p="' + p[0] + '">' + ICON[p[2]] + p[1] + '</button>'; }).join("") +
+        '<button type="button" data-m="more" aria-haspopup="dialog" aria-expanded="false">' + ICON.more + 'More</button>' +
+        '<button type="button" class="m-dice" data-m="dice" aria-pressed="false">' + ICON.dice + 'Dice</button>';
+      D.body.appendChild(el.nav);
+      el.dim = mk("div", "m-dim"); el.dim.hidden = true; D.body.appendChild(el.dim);
+      el.more = mk("div", "m-more", "m-sheet", {role: "dialog", "aria-modal": "true", "aria-label": "More"});
+      el.menu = mk("div", "m-menu", "m-sheet", {role: "dialog", "aria-modal": "true", "aria-label": "Menu"});
+      el.hp = mk("div", "m-hp", "", {role: "dialog", "aria-modal": "true", "aria-label": "Hit points"});
+      el.toast = mk("div", "m-toast", "", {role: "status"});
+      [el.more, el.menu, el.hp, el.toast].forEach(function(n){ n.hidden = true; D.body.appendChild(n); });
+      el.vars = D.createElement("style"); el.vars.id = "m-vars"; el.vars.setAttribute("data-transient", "1"); D.head.appendChild(el.vars);
+      [el.top, el.play, el.fullbar, el.nav, el.more, el.menu, el.hp].forEach(function(n){ n.addEventListener("click", onTap); });
+      el.dim.addEventListener("click", function(){ hideSheet(); });
+      ["input", "change"].forEach(function(t){ el.hp.addEventListener(t, onHpField); });
+      try{ if(W.ResizeObserver){ var ro = new ResizeObserver(measure); ro.observe(el.top); ro.observe(el.nav); } }catch(e){}
+      watchRail();
+      Array.prototype.forEach.call(D.querySelectorAll(".update-banner"), function(b){   // a banner is one line in the frame: a tap on its text, or the start of an update, shows all of it
+        b.addEventListener("click", function(e){ if(active && e.target.closest && e.target.closest(".ub-msg, #ub-update")) b.classList[e.target.closest(".ub-msg") ? "toggle" : "add"]("m-open"); }); });
+      built = true; return true;
+    }
+
+    /* ---- render: the top and the tab bar each time, the play cards only while they show ---- */
+    function render(){
+      if(!active || printing()) return;
+      lastErr = null;
+      [renderTop, renderNav, function(){ if(coreActive() && !D.body.classList.contains("mfull")) renderPlay(); }, measure].forEach(function(f){ try{ f(); }catch(e){ lastErr = e; } });
+    }
+    function put(key, node, html){ if(last[key] === html) return false; last[key] = html; node.innerHTML = html; return true; }
+    function stat(m, forIds, k, v, more){ return '<button type="button" class="m-stat" data-m="' + m + '" data-for="' + forIds + '"><span class="m-k">' + k + '</span> ' + v + srOnly(more) + '</button>'; }
+    function spellDc(){ for(var i = 0; i < sheets(); i++){ var t = tx(sid(i, "spelldc")); if(t) return t; } return ""; }
+    function renderTop(){
+      var name = val("charname") || "Unnamed character", sub = [val("race"), val("classlevel")].filter(Boolean).join(" · ");
+      put("who", $("m-who"), '<b>' + h(name) + '</b><span>' + h(sub) + '</span>');
+      var cur = val("hpcur"), max = val("hpmax"), tmp = int(val("hptmp")), ac = tx("ac-calc"), ini = tx("init"), sp = val("speed"), dc = spellDc(), pb = tx("pb");
+      var sm = /^(\d+)\s*(?:ft\.?|feet)?$/i.exec(sp), v = function(s, mark){ return '<span class="m-v">' + h(s || "--") + (mark ? " " + mark : "") + '</span>'; };
+      var ibox = $("init") && $("init").closest(".stat");   // the sheet marks advantage on the box of Initiative
+      put("stats", $("m-stats"),
+        stat("hp", "hpcur hptmp hpmax", "Hit points", '<span class="m-v m-hpv">' + h(cur || "--") + (max ? '<small>/' + h(max) + '</small>' : '') + (tmp > 0 ? ' <span class="m-tmp">+' + tmp + '</span>' : '') + '</span>',
+             (tmp > 0 ? ", " + tmp + " temporary" : "") + ". Heal or damage") +
+        stat("ac", "ac-calc", "AC", v(ac), ", Armor Class. Show the field") +
+        stat("init", "init", "Init", v(ini, advMark(ibox)), advWord(ibox) + ", initiative. Roll") +
+        stat("speed", "speed", "Speed", sm ? '<span class="m-v">' + sm[1] + '<small> ft</small></span>' : v(sp), ". Show the field") +
+        (dc ? stat("dc", "spelldc", "Spell DC", v(dc), ". Open Spells") : stat("pb", "pb", "Prof", v(pb), ", proficiency bonus. Show the field")));
+      var b = $("m-badges"), bh = badges(); put("badges", b, bh); b.hidden = !bh;
+    }
+    function badges(){   // what is on the character now, and what is left of each resource. A tap on a count goes to the Resources card
+      var out = "", c = "";
+      try{ c = concentrationOn(); }catch(e){}
+      if(c) out += '<button type="button" class="m-badge" data-concoff><small>Concentration</small> ' + h(c) + '<span class="m-x" aria-hidden="true">✕</span>' + srOnly(". End it") + '</button>';
+      try{ CONDITIONS.forEach(function(x){ if(isCondActive(x.k)) out += '<button type="button" class="m-badge" data-m="cond"><small>Condition</small> ' + h(x.name) + srOnly(". Show the conditions") + '</button>'; });
+           var ex = exhaustionLevel(); if(ex > 0) out += '<button type="button" class="m-badge" data-m="cond"><small>Exhaustion</small> ' + ex + srOnly(". Show the conditions") + '</button>'; }catch(e){}
+      slotRows().forEach(function(s){ out += resBadge("L" + s.L + (s.inst ? " (" + (s.inst + 1) + ")" : ""), s.max - s.used, s.max, ORD[s.L] + "-level spell slots"); });
+      limRows().forEach(function(r){ if(r.max != null) out += resBadge(r.name.replace(/\s*\([^)]*\)\s*$/, ""), Math.max(0, r.max - r.used), r.max, r.name); });
+      return out;
+    }
+    function resBadge(k, left, max, name){ return '<button type="button" class="m-badge' + (left <= 0 ? " m-out" : "") + '" data-m="res"><small>' + h(k) + '</small> ' + left + '/' + max + srOnly(": " + name + ", " + left + " of " + max + " left. Show the Resources card") + '</button>'; }
+
+    function renderNav(){
+      var pg = activePage(), n = 0, inNav = false, bs = el.nav.querySelectorAll('button[data-m="page"]');
+      Array.prototype.forEach.call(bs, function(b){
+        var p = b.getAttribute("data-p"), tab = D.querySelector('.ptab[data-page="' + p + '"]'), hide = !!(tab && tab.style.display === "none"), on = p === pg;
+        b.hidden = hide; if(!hide) n++; if(on) inNav = true;
+        b.classList.toggle("m-on", on); if(on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      });
+      var more = el.nav.querySelector('[data-m="more"]'), dice = el.nav.querySelector(".m-dice"), rail = $("dice-rail");
+      more.classList.toggle("m-on", !inNav || sheet === "more"); more.setAttribute("aria-expanded", sheet === "more" ? "true" : "false");
+      dice.hidden = !(rail && W.DiceRoller);
+      dice.setAttribute("aria-pressed", (rail && rail.classList.contains("open") && rail.style.display !== "none") ? "true" : "false");
+      el.nav.style.setProperty("--m-tabs", String(n + 1)); el.nav.style.setProperty("--m-dicew", dice.hidden ? "0px" : "60px");
+    }
+
+    /* ---- the play cards ---- */
+    var BODY = {abil: abilBody, act: actBody, res: resBody, skill: skillBody, prof: profBody, id: idBody};
+    function renderPlay(){
+      var ae = D.activeElement, fk = (ae && el.play.contains(ae)) ? ae.getAttribute("data-k") : null;
+      xitems = [];
+      CARDS.forEach(function(c){
+        var id = c[0], tog = el.play.querySelector('.m-tog[data-c="' + id + '"]'), body = $("m-b-" + id);
+        tog.setAttribute("aria-expanded", open[id] ? "true" : "false"); body.hidden = !open[id];
+        if(!open[id]) return;
+        try{ put("c:" + id, body, BODY[id]()); }catch(e){ lastErr = e; }
+      });
+      if(fk && !el.play.contains(D.activeElement)){ var f = el.play.querySelector('[data-k="' + fk + '"]'); if(f){ try{ f.focus({preventScroll:true}); }catch(e){} } }
+    }
+    function abilBody(){
+      var out = '<div class="m-abil">';
+      ABILITIES.forEach(function(a){
+        var k = a[0], name = a[1], mb = $("mod-" + k), sb = $("savetot-" + k), mod = tx(mb), sv = tx(sb), ex = {amt:0, note:""}, chk = mod;
+        try{ if(typeof abilityCheckExtra === "function") ex = abilityCheckExtra(k) || ex; }catch(e){}
+        if(ex.amt && /^[+-]?\d+$/.test(mod)) chk = sign(+mod + ex.amt);   // half proficiency and an item bonus: the number that the roll uses
+        var prof = !!($("savep-" + k) || {}).checked;
+        out += '<div class="m-ab"><div class="m-ab-head"><span class="m-n">' + k.toUpperCase() + '</span><span class="m-s">' + h(tx("score-" + k + "-out")) + '</span></div><div class="m-ab-btns">' +
+          '<button type="button" data-m="roll" data-t="mod-' + k + '" data-for="mod-' + k + '" data-k="c' + k + '">' + srOnly(name + " ") + '<span class="m-v">' + h(chk || "--") + '</span> <span class="m-k">' + advMark(mb) + 'Check</span>' + srOnly(advWord(mb) + (ex.note ? ", includes " + ex.note : "") + ". Roll") + '</button>' +
+          '<button type="button" data-m="roll" data-t="savetot-' + k + '" data-for="savetot-' + k + '" data-k="s' + k + '">' + srOnly(name + " ") + '<span class="m-v">' + h(sv || "--") + '</span> <span class="m-k">' + dot(prof ? 1 : 0) + advMark(sb) + 'Save</span>' + srOnly((prof ? ", proficient" : "") + advWord(sb) + ". Roll") + '</button>' +
+          '</div></div>';
+      });
+      return out + '</div>';
+    }
+
+    function rowName(r){ var i = r.querySelector("input.sp-name"); if(i) return (i.value || "").trim(); var s = r.querySelector("td.col-name span[data-card]"); return s ? (s.getAttribute("data-card") || "").trim() : ""; }
+    function spellRows(){   // each spell that the Spells pages show as ready: a row that is not in the "not prepared" group
+      var out = [];
+      for(var inst = 0; inst < sheets(); inst++){
+        var tb = $(sid(inst, "spells")), pg = tb && tb.closest(".page"); if(!tb || (inst && pg && pg.classList.contains("excluded"))) continue;
+        for(var i = 0; i < tb.rows.length; i++){
+          var r = tb.rows[i]; if(r.classList.contains("sp-section") || r.classList.contains("sp-unprep") || r.classList.contains("sp-addrow")) continue;
+          var name = rowName(r), d = name ? spellData(name) : null; if(!d) continue;
+          out.push({name: name, inst: inst, d: d, level: parseInt(d.level, 10) || 0});
+        }
+      }
+      return out;
+    }
+    function castBtnOf(inst, name){   // the Cast button of that spell's row, found again at the tap (the table can be drawn again at any time)
+      var tb = $(sid(inst, "spells")), lc = String(name).toLowerCase(); if(!tb) return null;
+      for(var i = 0; i < tb.rows.length; i++){ var r = tb.rows[i]; if(!r.classList.contains("sp-unprep") && rowName(r).toLowerCase() === lc) return r.querySelector(".sp-cast"); }
+      return null;
+    }
+    function grantedRows(){ try{ return grantedSpellRows().map(function(r){ return {name: r.spell, source: r.source || "", use: r.use || "", d: spellData(r.spell)}; }).filter(function(r){ return r.d; }); }catch(e){ return []; } }
+    function attackSpell(name){ try{ var lc = String(name).toLowerCase(); return ((DATA && DATA.attackSpells) || []).some(function(x){ return String(x).toLowerCase() === lc; }); }catch(e){ return false; } }
+    function dmgOf(d){ try{ return spellDamage(d) || ""; }catch(e){ return ""; } }
+    function canRoll(dmg){ try{ return !!(W.DiceRoller && W.DiceRoller.parseDamage(dmg).length); }catch(e){ return false; } }
+    function limCost(title){
+      try{ var i = lfIndexByName(title); if(i < 0) return ""; var mx = val("lfmax-" + i); return /^\d+$/.test(mx) ? Math.max(0, +mx - int(val("lfused-" + i))) + " of " + mx + " left" : ""; }catch(e){ return ""; }
+    }
+    function rollBtn(m, attrs, k, small, text, who, after, mark){ return '<button type="button" class="m-roll" data-m="' + m + '" ' + attrs + ' data-k="' + k + '">' + srOnly(who + ": ") + '<small>' + small + '</small> ' + h(text) + (mark ? " " + mark : "") + srOnly(after || ". Roll") + '</button>'; }
+    function still(small, text){ return '<span class="m-roll"><small>' + small + '</small> ' + h(text) + '</span>'; }
+    function atkHead(name, note, forIds){ return '<div class="m-atk"' + (forIds ? ' data-for="' + forIds + '"' : '') + '><div class="m-nm"><span>' + h(name) + '</span>' + (note ? '<span class="m-note">' + h(note) + '</span>' : '') + '</div><div class="m-btns">'; }
+    function attackHtml(){   // the rows of the Attacks table, then the damage cantrips, then Unarmed Strike
+      var rows = [], un = [], N = (typeof NATTACKS === "number") ? NATTACKS : 0, ak = atkAdv();
+      for(var i = 0; i < N; i++){
+        var nm = $("atkname-" + i), name = nm ? (nm.value || "").trim() : ""; if(!name) continue;
+        var bonus = val("atkbonus-" + i), dmg = val("atkdmg-" + i), isNum = /^[+-]?\d+$/.test(bonus);
+        var rg = /^(.*?),\s*range\s+([\d/]+)\s*(?:ft\.?|feet)?\s*$/i.exec(dmg), shown = rg ? rg[1] : dmg, note = rg ? rg[2] + " ft" : ((isNum && !/range|\bft\b/i.test(dmg)) ? "Melee" : "");
+        var td = nm.closest("td"), fb = td && td.querySelector(".atk-fire"), html = atkHead(name, note, 'atkname-' + i + ' atkbonus-' + i + ' atkdmg-' + i);
+        if(isNum) html += rollBtn("atk", 'data-i="' + i + '"', "a" + i, "Hit", bonus, name, wordOf(ak) + ". Roll", markOf(ak));
+        else if(bonus) html += still("Save", bonus.replace(/\s*\bsave\b\s*/i, " "));
+        if(shown) html += canRoll(dmg) ? rollBtn(isNum ? "dmg" : "atk", 'data-i="' + i + '"', "d" + i, "Dmg", shown, name) : still("Dmg", shown);
+        if(fb){ var thrown = (fb.getAttribute("data-kind") || "").indexOf("thrown:") === 0, cnt = tx(fb.querySelector(".atk-fire-badge")) || "0";
+          html += rollBtn("fire", 'data-i="' + i + '"' + (fb.disabled ? " disabled" : ""), "f" + i, thrown ? "Throw" : "Fire", cnt, name, " left" + wordOf(ak) + ". Rolls the attack and uses one"); }   // the mark of advantage is on the Hit button of the same row
+        html += '</div></div>';
+        (/^unarmed strike$/i.test(name) ? un : rows).push(html);
+      }
+      return {rows: rows, un: un};
+    }
+    function cantripHtml(sp, gr){
+      var out = [], seen = {}, ak = atkAdv();
+      sp.forEach(function(s){
+        var dm = s.level === 0 ? dmgOf(s.d) : "", lc = s.name.toLowerCase(); if(!dm || seen[lc]) return; seen[lc] = 1;
+        var n = xitems.push({title: s.name, inst: s.inst, d: s.d}) - 1, isAtk = attackSpell(s.name), html = atkHead(s.name, feet(s.d.range));
+        if(isAtk){ var ab = tx(sid(s.inst, "spellatk"));
+          html += rollBtn("cast0", 'data-x="' + n + '"', "ch" + n, "Hit", ab || "--", s.name, wordOf(ak) + ". Roll", markOf(ak)) + (canRoll(dm) ? rollBtn("sdmg", 'data-x="' + n + '"', "cd" + n, "Dmg", dm, s.name) : still("Dmg", dm)); }
+        else { var sv = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/.exec(s.d.text || ""), dc = tx(sid(s.inst, "spelldc"));
+          html += still("Save", (sv ? sv[1].slice(0, 3).toUpperCase() + " " : "DC ") + (dc || "--")) + (canRoll(dm) ? rollBtn("cast0", 'data-x="' + n + '"', "cd" + n, "Dmg", dm, s.name) : still("Dmg", dm)); }
+        out.push(html + '</div></div>');
+      });
+      gr.forEach(function(g){   // a cantrip from a race, a feat or an item: the sheet does not know its attack bonus, so the damage only
+        var dm = (parseInt(g.d.level, 10) || 0) === 0 ? dmgOf(g.d) : "", lc = g.name.toLowerCase(); if(!dm || seen[lc]) return; seen[lc] = 1;
+        var n = xitems.push({title: g.name, d: g.d}) - 1;
+        out.push(atkHead(g.name, g.source) + (canRoll(dm) ? rollBtn("sdmg", 'data-x="' + n + '"', "cd" + n, "Dmg", dm, g.name) : still("Dmg", dm)) + '</div></div>');
+      });
+      return out;
+    }
+    function actRow(it, lastRow){   // one line that opens in place: the text of the feature or of the spell, and Cast for a spell
+      var n = xitems.push(it) - 1, isOpen = !!xopen[it.key];
+      var out = '<div class="m-act' + (lastRow ? " m-last" : "") + '"><button type="button" class="m-act-h" data-m="x" data-x="' + n + '" data-k="x' + n + '" aria-expanded="' + isOpen + '"><span class="m-nm">' + h(it.title) + '</span> <span class="m-cost">' + h(it.cost || "") + '</span></button>';
+      if(!isOpen) return out + '</div>';
+      out += '<div class="m-act-b">';
+      if(it.d){
+        var cb = it.granted ? null : castBtnOf(it.inst, it.title), lbl = it.granted ? (it.d.conc ? "Concentrate" : "") : (cb ? (cb.hasAttribute("data-conc") ? "Concentrate" : "Cast") : "");
+        out += '<div class="m-meta">' + h(spellMetaLine(it.d)) + '</div><div class="m-text">' + h(spellTitle(it.d)) + '</div>';
+        if(lbl) out += '<div class="m-btns"><button type="button" class="m-roll" data-m="' + (it.granted ? "conc" : "cast") + '" data-x="' + n + '" data-k="k' + n + '">' + srOnly(it.title + ": ") + lbl + '</button></div>';
+      } else out += '<div class="m-text">' + h(it.text || "The sheet has no text for this entry.") + '</div>';
+      return out + '</div></div>';
+    }
+    function econ(label, kind, feats, sp, gr, re){   // the features and items of this cost, then the spells with this casting time
+      var items = feats.map(function(c){ return {key: kind + ":f:" + c.title, title: c.title, cost: limCost(c.title), text: c.body || ""}; }), seen = {};
+      sp.forEach(function(s){ var lc = s.name.toLowerCase(); if(seen[lc] || !re.test(String(s.d.time || ""))) return; seen[lc] = 1;
+        items.push({key: kind + ":s:" + lc, title: s.name, cost: s.level > 0 ? (ORD[s.level] || "") + "-level slot" : "Cantrip", d: s.d, inst: s.inst}); });
+      gr.forEach(function(g){ var lc = g.name.toLowerCase(); if(seen[lc] || !re.test(String(g.d.time || ""))) return; seen[lc] = 1;
+        items.push({key: kind + ":g:" + lc, title: g.name, cost: [g.use, g.source].filter(Boolean).join(", "), d: g.d, granted: true}); });
+      if(!items.length) return "";
+      return '<div class="m-sub">' + label + '</div>' + items.map(function(it, i){ return actRow(it, i === items.length - 1); }).join("");
+    }
+    function actBody(){
+      var sp = spellRows(), gr = grantedRows(), a = attackHtml(), rows = a.rows.concat(cantripHtml(sp, gr), a.un), per = tx("attacks-per"), B = {action:[], bonus:[], reaction:[]};
+      try{ B = actionEconBuckets(); }catch(e){ lastErr = e; }
+      var out = '<div class="m-sub">Attacks' + ((/^\d+$/.test(per) && +per > 1) ? '<small>' + per + ' in one Attack action</small>' : '') + '</div>';
+      if(!rows.length) out += '<div class="m-none">No attacks yet. A weapon that you equip on the Gear tab shows here.</div>';
+      out += rows.map(function(r, i){ return i === rows.length - 1 ? r.replace('class="m-atk"', 'class="m-atk m-last"') : r; }).join("");
+      out += econ("Bonus actions", "b", B.bonus, sp, gr, /^1 bonus/i) + econ("Reactions", "r", B.reaction, sp, gr, /^1 reaction/i);
+      if(B.action.length){
+        out += '<button type="button" class="m-more-row" data-m="other" data-k="oth" aria-expanded="' + otherOpen + '">Other actions (' + B.action.length + ')' + ICON.chev + '</button>';
+        if(otherOpen) out += B.action.map(function(c, i){ return actRow({key: "a:f:" + c.title, title: c.title, cost: limCost(c.title), text: c.body || ""}, i === B.action.length - 1); }).join("");
+      }
+      return out;
+    }
+
+    function slotRows(){
+      var out = [];
+      for(var inst = 0; inst < sheets(); inst++){
+        var card = $(sid(inst, "slots-card")), pg = card && card.closest(".page");
+        if(!card || card.style.display === "none" || (inst && pg && pg.classList.contains("excluded"))) continue;
+        for(var L = 1; L <= 9; L++){
+          var t = $(sid(inst, "slot" + L)), u = $(sid(inst, "slot" + L + "u")), max = t ? int(t.value) : 0; if(!u || max <= 0) continue;
+          out.push({id: u.id, L: L, inst: inst, max: max, used: Math.min(max, Math.max(0, int(u.value)))});
+        }
+      }
+      return out;
+    }
+    function limRows(){
+      var out = [], N = (typeof NLIMITED === "number") ? NLIMITED : 0;
+      for(var i = 0; i < N; i++){
+        var nm = $("lfname-" + i), name = nm ? (nm.value || "").trim() : ""; if(!name) continue;
+        var mx = val("lfmax-" + i);
+        out.push({i: i, name: name, max: /^\d+$/.test(mx) ? +mx : null, maxRaw: mx, used: Math.max(0, int(val("lfused-" + i))), rec: val("lfrec-" + i), tip: nm.getAttribute("title") || ""});
+      }
+      return out;
+    }
+    function restWord(r){ var k = String(r || "").trim().toUpperCase(); return k === "LR" ? "long rest" : k === "SR" ? "short rest" : String(r || "").trim().toLowerCase(); }
+    function slotRest(){   // the slots of a single-class Warlock come back on a short rest. A mixed grid gets no label
+      try{ var cl = parseClassLevels(val("classlevel")), w = cl.some(function(c){ return /^warlock$/i.test(c.name); }); return !w ? "long rest" : cl.length === 1 ? "short rest" : ""; }catch(e){ return ""; }
+    }
+    function resRow(o, lastRow){   // o: {id (the "used" field), name, forIds, max (null = no number), used, tail, tip}
+      var left = o.max != null ? Math.max(0, o.max - o.used) : null, ctl, sub = [];
+      if(o.max != null && o.max <= 6){
+        ctl = '<span class="m-pips" role="group" aria-label="' + h(o.name + ": " + left + " of " + o.max + " left") + '">';
+        for(var i = 0; i < o.max; i++){ var u = i < o.used;
+          ctl += '<button type="button" class="m-pip' + (u ? " m-used" : "") + '" data-m="pip" data-t="' + o.id + '" data-d="' + (u ? -1 : 1) + '" data-max="' + o.max + '" data-k="p' + o.id + "-" + i + '" aria-label="' + h((u ? "Restore one: " : "Use one: ") + o.name) + '"></button>'; }
+        ctl += '</span>'; sub.push(left + " of " + o.max + " left");
+      } else if(o.max != null){
+        ctl = '<span class="m-step"><button type="button" data-m="pip" data-t="' + o.id + '" data-d="1" data-max="' + o.max + '" data-k="u' + o.id + '" aria-label="' + h("Use one: " + o.name) + '">&minus;</button><span>' + left + ' / ' + o.max + '</span>' +
+          '<button type="button" data-m="pip" data-t="' + o.id + '" data-d="-1" data-max="' + o.max + '" data-k="r' + o.id + '" aria-label="' + h("Restore one: " + o.name) + '">+</button></span>';
+      } else {
+        ctl = '<span class="m-step"><button type="button" data-m="pip" data-t="' + o.id + '" data-d="-1" data-k="r' + o.id + '" aria-label="' + h("One less used: " + o.name) + '">&minus;</button><span>' + o.used + ' used</span>' +
+          '<button type="button" data-m="pip" data-t="' + o.id + '" data-d="1" data-k="u' + o.id + '" aria-label="' + h("One more used: " + o.name) + '">+</button></span>';
+        if(o.maxRaw) sub.push("of " + o.maxRaw);
+      }
+      if(o.tail) sub.push(o.tail);
+      var inner = h(o.name) + ' <small>' + h(sub.join(" · ")) + '</small>', key = "res:" + o.id, isOpen = !!(o.tip && xopen[key]), n = o.tip ? xitems.push({key: key}) - 1 : -1;
+      return '<div class="m-res' + (lastRow ? " m-last" : "") + '" data-for="' + o.forIds + '"><div class="m-res-h">' +
+        (o.tip ? '<button type="button" class="m-nm" data-m="x" data-x="' + n + '" data-k="n' + o.id + '" aria-expanded="' + isOpen + '">' + inner + '</button>' : '<span class="m-nm">' + inner + '</span>') + ctl + '</div>' +
+        (isOpen ? '<div class="m-act-b"><div class="m-text">' + h(o.tip) + '</div></div>' : '') + '</div>';
+    }
+    function resBody(){
+      var rows = [], sr = slotRest(), hd = val("hd-total"), insp = !!($("inspiration") && $("inspiration").classList.contains("on"));
+      slotRows().forEach(function(s){ rows.push({id: s.id, name: "Spell slots, " + ORD[s.L] + " level" + (s.inst ? " (sheet " + (s.inst + 1) + ")" : ""), forIds: s.id, max: s.max, used: s.used, tail: sr}); });
+      limRows().forEach(function(r){ rows.push({id: "lfused-" + r.i, name: r.name, forIds: "lfname-" + r.i + " lfmax-" + r.i + " lfused-" + r.i + " lfrec-" + r.i, max: r.max, maxRaw: r.maxRaw, used: r.used, tail: restWord(r.rec), tip: r.tip}); });
+      if(hd !== "") rows.push({id: "hd-used", name: "Hit Dice", forIds: "hitdice hd-total hd-used", max: int(hd), used: Math.min(int(hd), Math.max(0, int(val("hd-used")))), tail: [val("hitdice") ? val("hitdice") + (/^1d\d+/i.test(val("hitdice")) ? " each" : "") : "", "half on a long rest"].filter(Boolean).join(" · ")});
+      return rows.map(function(o){ return resRow(o, false); }).join("") +
+        '<div class="m-res m-last" data-for="inspiration"><div class="m-res-h"><span class="m-nm">Inspiration <small>' + (insp ? "You have it" : "None") + '</small></span>' +
+        '<button type="button" class="m-roll" data-m="insp" data-k="insp">' + (insp ? "Spend" : "Gain") + srOnly(" Inspiration") + '</button></div></div>';
+    }
+
+    function skillBody(){
+      var out = '<div class="m-skills" style="--m-sk2:' + Math.ceil(SKILLS.length / 2) + '; --m-sk3:' + Math.ceil(SKILLS.length / 3) + '">', pas = [];
+      SKILLS.forEach(function(s){
+        var k = s[0], box = $("sktot-" + k), v = tx(box), st = 0;
+        try{ st = skillTriState(k); }catch(e){}
+        var half = !st && box && box.getAttribute("data-half");
+        out += '<button type="button" class="m-sk" data-m="roll" data-t="sktot-' + k + '" data-for="sktot-' + k + '" data-k="k' + k + '">' +
+          dot(st, half) + '<span class="m-nm">' + h(s[1]) + '</span> <span class="m-a">' + String(s[2]).toUpperCase() + '</span> <span class="m-v">' + h(v || "--") + '</span> ' + advMark(box) +
+          srOnly((st === 2 ? ", expertise" : st === 1 ? ", proficient" : half ? ", half proficiency" : "") + advWord(box) + ". Roll") + '</button>';
+      });
+      out += '</div>';
+      [["perception", "Perception"], ["investigation", "Investigation"], ["insight", "Insight"]].forEach(function(p){
+        var t = tx("sktot-" + p[0]), sc = "";
+        if(p[0] === "perception") sc = tx("passive");
+        else if(/^[+-]?\d+$/.test(t)){ try{ sc = String(passiveScore(p[0], +t)); }catch(e){ sc = String(10 + (+t)); } }
+        if(sc) pas.push(h(p[1]) + ' <b>' + h(sc) + '</b>');
+      });
+      var sen = Array.prototype.map.call(D.querySelectorAll("#sense-chips .sense-chip"), function(c){ return tx(c).replace(/\.$/, ""); }).filter(Boolean)
+        .concat(val("senses").split(/\n+/).map(function(l){ return l.trim(); }).filter(Boolean));
+      return out + '<div class="m-fact" data-for="passive"><span class="m-k">Passive</span><span class="m-t">' + (pas.join(" · ") || "Not set") + '</span></div>' +
+        '<div class="m-fact" data-for="sense-chips senses"><span class="m-k">Senses</span><span class="m-t">' + h(sen.join(", ") || "None") + '</span></div>';
+    }
+    function fact(k, t, forIds){ return '<div class="m-fact"' + (forIds ? ' data-for="' + forIds + '"' : '') + '><span class="m-k">' + h(k) + '</span><span class="m-t">' + h(t) + '</span></div>'; }
+    function profBody(){   // the lines of the Proficiencies box, one fact for each kind ("Armor: Light" and "Armor: Shields" join)
+      var keys = [], by = {};
+      val("proficiencies").split(/\n+/).forEach(function(l){
+        l = l.trim(); if(!l) return;
+        var m = /^([A-Za-z][A-Za-z ]{1,14}):\s*(.+)$/.exec(l), k = m ? m[1].trim() : "Other", v = m ? m[2].trim() : l;
+        if(!by[k]){ by[k] = []; keys.push(k); } by[k].push(v);
+      });
+      var pb = '<div class="m-fact" data-for="pb"><span class="m-k">Bonus</span><span class="m-t">Proficiency <b>' + h(tx("pb") || "--") + '</b></span></div>';
+      if(!keys.length) return pb + '<div class="m-none" data-for="proficiencies">No proficiency or language yet.</div>';
+      var first = ["armor", "weapons", "tools", "languages"], rank = function(k){ var i = first.indexOf(k.toLowerCase()); return i < 0 ? first.length : i; };
+      keys = keys.map(function(k, i){ return [k, i]; }).sort(function(a, b){ return (rank(a[0]) - rank(b[0])) || (a[1] - b[1]); }).map(function(x){ return x[0]; });
+      return pb + '<div data-for="proficiencies">' + keys.map(function(k){ return fact(k, by[k].join(", ")); }).join("") + '</div>';
+    }
+    function idBody(){
+      return [["race", "Race"], ["background", "Background"], ["alignment", "Alignment"], ["xp", "Experience"], ["player", "Player"], ["campaign", "Campaign"]]
+        .map(function(f){ var v = val(f[0]); return (v || f[0] === "xp") ? fact(f[1], v || "0", f[0]) : ""; }).join("");
+    }
+
+    /* ---- More, Menu and the hit point panel ---- */
+    function moreHtml(){
+      var inNav = {}, pg = activePage(), pages = "";
+      NAV.forEach(function(p){ inNav[p[0]] = 1; });
+      Array.prototype.forEach.call(D.querySelectorAll("#pagetabs .ptab"), function(t){
+        var p = t.getAttribute("data-page"); if(!p || inNav[p] || t.style.display === "none") return;
+        pages += '<button type="button" data-m="page" data-p="' + h(p) + '"' + (t.classList.contains("muted") ? ' class="m-quiet"' : '') + (p === pg ? ' aria-current="page"' : '') + '>' + h(tx(t)) + '</button>';
+      });
+      return '<div class="m-sheet-head"><span class="m-sub">Pages</span><button type="button" data-m="close">Close</button></div><div class="m-grid">' + pages + '</div>' +
+        '<div class="m-sub">Rest</div><div class="m-grid"><button type="button" data-m="click" data-t="btn-shortrest">Short rest</button><button type="button" data-m="click" data-t="btn-longrest">Long rest</button></div>' +
+        '<div class="m-sub">Character</div><div class="m-grid"><button type="button" class="m-go" data-m="click" data-t="btn-savecopy">Save</button><button type="button" data-m="click" data-t="btn-create">' + h(tx("btn-create") || "Edit Character") + '</button>' +
+        '<button type="button" data-m="click" data-t="btn-print">Print / PDF</button><button type="button" data-m="click" data-t="btn-settings">Settings</button></div>';
+    }
+    function menuItems(){ return Array.prototype.filter.call(D.querySelectorAll("#app-menu .menu-item"), function(b){ return !b.hidden && b.style.display !== "none" && b.id !== "btn-print" && b.id !== "btn-settings"; }); }
+    function menuHtml(){
+      return '<div class="m-sheet-head"><span class="m-sub">Menu</span><button type="button" data-m="close">Close</button></div><div class="m-grid">' +
+        '<button type="button" data-m="full">Edit the Core fields</button><button type="button" data-m="click" data-t="dark-toggle">' + (D.body.classList.contains("dark") ? "Light mode" : "Dark mode") + '</button>' +
+        menuItems().map(function(b, i){ return '<button type="button" data-m="menuitem" data-n="' + i + '">' + h(tx(b)) + '</button>'; }).join("") + '</div>';
+    }
+    function hpHtml(){
+      var cur = val("hpcur"), max = val("hpmax"), dying = cur !== "" && int(cur) <= 0, out;
+      var KIND = {adv: "Advantage ", dis: "Disadvantage ", res: "Resistance: ", imm: "Immunity: "};   // a chip shows its kind as an icon
+      var defs = Array.prototype.map.call(D.querySelectorAll("#def-chips .def-chip"), function(c){ var s = c.querySelector("span"), t = tx(s || c), k = (/def-chip-(adv|dis|res|imm)/.exec(c.className) || [])[1]; return t ? (KIND[k] || "") + t : ""; }).filter(Boolean)
+        .concat(val("defnotes").split(/\n+/).map(function(l){ return l.trim(); }).filter(Boolean));
+      out = '<div class="m-line"><input id="m-hp-amt" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="Amount to heal or to take as damage">' +
+        '<button type="button" class="m-b m-dmg" data-m="hpdmg">Damage</button><button type="button" class="m-b" data-m="hpheal">Heal</button></div>' +
+        '<div class="m-line"><label class="m-k" for="m-hp-tmp">Temp HP</label><input id="m-hp-tmp" class="m-small" type="number" inputmode="numeric" min="0" value="' + h(val("hptmp")) + '">' +
+        '<button type="button" class="m-b m-small" data-m="hpmax">Max ' + h(max || "--") + srOnly(". Show the field") + '</button></div>';
+      if(dying){
+        var pips = function(p, word){ var s = ""; for(var i = 0; i < 3; i++){ var c = $(p + i), on = !!(c && c.checked); s += '<button type="button" class="m-pip' + (on ? " m-used" : "") + '" data-m="ds" data-t="' + p + i + '" aria-pressed="' + on + '" aria-label="' + word + " " + (i + 1) + '"></button>'; } return s; };
+        out += '<div class="m-line"><span class="m-k">Death saves</span><span class="m-ds"><span class="m-dsg"><span class="m-k">Pass</span>' + pips("dss-", "Success") + '</span><span class="m-dsg"><span class="m-k">Fail</span>' + pips("dsf-", "Failure") + '</span></span></div>';
+      }
+      if(defs.length) out += '<div class="m-line"><span class="m-k">Defenses</span><span class="m-defs">' + h(defs.join(" · ")) + '</span></div>';
+      return out + '<div class="m-line"><button type="button" class="m-b m-small" data-m="cond">Conditions</button><button type="button" class="m-b m-small" data-m="close">Done</button></div>';
+    }
+    function showSheet(what, from){
+      hideSheet(); toast(""); sheet = what; opener = from || null;   // the status line would lie over the panel
+      var n = el[what]; n.innerHTML = what === "more" ? moreHtml() : what === "menu" ? menuHtml() : hpHtml();
+      n.hidden = false; el.dim.hidden = false; D.body.classList.add("msheet"); renderNav();
+      var f = what === "hp" ? $("m-hp-amt") : n.querySelector("button"); if(f){ try{ f.focus({preventScroll:true}); }catch(e){} }
+    }
+    function hideSheet(){
+      if(!sheet) return;
+      var n = el[sheet], o = opener; sheet = ""; opener = null;
+      n.hidden = true; n.innerHTML = ""; el.dim.hidden = true; D.body.classList.remove("msheet");
+      try{ renderNav(); if(o && D.body.contains(o)) o.focus({preventScroll:true}); }catch(e){}
+    }
+    function onHpField(e){   // the two fields of the panel are not fields of the character: the sheet's own change handler must not see them
+      e.stopPropagation();
+      if(e.type === "change" && e.target.id === "m-hp-tmp"){ var t = $("hptmp"), v = int(e.target.value); if(t){ t.value = v > 0 ? String(v) : ""; fire(t); } }
+    }
+    function hpApply(heal){
+      var amt = $("m-hp-amt"), d = $("hp-delta"); if(!d || typeof applyHpDelta !== "function") return;
+      d.value = amt ? amt.value : ""; hideSheet(); applyHpDelta(heal);
+    }
+
+    /* ---- the status line of the hidden toolbar, shown under the top bar ---- */
+    function toast(msg, ms){ clearTimeout(toastT); el.toast.textContent = msg; el.toast.hidden = !msg; if(msg) toastT = setTimeout(function(){ el.toast.hidden = true; }, ms); }
+    function watchRail(){ var r = $("dice-rail"); if(r && W.MutationObserver) new MutationObserver(function(){ if(active){ try{ renderNav(); }catch(e){} } }).observe(r, {attributes: true, attributeFilter: ["class", "style"]}); }
+    function dice(){
+      var R = W.DiceRoller, r = $("dice-rail"); if(!R || !r) return;
+      var p = R.prefs(), t = r.querySelector(".dr-toggle");
+      if(!p.rail){ p.rail = true; p.railOpen = true; R.savePrefs(); R.applyRail(); }   // the tray was hidden in the dice settings: the button brings it back, open
+      else if(t) t.click();
+    }
+
+    /* ---- moves between the play view, the Core fields and the other pages ---- */
+    function flash(n){ if(!n) return; n.classList.add("flash-hit"); setTimeout(function(){ n.classList.remove("flash-hit"); }, 1400); }
+    function go(p){ hideSheet(); if(p === "core") D.body.classList.remove("mfull"); W.showPage(p); render(); W.scrollTo(0, 0); }
+    function full(target){   // the Core fields, at one field or card
+      hideSheet(); if(!coreActive()) W.showPage("core");
+      D.body.classList.add("mfull");
+      var t = target ? ($(target) || D.querySelector('[data-csec="' + target + '"]')) : null, card = t && t.closest(".card.collapsible.collapsed");
+      if(card && typeof W.setCoreCardOpen === "function") W.setCoreCardOpen(card, true);
+      if(t) setTimeout(function(){ try{ t.scrollIntoView({block: "center"}); flash(t); }catch(e){} }, 40); else W.scrollTo(0, 0);
+    }
+    function toCard(id){ hideSheet(); if(!coreActive()) W.showPage("core"); D.body.classList.remove("mfull"); open[id] = true; saveOpen(); render(); var c = $("m-c-" + id); if(c){ c.scrollIntoView({block: "start"}); flash(c); } }
+    function saveOpen(){ try{ localStorage.setItem(KEY, JSON.stringify(open)); }catch(e){} }
+    function twin(elm){   // the element of the frame that shows this field of the sheet
+      var keys = [elm.id, elm.getAttribute("data-csec") ? "csec:" + elm.getAttribute("data-csec") : ""].filter(Boolean);
+      for(var i = 0; i < keys.length; i++){ var q = '[data-for~="' + keys[i] + '"]', t = el.top.querySelector(q) || el.play.querySelector(q); if(t) return t; }
+      return null;
+    }
+    W._mplayReveal = function(elm){   // Search and other jumps call this with a field of the Core page. Returns the play element that shows it
+      try{
+        var core = $("page-core");
+        if(!active || !elm || !elm.closest || !core || !core.contains(elm) || el.play.contains(elm) || D.body.classList.contains("mfull")) return null;
+        var was = {}; Object.keys(open).forEach(function(k){ was[k] = open[k]; open[k] = true; });   // a closed card has no rows to find
+        render();
+        var t = twin(elm), c = t && t.closest(".m-card");
+        Object.keys(open).forEach(function(k){ open[k] = was[k] || !!(c && c.id === "m-c-" + k); });
+        saveOpen(); render();
+        t = twin(elm);
+        if(!t) D.body.classList.add("mfull");
+        return t;
+      }catch(e){ lastErr = e; D.body.classList.add("mfull"); return null; }
+    };
+
+    /* ---- one tap handler for the frame ---- */
+    function onTap(e){
+      var t = e.target.closest ? e.target.closest("[data-m]") : null; if(!t || t.disabled) return;
+      var m = t.getAttribute("data-m"), at = function(a){ return t.getAttribute(a); }, o, it, R = W.DiceRoller;
+      if(m === "x" || m === "cast" || m === "conc" || m === "cast0" || m === "sdmg") it = xitems[+at("data-x")];
+      switch(m){
+        case "search": hideSheet(); if(typeof openSearch === "function") openSearch(); break;
+        case "menu": case "more": case "hp": if(sheet === m) hideSheet(); else showSheet(m, t); break;
+        case "close": hideSheet(); break;
+        case "ac": full("ac-calc"); break;
+        case "speed": full("speed"); break;
+        case "pb": full("pb"); break;
+        case "hpmax": full("hpmax"); break;
+        case "full": full(at("data-at")); break;
+        case "play": go("core"); break;
+        case "dc": go("spells"); break;
+        case "page": go(at("data-p")); break;
+        case "res": toCard("res"); break;
+        case "dice": dice(); break;
+        case "cond": hideSheet(); o = $("cond-modal"); if(o) o.classList.add("open"); break;
+        case "init": o = $("init"); if(o) o.click(); break;                                   // the dice module rolls from a click on the sheet's own value
+        case "roll": o = $(at("data-t")); if(o) o.click(); break;
+        case "atk": o = $("atkbonus-" + at("data-i")); o = o && o.closest("td"); o = o && o.querySelector(".atk-roll"); if(o) o.click(); break;
+        case "fire": o = $("atkname-" + at("data-i")); o = o && o.closest("td"); o = o && o.querySelector(".atk-fire"); if(o) o.click(); break;   // rolls, then the sheet uses one up
+        case "dmg": if(R){ var nm = val("atkname-" + at("data-i")); R.damage({label: nm + " damage", parts: R.parseDamage(val("atkdmg-" + at("data-i")))}); } break;
+        case "cast0": if(it){ if(R) R.rollSpell(it.title, 0, it.inst || 0); try{ setConcentration(it.title); }catch(x){} } break;   // a cantrip: the same two steps as its Cast button
+        case "sdmg": if(it && R) R.damage({label: it.title + " damage", rollType: "Spell", parts: R.parseDamage(dmgOf(it.d))}); break;
+        case "cast": o = it && castBtnOf(it.inst, it.title);
+          if(o){ e.stopPropagation(); W._castAnchor = t; o.click(); W._castAnchor = null; }   // stopPropagation: the sheet's click handler shuts the level popover on a click that is not in it
+          break;
+        case "conc": if(it){ try{ setConcentration(it.title); }catch(x){} } break;
+        case "x": if(it && it.key){ xopen[it.key] = !xopen[it.key]; render(); } break;
+        case "other": otherOpen = !otherOpen; render(); break;
+        case "card": o = at("data-c"); open[o] = !open[o]; saveOpen(); render(); break;
+        case "pip": o = $(at("data-t"));
+          if(o){ var cur = Math.max(0, int(o.value)), mx = at("data-max"), nv = Math.max(0, Math.min(mx == null ? 9999 : +mx, cur + (+at("data-d")))); if(nv !== cur){ o.value = nv > 0 ? String(nv) : ""; fire(o); } }
+          break;
+        case "insp": o = $("inspiration"); if(o) o.click(); schedule(); break;
+        case "ds": o = $(at("data-t"));
+          if(o){ o.click(); el.hp.innerHTML = hpHtml(); o = el.hp.querySelector('[data-t="' + o.id + '"]'); if(o){ try{ o.focus({preventScroll:true}); }catch(x){} } }
+          break;
+        case "hpdmg": hpApply(false); break;
+        case "hpheal": hpApply(true); break;
+        case "click": o = $(at("data-t")); hideSheet(); if(o) o.click(); break;
+        case "menuitem": o = menuItems()[+at("data-n")]; hideSheet(); if(o) o.click(); break;
+      }
+    }
+
+    function measure(){   // the height of the top bar, for the panels under it and for a scroll to a card
+      if(!active || printing() || !el.top) return;
+      var t = el.top.offsetHeight, n = el.nav.offsetHeight; if(!t || (t === topH && n === navH)) return; topH = t; navH = n; W._mplayBottom = n;
+      el.vars.textContent = "@media screen{ body.mplay{--m-toph:" + t + "px} html{scroll-padding-top:" + (t + 8) + "px; scroll-padding-bottom:" + (n + 8) + "px} }";
+    }
+
+    /* ---- wiring ---- */
+    function wrap(name, after){
+      var orig = W[name]; if(typeof orig !== "function") return;
+      W[name] = function(){ var r = orig.apply(this, arguments); try{ after.apply(null, arguments); }catch(e){ lastErr = e; } return r; };
+    }
+    wrap("compute", function(){ if(printing()) return; if(want() !== active) sync(); else if(active) schedule(); });
+    wrap("showPage", function(name){ if(!active) return; if(name !== "core") D.body.classList.remove("mfull"); if(sheet) hideSheet(); schedule(); });
+    wrap("applyThemeSetting", sync);
+    wrap("flashStatus", function(msg, ms){   // each line that the sheet writes to its status line, but not the "Saved" of an autosave. A long line stays longer
+      msg = String(msg == null ? "" : msg);
+      if(active && msg && msg !== "Saved") toast(msg, Math.min(9000, Math.max(ms || 0, 1800 + 55 * msg.length)));
+    });
+    try{
+      new MutationObserver(sync).observe(de, {attributes: true, attributeFilter: ["class"]});
+      new MutationObserver(sync).observe(D.body, {attributes: true, attributeFilter: ["class", "data-theme"]});
+    }catch(e){}
+    W.addEventListener("beforeprint", function(){ if(active) off(); });   // before init's buildPrintFlow and fitDefenses, which register later
+    W.addEventListener("afterprint", sync);
+    W.addEventListener("focus", sync);
+    D.addEventListener("keydown", function(e){   // an open panel: Escape shuts it, and Tab stays in it
+      if(!sheet) return;
+      if(e.key === "Escape"){ hideSheet(); return; }
+      if(e.key !== "Tab") return;
+      var f = el[sheet].querySelectorAll("button:not([disabled]), input"), a = f[0], z = f[f.length - 1], at = D.activeElement;
+      if(!a) return;
+      if(!el[sheet].contains(at) || (!e.shiftKey && at === z)){ e.preventDefault(); a.focus(); }
+      else if(e.shiftKey && at === a){ e.preventDefault(); z.focus(); }
+    });
+    W.__mplayTest = { err: function(){ return lastErr; }, active: function(){ return active; }, render: render };
+    sync();
+    var boot = setInterval(function(){ var ok = true; try{ ok = _initDone === true; }catch(e){} if(ok){ clearInterval(boot); sync(); render(); } }, 80);
+  })();   /* end of PHONE PLAY LAYOUT */
   </script>
 
 

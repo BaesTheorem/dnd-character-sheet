@@ -4,8 +4,8 @@ The forward-looking work list for the sheet. Shipped work lives in the in-app ch
 
 ## Planned
 
-### Phone layout for play: release 1 SHIPPED 2.169.0 (2026-10-27)
-Direction B from the phone audit. Release 1 shipped Search by box name, play cards that start open and remember their state, unarmored AC with a link when no armor is selected, roomier spell names, and own features above the pickers. Release 2 is a stats bar on every tab, a bottom tab bar, one slim top row, and Core in turn order. Spec, evidence and the player test that judges it: `plans/phone-play-layout.md`. The static mockup of release 2 is `plans/mockups/phone-core-r2.html` (2026-12-14), with its measurements in the plan. Release 2 code waits for a yes on the mockup.
+### Phone layout for play: release 2 SHIPPED 2.201.0 (2026-12-14)
+Direction B from the phone audit. Release 1 (2.169.0, 2026-10-27) shipped Search by box name, play cards that start open and remember their state, unarmored AC with a link when no armor is selected, roomier spell names, and own features above the pickers. Release 2 (2.201.0) shipped the play frame for phones: a stats bar and a badge strip on every tab, a bottom tab bar, one slim top row, and a Play page in turn order. Spec, evidence, the as-built notes and the player test that judges it: `plans/phone-play-layout.md`. The static mockup of release 2 is `plans/mockups/phone-core-r2.html`. Still open: the six-task player test on the players' own phones.
 
 ### Integrations with other tables: SHIPPED 2.153.0 (2026-07-28)
 Settings → Integrations: Beyond20 live-roll bridge (Roll20 / Foundry VTT / Discord), Discord webhook, Foundry `dnd5e` actor export, and importers for D&D Beyond and character-sheet PDFs (MPMB + the official fillable sheet, read directly via DecompressionStream). Follow-ups if wanted:
@@ -109,6 +109,29 @@ Half of the proficiency bonus, and the features that add to initiative. The shee
 - Each rule is found by name (`hasFeatureNamed`), with the class text as the fallback for a hand-typed sheet. `tests/test_halfprof.py` reads the level, the rounding and the checks of each rule from the data, makes 44 characters, and requires that 2.199.1 is wrong for the 30 that a rule changes. Its guard reads every book for a text that halves the proficiency bonus or gives a bonus to initiative. Today 5 features of the 5etools files halve the bonus (4 of them in the shipped data) and 9 give a bonus to initiative (8 in the shipped data), each one in the code or with a reason.
 - Not done: the Foundry export writes a skill as 0, 1 or 2, so a half is not in it. Initiative is, as a number.
 
+### Built in 2.201.0
+
+Release 2 of the phone plan, a record of concentration, and spells in the two action lists of the phone. The as-built notes are in `plans/phone-play-layout.md`.
+
+Measured at 390 × 664 with a level 5 Lore bard from the sheet's own builder, as px from the top of the opening view:
+
+| Value | 2.200.0 | 2.201.0 |
+| --- | --- | --- |
+| Armor Class | 1,583 px (2.4 screens) | 67 px, on each tab |
+| Dexterity save | 2,139 px (3.2) | 215 px |
+| The third attack and its damage | 3,700 px (5.6) | 614 px (0.9) |
+| Uses of Bardic Inspiration | 4,027 px (6.1) | a badge at 103 px, on each tab |
+| The Damage field | 1,499 px (2.3) | one tap on Hit points, on each tab |
+
+- The frame is on for a phone under the Universal theme. It draws its bars and cards from the sheet's fields at run time and moves no sheet element, so ids, compute and print are as they were. The header is 133 px with badges (98 px with none) and the tab bar 57 px, which leaves 474 to 509 of 664 px for content.
+- Concentration is a record of the character, and the character file holds it. A cast starts it, a second such spell replaces it, and damage puts the Constitution save and its DC in the status line. It does not end by itself at 0 hit points.
+- On a phone, Bonus actions and Reactions hold the spells with that casting time. The test compares both lists with the casting times of the 5etools files.
+- Tap targets follow the 44 px rule of `DESIGN.md` through a pad around each small target, with three stated exceptions (a skill row, a resource box, a badge). On a phone, each card heading of the Core tab holds a real `button`. `tests/test_ux.py axe` now runs all 15 rules on the phone and has no finding.
+- Two fixes: "Saved" replaced the result line of Damage or Heal at once, and each of the 168 spell texts for higher levels showed its label two times.
+- `tests/test_phone.py` has 13 parts. `reach` is the code check of the plan (each of the six tasks at most 1 tap and 1 screen from the opening view), and `control` requires that 2.200.0 fails.
+- Not verified: Safari on an iPhone (the notch padding, the on-screen keyboard). The tests run in headless Chromium, WebKit and Firefox.
+- Open: the six-task player test of the plan. A healing spell rolls no dice, because the spell data holds damage dice only.
+
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
@@ -124,10 +147,8 @@ Half of the proficiency bonus, and the features that add to initiative. The shee
 
 ### Interface (open)
 
-- Phone, first screen: 269 px of 664 hold the toolbar, the rest bar and the tabs. With the update banner and the install hint the number is 475 px. Attacks start 5.1 screens down. Release 2 of the phone plan covers this, and its mockup puts the third attack of a sample bard at 575 px, where 2.199.1 has it at 3,700 px.
-- Phone: each card heading has `role="button"`, which a heading must not have. On the 13 characters axe-core reports `aria-allowed-role` 101 times and `nested-interactive` 25 times. A real `button` inside the heading clears both. That change belongs to release 2 of the phone plan, and `tests/test_ux.py axe` leaves the two rules out for the phone until then.
 - Desktop at 1440 x 900: the identity block is 208 px high, the tab bar starts at 747 px and the Attacks card at 833 px.
-- Contrast, which needs a palette decision. WCAG AA asks for 4.5:1 and these texts are below it: the card headings (`#a07d22` on white, 3.85), the Create button (white on `#9a7c33`, 3.95), the rest bar label (`#8a6d22` on `#e9eaec`, 4.06), the Heal button (`#2e9e4f` on white, 3.43), the active tab (`#a07d22` on `#e9eaec`, 3.2), the other tabs (`#6a6f78` on `#e9eaec`, 4.19) and the tabs with no content (`#b0b3b8` on `#e9eaec`, 1.74). On white, the gold text passes from `#93721f` and the button gold from `#907430`.
+- Contrast, which needs a palette decision. WCAG AA asks for 4.5:1 and these texts are below it: the card headings (`#a07d22` on white, 3.85), the Create button (white on `#9a7c33`, 3.95), the rest bar label (`#8a6d22` on `#e9eaec`, 4.06), the Heal button (`#2e9e4f` on white, 3.43), the active tab (`#a07d22` on `#e9eaec`, 3.2), the other tabs (`#6a6f78` on `#e9eaec`, 4.19) and the tabs with no content (`#b0b3b8` on `#e9eaec`, 1.74). In dark mode the Damage button of the Core fields (`#c0392b` on `#1c1f25`) is 3.03. The elements of the phone play frame have no contrast finding in light or dark. On white, the gold text reaches 4.5 at `#92721f` (4.52) and the button gold at `#8f732f` (4.51).
 - axe-core best practice: the page has no `h1`, and the brand line and the dice button are outside a landmark (`page-has-heading-one`, `region`).
 
 ### Code

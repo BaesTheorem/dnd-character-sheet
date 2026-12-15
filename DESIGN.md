@@ -28,12 +28,18 @@ The neutrals behind them (`--bg`, `--field`, `--line`) and the heading gold (`--
 - Spacing on an 8px scale: 8, 16, 24, 32, with 4 as the half step inside dense controls.
 - One border radius: 0. Square corners everywhere (the flat/sharp block enforces it).
 - No gradients and no shadows. Hairline borders (`1px var(--line)`) and tonal surfaces separate layers. The one exception is the shadow under the 3D dice, which is part of the dice scene, not the interface.
-- Icons are inline SVG with `currentColor`, stroke width 1.4 to 1.6. No emoji as icons.
-- On phones, every tap target is at least 44 × 44 px, including pips and small buttons (pad the hit area if the mark is smaller).
+- Icons are inline SVG with `currentColor`, stroke width 1.4 to 1.6. No emoji as icons. The six icons of the phone frame (five of the tab bar, and Search) are paths from Material Symbols, Outlined, weight 300 (Google LLC, Apache License 2.0). They are drawn with a fill of `currentColor`.
+- On phones, every tap target is at least 44 × 44 px, including pips and small buttons (pad the hit area if the mark is smaller). The play frame has three stated exceptions, where the neighbors leave no room: a skill row (34 px high), a resource box (a pad of 32 × 44 px) and a badge (a pad 34 px high). `tests/test_phone.py` holds these floors and measures each target.
 
 ## Phone layout
 
-The phone view is a play surface: the numbers a player gets asked for at the table are on screen or one tap away, on every tab. The spec, the evidence behind it and the player test that judges it are in [`plans/phone-play-layout.md`](plans/phone-play-layout.md). The release 2 mockup is [`design/drafts/phone-play-r2-v1.html`](design/drafts/phone-play-r2-v1.html).
+The phone view is a play surface: the numbers a player gets asked for at the table are on screen or one tap away, on every tab. The spec, the evidence behind it and the player test that judges it are in [`plans/phone-play-layout.md`](plans/phone-play-layout.md). Release 2 shipped in 2.201.0 as the play frame: a top row, a stats bar and a badge strip that stay on screen, a tab bar at the bottom, and a Play page in turn order. Its mockup is [`plans/mockups/phone-core-r2.html`](plans/mockups/phone-core-r2.html), and the first draft is [`design/drafts/phone-play-r2-v1.html`](design/drafts/phone-play-r2-v1.html).
+
+The frame follows every rule above and adds three.
+
+- The ids and classes that the frame defines for its own elements start with `m-`, and it sets `mplay`, `mfull` and `msheet` on `body`. Its CSS is under `@media screen`, apart from one rule that hides those elements in other media, so a print never shows the frame.
+- Hit points in dark mode use `#e0685f` (`--m-hp`), where the sheet has `#d4534a`. The Damage button puts near-black ink on that color: the contrast is 5.23:1 on `#e0685f` and 4.26:1 on `#d4534a`.
+- A value that a tap rolls is a `button`, and its name for a screen reader holds the text on screen. The letter of an advantage or disadvantage mark is the one part that the name leaves out: the name gives the word.
 
 ## Landing page
 
