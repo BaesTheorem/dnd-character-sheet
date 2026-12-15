@@ -2918,7 +2918,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.204.0", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.204.1", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4212,11 +4212,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v704 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v705 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.204.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.204.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4224,6 +4224,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v705", semver:"2.204.1", items:[
+      "Action Economy: Wild Shape is now an Action only. The Bonus Action column shows \"Dismiss Wild Shape\", because the bonus action only ends the form. Other features and items that you only end with a bonus action (Radiant Soul, Potion of Gaseous Form) show the same \"Dismiss\" entry.",
+      "Action Economy: Combat Wild Shape is now a Bonus Action only. It was also in the Action column, because its text says \"rather than as an action\"."]},
     {v:"v704", semver:"2.204.0", items:[
       "Concentration now ends by itself when the character goes down: at 0 hit points, and when you set Incapacitated, Paralyzed, Petrified, Stunned or Unconscious. The Undo bar names the spell and the cause, and Undo brings the concentration back (for a Wild Shape form at 0 hit points, or a ruling of your table).",
       "The sheet asks before a cast ends your concentration. When you concentrate on a spell and cast a second concentration spell, a dialog names both spells. Cancel keeps the first spell and uses no slot and no scroll.",
@@ -18776,17 +18779,22 @@
   // Derive the action-economy cost of a prose blob → {action, bonus, reaction} flags. Shared by features AND equipped items.
   function _actionCost(t){
     t = String(t||"").toLowerCase();
-    const bonus = /\bbonus action\b/.test(t);
+    // A bonus action that only ENDS the feature (Wild Shape: "revert to your normal form earlier by using a bonus action")
+    // is not the cost of the feature. It gets its own "Dismiss <feature>" entry in the Bonus Action column.
+    const sents = t.split(/(?<=[.!?])\s+/).filter(s => /\bbonus action\b/.test(s));
+    const ender = s => /\b(?:revert|dismiss|end(?! of))\b[^.]*\bbonus action\b|\bbonus action\b[^.]*?\bto (?:revert|dismiss|end)\b/.test(s);
+    const bonus = sents.some(s => !ender(s));
+    const dismiss = !bonus && sents.some(ender);
     const reaction = /\breaction\b/.test(t);
     // strip the bonus/reaction phrases (and known false-positive idioms) before testing for a plain Action cost
-    const tA = t.replace(/\bbonus action\b/g," ").replace(/\breaction\b/g," ").replace(/\baction surge\b/g," ").replace(/\bcourse of action\b/g," ");
+    const tA = t.replace(/\bbonus action\b/g," ").replace(/\breaction\b/g," ").replace(/\baction surge\b/g," ").replace(/\bcourse of action\b/g," ").replace(/\brather than as an action\b/g," ");
     // STRONG signal — the feature itself COSTS an action ("as an action", "use/spend your action").
     const strong = /\bas an action\b|\bas a magic action\b|\b(use|using|spend|spending) (?:your |an |one )?action\b/.test(tA);
     // WEAK/contextual signal — references TAKING a standard action ("take the Attack action", "an action on your turn").
     // For a Bonus-action / Reaction feature this is the trigger or effect, NOT a separate Action cost — so it only counts
     // toward Action when the feature isn't already a bonus/reaction.
     const weak = /\btake the \w+ action\b|\baction on (?:your|each of your) turns?\b/.test(tA);
-    return {action: strong || (weak && !bonus && !reaction), bonus, reaction};
+    return {action: strong || (weak && !bonus && !reaction), bonus, reaction, dismiss};
   }
   function actionEconBuckets(){   // {action, bonus, reaction}: each a list of {title, body}, from the features, the worn items and the off hand
     const buckets = {action:[], bonus:[], reaction:[]};
@@ -18795,6 +18803,7 @@
       if(cost.action && !seen.action.has(key)){ seen.action.add(key); buckets.action.push(c); }
       if(cost.bonus && !seen.bonus.has(key)){ seen.bonus.add(key); buckets.bonus.push(c); }
       if(cost.reaction && !seen.reaction.has(key)){ seen.reaction.add(key); buckets.reaction.push(c); }
+      if(cost.dismiss && !seen.bonus.has("dismiss:"+key)){ seen.bonus.add("dismiss:"+key); buckets.bonus.push(Object.assign({}, c, {title:"Dismiss " + c.title})); }
     };
     featureCards().forEach(c => {
       if(/^extra attack\b/i.test(c.title)) return;   // Extra Attack is already captured by the Attacks/Action box; don't also list it as a separate Action
