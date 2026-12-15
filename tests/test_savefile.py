@@ -1,8 +1,10 @@
-"""The saved file, and the work of one load and one recompute (2.198.2).
-    python3 tests/test_savefile.py [index] [save] [portrait] [key] [memo] [load] [--build old.html]
+"""The saved file, and the work of one load and one recompute (2.198.2). The size of a stored picture (2.199.0).
+    python3 tests/test_savefile.py [index] [save] [portrait] [shrink] [key] [memo] [load] [--build old.html]
 index     a file whose baked source index lacks a book still has that book after a rebuild of the sources
 save      the Save file has no copy of the derived index, the rest of its data block is what 2.198.1 wrote, and it opens
 portrait  the open character's picture is in a Save 2 times, and the saved file shows it (Universal and Classic)
+shrink    a large picture is stored at 1024 px on its long side (Chromium and WebKit), a small, animated or cut-out
+          one keeps what it has, and a Save does that one time for the pictures an older build stored
 key       the storage key of a file is the value that the old hash loop gives
 memo      a recompute builds each lookup table one time, and gives the same sheet with the memo off
 load      a load parses the data block one time and the roster one time (a saved file, and the plain build)
@@ -14,6 +16,7 @@ One more part runs only by name, because it needs a file of yours:
           The file is copied first. The original is never written. The output has names: keep it out of the repo.
 Needs `pip install playwright` and `playwright install chromium`."""
 import asyncio
+import base64
 import json
 import os
 import re
@@ -23,6 +26,7 @@ import sys
 import traceback
 from pathlib import Path
 
+from playwright.async_api import TimeoutError as PwTimeout
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,6 +125,34 @@ fails = []
 made = {}   # (build, classic) -> (file, picture, html): one Save with a picture serves three parts
 
 
+# A picture with detail in each pixel, so that its file is large. `clear` cuts the top and the left edge out.
+NOISE = """([w, h, kind, clear]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data; let s = 12345;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) { s = (s * 1103515245 + 12345) >>> 0; const n = (s >>> 16) & 63, x = p % w, y = (p / w) | 0;
+    d[i] = ((x >> 5) * 37 + n) & 255; d[i + 1] = ((y >> 5) * 53 + n) & 255; d[i + 2] = (((x + y) >> 4) * 11 + n) & 255; d[i + 3] = (clear && (x < 200 || y < 200)) ? 0 : 255; }
+  g.putImageData(im, 0, 0); return c.toDataURL(kind, 0.92); }"""
+MOVES = "R0lGODlhCAAIAIEAAMgeHgAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAHgAAACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAAh+QQBHgABACwAAAAACAAIAIEeHsgAAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7"   # a GIF of 2 frames
+PIC = """async () => { const p = portraitData; if (!p) return {fit: 0, w: 0, h: 0, len: 0, data: ''};
+  const im = new Image(), ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = p.data; }); let corner = null, mid = null;
+  if (ok) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    corner = g.getImageData(2, 2, 1, 1).data[3]; mid = g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3]; }
+  const st = await idbPortraitGet(KEY), el = document.getElementById('portrait-img');
+  return {name: p.name, type: p.type, fit: p.fit || 0, len: p.data.length, w: ok ? im.naturalWidth : 0, h: ok ? im.naturalHeight : 0, corner, mid,
+    stored: !!st && st.data === p.data && (st.fit || 0) === (p.fit || 0), shown: el.getAttribute('src') === p.data && !el.hidden, thumb: !!slotThumb(KEY), data: p.data}; }"""
+# Two characters whose pictures are in the store as an older build left them, and a count of the large canvas encodes.
+OLD_PICS = """async ([one, two]) => { portraitData = {data: one, name: 'old.jpg', type: 'image/jpeg'}; renderPortrait(); await persistPortrait(portraitData);
+  document.getElementById('charname').value = 'First'; save(); flushSave();
+  const d = collect(); delete d.portrait; d.charname = 'Second'; const k2 = BASE_KEY + '::' + newSlotId();
+  csSet(k2, JSON.stringify(d)); await idbPortraitPut(k2, {data: two, name: 'two.png', type: 'image/png'}); storeThumb(k2, await makeThumb(two, THUMB_MAX));
+  window.__enc = 0; const T = HTMLCanvasElement.prototype.toDataURL;
+  HTMLCanvasElement.prototype.toDataURL = function () { if (Math.max(this.width, this.height) > 400) window.__enc++; return T.apply(this, arguments); };
+  return k2; }"""
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def check(label, ok, got=None):
     print(("PASS " if ok else "FAIL  ") + label + ("" if ok or got is None else " :: " + str(got)[:500]))
     if not ok:
@@ -157,9 +189,9 @@ def block(html, name):
     return json.loads(html[a:z])
 
 
-async def fresh(pw, url, init=None):
+async def fresh(pw, url, init=None, engine="chromium"):
     """A page of the file at `url` in a new browser with empty storage: (browser, page, page errors)."""
-    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    b = await getattr(pw, engine).launch(headless=True, args=["--mute-audio"] if engine == "chromium" else [])
     ctx = await b.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
     page = await ctx.new_page()
     errs = []
@@ -264,6 +296,70 @@ async def t_portrait(pw, build):
         await b.close()
 
 
+async def upload(page, name, mime, durl):
+    """Give the portrait box a file. Returns (the file's bytes, what the sheet stored)."""
+    raw = base64.b64decode(durl[durl.index(",") + 1:])
+    await page.evaluate("async () => { portraitData = null; renderPortrait(); await clearStoredPortrait(KEY); }")
+    await page.set_input_files("#portrait-input", {"name": name, "mimeType": mime, "buffer": raw})
+    try:   # a build with no shrink never sets `fit`: the wait ends and the checks fail
+        await page.wait_for_function("(s) => !!portraitData && portraitData.fit === 1024 && String(portraitData.name || '').indexOf(s + '.') === 0 && !!slotThumb(KEY)",
+                                     arg=name.rsplit(".", 1)[0], timeout=8000, polling=50)
+    except PwTimeout:
+        await page.wait_for_timeout(300)
+    return raw, await page.evaluate(PIC)
+
+
+async def t_shrink(pw, build):
+    for engine in ("chromium", "webkit"):   # WebKit has no WebP encoder, so it takes the JPEG and PNG path
+        b, page, errs = await fresh(pw, build.as_uri(), engine=engine)
+        await page.evaluate("dismissIntro()")
+        photo = await page.evaluate(NOISE, [2400, 3200, "image/jpeg", False])
+        raw, r = await upload(page, "big.jpg", "image/jpeg", photo)
+        ok = r["fit"] == 1024 and (r["w"], r["h"]) == (768, 1024) and r["len"] * 10 < len(photo) and r["stored"] and r["shown"] and r["thumb"]
+        check(f"shrink: a 2400 by 3200 photo is stored at 768 by 1024, less than a tenth of the file ({engine})", ok, {**r, "data": None, "file": len(raw)})
+        async with page.expect_download(timeout=20000) as di:
+            await page.evaluate("document.getElementById('portrait-dl').click()")
+        got = await (await di.value).path()
+        check(f"shrink: Download image gives the stored picture ({engine})", read_bytes(got) == base64.b64decode(r["data"][r["data"].index(",") + 1:]), len(read_bytes(got)))
+
+        small = await page.evaluate(NOISE, [240, 320, "image/png", False])
+        raw, r = await upload(page, "small.png", "image/png", small)
+        check(f"shrink: a small picture keeps its bytes ({engine})", r["data"] == small and r["fit"] == 1024, {**r, "data": None})
+        raw, r = await upload(page, "moves.gif", "image/gif", "data:image/gif;base64," + MOVES)
+        check(f"shrink: an animated GIF keeps its bytes ({engine})", base64.b64decode(r["data"][r["data"].index(",") + 1:]) == raw and r["fit"] == 1024, {**r, "data": None})
+        cut = await page.evaluate(NOISE, [1600, 1600, "image/png", True])
+        raw, r = await upload(page, "cut.png", "image/png", cut)
+        check(f"shrink: a cut-out picture keeps its clear corner at 1024 px ({engine})", r["fit"] == 1024 and (r["w"], r["h"]) == (1024, 1024) and r["corner"] == 0 and r["mid"] == 255 and r["len"] < len(cut), {**r, "data": None})
+
+        wide = await page.evaluate(NOISE, [1600, 1200, "image/png", False])
+        k2 = await page.evaluate(OLD_PICS, [photo, wide])
+        saves, dest = [], OUT / f"shrink-{engine}.html"
+        for _ in range(2):
+            html = await save_to(page, dest)
+            saves.append(await page.evaluate("window.__enc"))
+        ps = [c.get("portrait") or {} for c in block(html, "embedded-roster")["chars"]]
+        ok = len(ps) == 2 and all(p.get("fit") == 1024 and len(p.get("data") or "") * 10 < len(photo) for p in ps) and (block(html, "embedded-data").get("portrait") or {}).get("data") == ps[0].get("data")
+        check(f"shrink: a Save stores the pictures of an older build at 1024 px, the open character and one more ({engine})", ok, [(p.get("fit"), len(p.get("data") or "")) for p in ps])
+        check(f"shrink: the second Save does no picture work ({engine})", saves[0] >= 2 and saves[1] == saves[0], saves)
+        st = await page.evaluate("""async (k2) => { const a = await idbPortraitGet(KEY), b = await idbPortraitGet(k2); return {open: portraitData.fit, a: !!a && a.fit === 1024 && a.data === portraitData.data, b: !!b && b.fit === 1024 && b.data.length}; }""", k2)
+        check(f"shrink: the browser's store holds the smaller pictures after that Save ({engine})", st["open"] == 1024 and st["a"] and st["b"] == len(ps[1]["data"]), st)
+
+        await page.evaluate("() => { companions.push(blankCompanion()); renderCompanions(); applyLayout(); }")
+        async with page.expect_file_chooser(timeout=10000) as fc:
+            await page.evaluate("compPortraitUpload(companions.length - 1)")
+        await (await fc.value).set_files({"name": "pet.jpg", "mimeType": "image/jpeg", "buffer": base64.b64decode(photo[photo.index(",") + 1:])})
+        await page.wait_for_function("!!companions[companions.length - 1].portrait", timeout=20000, polling=50)
+        pet = await page.evaluate("""async () => { const d = companions[companions.length - 1].portrait, im = new Image(); await new Promise(r => { im.onload = r; im.onerror = r; im.src = d; }); return [im.naturalWidth, im.naturalHeight, d.length]; }""")
+        check(f"shrink: a companion's picture is stored at 768 by 1024 ({engine})", pet[:2] == [768, 1024] and pet[2] * 10 < len(photo), pet)
+        await b.close()
+
+        b2, p2, errs2 = await fresh(pw, dest.as_uri(), engine=engine)
+        r = await p2.evaluate(PIC)
+        check(f"shrink: the saved file opens with the smaller picture ({engine})", r["fit"] == 1024 and r["data"] == ps[0]["data"] and r["shown"] and (r["w"], r["h"]) == (768, 1024), {**r, "data": None})
+        check(f"shrink: no page error ({engine})", not errs and not errs2, (errs + errs2)[:2])
+        await b2.close()
+
+
 async def t_key(pw, build):
     dest, _, _ = await portrait_file(pw, build, False)
     b, page, errs = await fresh(pw, dest.as_uri())
@@ -357,7 +453,7 @@ async def t_copy(pw, build):
         shutil.rmtree(work, ignore_errors=True)   # the copies hold a player's characters
 
 
-TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "key": t_key, "memo": t_memo, "load": t_load}
+TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load}
 BY_NAME = {"copy": t_copy}   # needs a file of yours
 
 

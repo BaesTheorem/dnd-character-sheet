@@ -57,9 +57,28 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 - 17 of the 18 names that nothing used are removed. `_addMergeStats` stays, because the update merge counts into it.
 - Not built: `allItemText` copies the 2,061 entries of `DATA.itemText` one time in each recompute (6% of its time). Two characters with the same picture each hold a copy of it in a library file.
 
+### Built in 2.199.0
+
+`tests/test_ux.py` and the `shrink` part of `tests/test_savefile.py` hold a check for each line, and 2.198.2 fails each part. The name checks have an outside judge: `AXE_JS=/path/to/axe.min.js python3 tests/test_ux.py axe` runs axe-core on the same pages and dialogs.
+
+| | 2.198.2 | 2.199.0 |
+| --- | --- | --- |
+| Save file, 13 characters | 40.6 MB | 23.4 MB |
+| The 10 portraits in that file | 17.2 MB | 1.3 MB |
+| Delete and edit buttons of a row | 14 x 13 px and 15 x 12 px | 24 x 24 px |
+| One-click deletes that offer Undo | none | 13 kinds of row and the portrait |
+| axe-core name findings, Classic layout, 13 characters | 3,732 | 0 |
+| axe-core name findings, Race step, 133 races | 607 | 0 |
+| axe-core name findings, builder and other dialogs | 972 | 0 |
+
+- A portrait is stored at 1024 px on its long side (`shrinkPortrait`, with the flag `fit` on the record). The copy is WebP where the browser can encode it, and JPEG or PNG in Safari. A picture keeps its bytes when it is small, when it is animated, or when the copy is not smaller. A Save, an Update and a character export shrink the pictures that an older build stored. The first Save of the 13 characters took 1.1 s for that, and the second took 0.28 s.
+- Undo: `undoPoint` before a delete, `offerUndo` after it. The offer holds the character from before the delete, and `runUndo` loads it only while the sheet is as the delete left it. On the 13 characters, 73 of 76 deletes came back exactly. The other 3 were blank spell rows, which get no offer. The slowest delete took 53 ms and the slowest Undo 122 ms.
+- The 24 px buttons of a spell row make the phone Spells page of a caster 0 to 2.2% longer.
+- On a phone, the page ends above the dice strip (`--rail-bottom` in the body padding), and a closed strip takes a tap only on its button.
+
 ### Saved file and Save (open)
 
-- A portrait keeps all the bytes of the picture file that the player selected. The saved copy held 17.2 MB for 10 portraits, and at 1024 px WebP they come to 1.3 MB. This needs a decision first, because "Download portrait" will then give the smaller picture.
+- A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
 - `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. 4.5 MB of that are long strings that the merged lists hold too. With each long string stored one time, the block is 10.5 MB (2.3 MB gzip against 3.4 MB). This changes the data model and the update merge, so it needs a plan first.
 
 ### Load (open)
@@ -70,13 +89,13 @@ The times are from a laptop at a load average of 5. At a load average of 10 they
 
 - A recompute uses 4 to 6 ms on the other characters. `renderDefenseChips` holds a quarter to a third of a pass, and approximately half of that is the forced layout in `fitDefenses`.
 
-### Interface
+### Interface (open)
 
-- The edit and delete buttons of a feature card are 14 x 13 px with 4 px between them. The row delete of the inventory is 15 x 12 px. Each delete acts immediately, and there is no undo.
 - Phone, first screen: 269 px of 664 hold the toolbar, the rest bar and the tabs. With the update banner and the install hint the number is 475 px. Attacks start 5.1 screens down. Release 2 of the phone plan covers this.
-- Phone: the closed dice rail is on the bottom 49 px of the page, and its button hides text.
+- Phone: each card heading has `role="button"`, which a heading must not have. On the 13 characters axe-core reports `aria-allowed-role` 101 times and `nested-interactive` 25 times. A real `button` inside the heading clears both. That change belongs to release 2 of the phone plan, and `tests/test_ux.py axe` leaves the two rules out for the phone until then.
 - Desktop at 1440 x 900: the identity block is 208 px high, the tab bar starts at 747 px and the Attacks card at 833 px.
-- axe-core: 18 inputs with no label (the Attacks rows), 2 controls below the contrast limit, and a `select` with no name on the Race step. The "+2" and "+1" of that step print below their own selects, so each one reads as the label of the next select.
+- Contrast, which needs a palette decision. WCAG AA asks for 4.5:1 and these texts are below it: the card headings (`#a07d22` on white, 3.85), the Create button (white on `#9a7c33`, 3.95), the rest bar label (`#8a6d22` on `#e9eaec`, 4.06), the Heal button (`#2e9e4f` on white, 3.43), the active tab (`#a07d22` on `#e9eaec`, 3.2), the other tabs (`#6a6f78` on `#e9eaec`, 4.19) and the tabs with no content (`#b0b3b8` on `#e9eaec`, 1.74). On white, the gold text passes from `#93721f` and the button gold from `#907430`.
+- axe-core best practice: the page has no `h1`, and the brand line and the dice button are outside a landmark (`page-has-heading-one`, `region`).
 
 ### Code
 

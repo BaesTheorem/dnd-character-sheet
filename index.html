@@ -809,6 +809,8 @@
   .wiz-race-lore[open] > summary::before{content:"▾ "}
   .wiz-racechoice .wiz-radio, #wiz-levelmethod .wiz-radio{display:block; font-size:14px; font-weight:600; margin:4px 0; cursor:pointer}
   .wiz-racechoice select{margin:2px 0}
+  .rc-abil-pick{display:inline-flex; align-items:center; gap:6px; margin:2px 16px 2px 0; font-weight:700}   /* the amount, then its own select, on one line */
+  .rc-abil-pick select{width:auto; min-width:150px; margin:0}
   .bg-dup-row{display:flex; align-items:center; gap:8px; margin:4px 0; font-size:13px}   /* a proficiency from two sources: its name, then the picker of the other one */
   .bg-dup-row span{flex:0 0 150px; font-weight:600}
   .wiz-skill{display:flex; align-items:center; gap:8px; padding:5px 2px; font-size:14px; font-weight:600; cursor:pointer}
@@ -1083,9 +1085,9 @@
   .invtable td.invitem{display:flex; align-items:center; gap:1px}
   .invtable td.invitem input{flex:1; min-width:0}
   #inv-ac{position:fixed; z-index:60; max-height:260px; overflow:auto}   /* shared per-row item autocomplete popup (positioned under the focused row) */
-  .inv-del{flex:none; display:block; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0 3px}   /* delete ✕ on EVERY row */
+  .inv-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}   /* delete ✕ on EVERY row. 24 px each way: the smallest target that a finger hits */
   .inv-del:hover{color:#b42318}
-  .xeq-del{flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0 3px}   /* delete ✕ on EVERY row */
+  .xeq-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}   /* delete ✕ on EVERY row */
   .xeq-del:hover{color:#b42318}
   .addrow-btn{margin-top:8px; font-size:12px; padding:5px 12px}   /* "+ Add row" under Inventory / Extra Equipment */
   .xeqtable td:nth-child(3) input{text-align:center}                     /* Qty centered (col 1 = drag handle now) */
@@ -1116,7 +1118,7 @@
   /* Attacks list: same drag/delete affordances as Inventory (its own rules, no container/weight coupling) */
   .attacks td.atkitem{display:flex; align-items:center; gap:1px}
   .attacks td.atkitem input{flex:1; min-width:0}
-  .atk-del{flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0 3px}
+  .atk-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}
   .atk-del:hover{color:#b42318}
   .attacks tbody tr{transition:opacity .12s ease; position:relative}
   .attacks tbody tr.dragging{opacity:.4}
@@ -1126,8 +1128,18 @@
   .feat-card-head{display:flex; align-items:flex-start; gap:8px}
   .feat-card-title{font-weight:700; font-size:14px; margin-bottom:3px; flex:1}
   .feat-card-body{white-space:pre-wrap; line-height:1.45; font-size:13px}
-  .feat-card-tools{display:inline-flex; gap:4px; flex:0 0 auto}
-  .feat-edit, .feat-del{background:none; border:none; cursor:pointer; color:var(--muted); font-size:13px; padding:0 2px; line-height:1}
+  .feat-card-tools{display:inline-flex; gap:6px; flex:0 0 auto; margin:-3px -4px 0 0}   /* the buttons are 24 px: the margins keep the title on its line */
+  .feat-edit, .feat-del{display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; background:none; border:none; cursor:pointer; color:var(--muted); font-size:13px; padding:0; line-height:1}
+  /* Undo for a one-click delete (offerUndo). The bar takes the ink colour as its fill, so it reads against the page in
+     the light and the dark palette. */
+  .sr-only{position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0}   /* text for a screen reader only */
+  #undo-bar{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:14px; box-sizing:border-box;
+    max-width:min(560px, calc(100vw - 24px)); padding:7px 8px 7px 14px; background:var(--ink); color:var(--card); font-size:13px}
+  #undo-bar .undo-msg{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #undo-bar button{flex:none; min-height:32px; padding:4px 14px; border:1px solid currentColor; background:transparent; color:inherit; font:inherit; font-weight:700; cursor:pointer}
+  #undo-bar button:hover, #undo-bar button:focus-visible{background:var(--card); color:var(--ink)}
+  html.mobile #undo-bar{bottom:calc(var(--rail-bottom, 0px) + 12px)}   /* above the dice button */
+  @media print{ #undo-bar{display:none !important} }
   .feat-del:hover{color:#b42318}
   .feat-edit:hover{color:var(--accent)}
   .feat-add{align-self:flex-start; margin-top:2px}
@@ -1164,7 +1176,7 @@
   .lftable td:nth-child(3) input,.lftable td:nth-child(4) input,.lftable td:nth-child(5) input{text-align:center}   /* Max / Recover / Used centered (col 1 = drag handle, col 2 = Feature name) */
   .lftable td.lfitem{display:flex; align-items:center; gap:1px}
   .lftable td.lfitem input{flex:1; min-width:0}
-  .lf-del{flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0 3px}
+  .lf-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}
   .lf-del:hover{color:#b42318}
   .lftable tbody tr{transition:opacity .12s ease; position:relative}
   .lftable tbody tr.dragging{opacity:.4}
@@ -1424,10 +1436,10 @@
   #granted-table .gs-up select{width:auto; min-width:0; display:inline-block; font-size:9.5px; padding:0 1px; margin-left:2px; height:auto; border:1px solid var(--hair, #ccc); background:transparent; color:var(--ink); vertical-align:baseline}
   @media print{ #granted-table .gs-up select{border:none; -webkit-appearance:none; appearance:none} }
   .col-name-edit .sp-name{flex:1; min-width:0}
-  .sp-del{flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0 3px; visibility:hidden}
+  .sp-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0; visibility:hidden}
   .spelltable tr:hover .sp-del, .spelltable tr.has-spell .sp-del{visibility:visible}   /* show on hover, or always on a filled row */
   .sp-del:hover{color:#b42318}
-  .sp-edit{flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0 3px; visibility:hidden}
+  .sp-edit{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0; visibility:hidden}
   .spelltable tr:hover .sp-edit{visibility:visible}   /* ✎ edit-properties affordance, on hover */
   .sp-edit:hover{color:var(--accent)}
   .prop-setbtn{text-align:left}
@@ -1854,7 +1866,7 @@
   html.mobile #page-feat.active{ display:flex; flex-direction:column; }
   html.mobile #page-feat > #feat-cards{ order:1; }
   html.mobile #page-feat > #infusions-inner, html.mobile #page-feat > #optfeat-inner, html.mobile #page-feat > #arcane-armor-card{ order:2; }
-  html.mobile body{ padding-bottom:calc(16px + env(safe-area-inset-bottom,0px)); }   /* clear the home-bar so it doesn't cover the last card */
+  html.mobile body{ padding-bottom:calc(16px + var(--rail-bottom, 0px) + env(safe-area-inset-bottom,0px)); }   /* clear the home-bar and the dice strip (open or closed: syncGutter sets --rail-bottom), so neither covers the last card */
   /* iOS Safari: the sticky .pagetabs is an overflow-x scroller with a margin:0 -10px edge-bleed; on a real
      device that lets you rubber-band/overscroll the document sideways into the empty -10px region (blank space +
      sticky-repaint glitches). Clip horizontal overflow so the page can never scroll left/right. overflow-x:clip
@@ -2680,7 +2692,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.198.2", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.199.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -2863,7 +2875,7 @@
           <span class="cm-count" id="cm-count"></span>
           <span class="cm-controls">
             <label><span class="cm-sort-lbl">Sort</span>
-              <select id="cm-sort">
+              <select id="cm-sort" aria-label="Sort the characters by">
                 <option value="modified">Modified date</option>
                 <option value="created">Created date</option>
                 <option value="name">Name</option>
@@ -2933,7 +2945,7 @@
     </div>
   </div>
 
-  <div class="sheet no-addspell">
+  <div class="sheet no-addspell" role="main">
     <!-- Rest controls, grafted onto the sheet itself so they're present on every theme
          (the app toolbar is hidden under the Classic theme). -->
     <div class="rest-bar noprint" id="rest-bar">
@@ -2967,12 +2979,12 @@
           </span>
           <div class="portrait-menu noprint" id="portrait-menu">
             <button type="button" id="portrait-replace">Replace image</button>
-            <button type="button" id="portrait-dl">Download original</button>
+            <button type="button" id="portrait-dl">Download image</button>
             <button type="button" id="portrait-rm">Remove</button>
           </div>
         </div>
         <div class="header-main">
-          <div class="charname"><input data-save="" id="charname" placeholder="Character name"></div>
+          <div class="charname"><input data-save="" id="charname" placeholder="Character name" aria-label="Character name"></div>
           <div class="meta-grid">
             <div class="meta-row meta-row1">
               <div><label class="lbl" for="classlevel">Class &amp; Level</label><input data-save="" id="classlevel"></div>
@@ -2983,8 +2995,8 @@
               <div><label class="lbl" for="alignment">Alignment</label><input data-save="" id="alignment"></div>
               <div><label class="lbl" for="player">Player</label><input data-save="" id="player"></div>
               <div><label class="lbl" for="campaign">Campaign</label><input data-save="" id="campaign"></div>
-              <div class="xp-cell"><label class="lbl">Experience</label>
-                <div class="xp-wrap"><input data-save="" id="xp" inputmode="numeric" title="Total XP"><input id="xp-add" class="xp-add" inputmode="numeric" placeholder="+ gained" title="XP gained — click Add XP to add it to your total"><button class="btn" id="btn-addxp" type="button">Add XP</button><button class="btn xp-levelup" id="btn-levelup" type="button" hidden="">Level Up</button><span class="xp-status" id="xp-status">Level 1 · 0 / 300 XP to 2</span></div>
+              <div class="xp-cell"><label class="lbl" for="xp">Experience</label>
+                <div class="xp-wrap"><input data-save="" id="xp" inputmode="numeric" title="Total XP"><input id="xp-add" class="xp-add" inputmode="numeric" placeholder="+ gained" aria-label="XP gained" title="XP gained — click Add XP to add it to your total"><button class="btn" id="btn-addxp" type="button">Add XP</button><button class="btn xp-levelup" id="btn-levelup" type="button" hidden="">Level Up</button><span class="xp-status" id="xp-status">Level 1 · 0 / 300 XP to 2</span></div>
               </div>
             </div>
           </div>
@@ -3223,12 +3235,12 @@
                 </div>
                 <div class="hp-readout">
                   <div class="hp-vals">
-                    <div class="hp-col"><div class="hp-lbl">Current</div><input data-save="" type="number" id="hpcur" class="hp-big" title="Current hit points"></div>
+                    <div class="hp-col"><div class="hp-lbl">Current</div><input data-save="" type="number" id="hpcur" class="hp-big" aria-label="Current hit points" title="Current hit points"></div>
                     <div class="hp-slash">/</div>
                     <div class="hp-col hp-maxcol-wrap">
                       <div class="hp-lbl">Max</div>
                       <div class="hp-maxline">
-                        <input data-save="" type="number" id="hpmax" class="hp-big hp-maxin" readonly title="Tap to set a Max HP modifier or override">
+                        <input data-save="" type="number" id="hpmax" class="hp-big hp-maxin" readonly aria-label="Max hit points" title="Tap to set a Max HP modifier or override">
                         <span class="hp-maxbase" id="hpmax-base-disp" hidden></span>
                       </div>
                       <input type="hidden" data-save="" id="hpmax-base">
@@ -3243,7 +3255,7 @@
                         </div>
                       </div>
                     </div>
-                    <div class="hp-col hp-tempcol"><div class="hp-lbl">Temp</div><input data-save="" type="number" min="0" id="hptmp" class="hp-big hp-tempin" placeholder="--" title="Temporary hit points — tap to add"></div>
+                    <div class="hp-col hp-tempcol"><div class="hp-lbl">Temp</div><input data-save="" type="number" min="0" id="hptmp" class="hp-big hp-tempin" placeholder="--" aria-label="Temp hit points" title="Temporary hit points — tap to add"></div>
                   </div>
                   <div class="deathsaves" style="display:none">
                     <span class="ds-title">Death Saves</span>
@@ -3257,7 +3269,7 @@
               <div class="combat-top">
                 <div class="stat"><div class="k">Armor Class</div><div class="calc" id="ac-calc"></div><button type="button" class="ac-noarmor noprint" id="ac-noarmor" hidden title="This Armor Class assumes no armor. Tap to choose your armor on the Inventory page.">No armor selected</button></div>
                 <div class="stat"><div class="k">Initiative</div><div class="calc" id="init"></div></div>
-                <div class="stat"><div class="k">Speed</div><input id="speed" title="Effective walking speed (encumbrance / Unarmored Movement applied). Click to edit your base speed."></div>
+                <div class="stat"><div class="k">Speed</div><input id="speed" aria-label="Speed" title="Effective walking speed (encumbrance / Unarmored Movement applied). Click to edit your base speed."></div>
               </div>
               <div id="otherspeeds" class="otherspeeds" style="display:none" title="Other movement modes from your race. Encumbrance and heavy-armor penalties apply; Monk Unarmored Movement is walking only."></div>
               </div>
@@ -3290,8 +3302,8 @@
           </div>
           <div class="atk-cols">
           <table class="attacks">
-            <thead><tr><th class="invdrag noprint" style="width:20px"></th><th>Name</th><th style="width:72px">Bonus</th><th>Damage / Type</th></tr></thead>
-            <tbody id="attacks"><tr data-r="0"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td><td class="atkitem"><button class="atk-del noprint" data-a="0" type="button" tabindex="-1" title="Delete">✕</button><input data-save="" id="atkname-0"></td><td><input data-save="" id="atkbonus-0"></td><td><input data-save="" id="atkdmg-0"></td></tr></tbody>
+            <thead><tr><th class="invdrag noprint" style="width:20px" aria-hidden="true"></th><th>Name</th><th style="width:72px">Bonus</th><th>Damage / Type</th></tr></thead>
+            <tbody id="attacks"><tr data-r="0"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td><td class="atkitem"><button class="atk-del noprint" data-a="0" type="button" tabindex="-1" title="Delete">✕</button><input data-save="" id="atkname-0"></td><td><input data-save="" id="atkbonus-0"></td><td><input data-save="" id="atkdmg-0"></td></tr></tbody>
           </table>
           </div>
           <button type="button" id="atk-addrow" class="btn ghost addrow-btn noprint">+ Add row</button>
@@ -3309,13 +3321,13 @@
           <div class="lf-cols">
           <table class="lftable">
             <thead><tr>
-              <th class="invdrag noprint" style="width:20px"></th>
+              <th class="invdrag noprint" style="width:20px" aria-hidden="true"></th>
               <th>Feature</th>
               <th style="width:48px">Max</th>
               <th style="width:112px">Recover</th>
               <th style="width:48px">Used</th>
             </tr></thead>
-            <tbody id="limited"><tr data-r="0"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td><td class="lfitem"><button class="lf-del noprint" data-l="0" type="button" tabindex="-1" title="Delete">✕</button><input data-save="" id="lfname-0"></td><td><input data-save="" id="lfmax-0"></td><td><input data-save="" id="lfrec-0" placeholder="LR / SR / Dawn"></td><td><input data-save="" id="lfused-0"></td></tr></tbody>
+            <tbody id="limited"><tr data-r="0"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td><td class="lfitem"><button class="lf-del noprint" data-l="0" type="button" tabindex="-1" title="Delete">✕</button><input data-save="" id="lfname-0"></td><td><input data-save="" id="lfmax-0"></td><td><input data-save="" id="lfrec-0" placeholder="LR / SR / Dawn"></td><td><input data-save="" id="lfused-0"></td></tr></tbody>
           </table>
           </div>
           <button type="button" id="lf-addrow" class="btn ghost addrow-btn noprint">+ Add row</button>
@@ -3327,11 +3339,11 @@
           <div class="combat-top hd-grid">
             <div class="stat">
               <div class="k">Hit Dice</div>
-              <input data-save="" id="hitdice">
+              <input data-save="" id="hitdice" aria-label="Hit Dice">
             </div>
             <div class="stat">
               <div class="k">Total</div>
-              <input data-save="" type="number" id="hd-total" min="0">
+              <input data-save="" type="number" id="hd-total" min="0" aria-label="Total hit dice">
             </div>
             <div class="stat">
               <div class="k">Used</div>
@@ -3372,7 +3384,7 @@
           <p class="wiz-hint noprint" id="armor-hint" style="display:none; margin:0 0 8px; color:#b45309"></p>
           <div class="buff-hints noprint" id="buff-hints" hidden></div>
           <div><label class="lbl" for="armorsel">Armor (sets base AC)</label><select data-save="" id="armorsel"><option value=""></option><option value="Unarmored">Unarmored</option><option value="Custom">Custom…</option></select>
-            <input data-save="" id="armor-custom" placeholder="custom armor + AC" title="Type your armor and its AC; the number is used as the base AC (bonuses below still add)" style="display:none; margin-top:6px">
+            <input data-save="" id="armor-custom" placeholder="custom armor + AC" aria-label="Custom armor and its AC" title="Type your armor and its AC; the number is used as the base AC (bonuses below still add)" style="display:none; margin-top:6px">
             <div id="armormod-wrap" style="display:none; margin-top:6px"><label class="lbl" for="armormod">Material / Enchantment</label>
               <select data-save="" id="armormod">
                 <option value="">None</option>
@@ -3390,9 +3402,9 @@
         </div>
         <div class="card"><h2>Attuned Items</h2>
           <div class="attune">
-            <select data-save="" id="attune-0"><option value=""></option></select>
-            <select data-save="" id="attune-1"><option value=""></option></select>
-            <select data-save="" id="attune-2"><option value=""></option></select>
+            <select data-save="" id="attune-0" aria-label="Attuned item 1"><option value=""></option></select>
+            <select data-save="" id="attune-1" aria-label="Attuned item 2"><option value=""></option></select>
+            <select data-save="" id="attune-2" aria-label="Attuned item 3"><option value=""></option></select>
           </div>
           <p class="help noprint">Pick from items you've checked <strong>Equipped</strong> in your inventory. Max 3 attuned items.</p>
         </div>
@@ -3406,7 +3418,7 @@
         <input type="hidden" data-save="" id="gen-item-limited"><!-- lc labels (one per line) of Limited Features rows an equipped item introduced → cleared when the item is unequipped/removed -->
         <div class="inv-cols">
           <table class="invtable">
-            <thead><tr><th class="invdrag noprint" style="width:20px"></th><th>Item</th><th style="width:70px">Qty</th><th style="width:76px">Wt (lb)</th><th class="noprint" style="width:64px" title="Equipped">Equip</th></tr></thead>
+            <thead><tr><th class="invdrag noprint" style="width:20px" aria-hidden="true"></th><th>Item</th><th style="width:70px">Qty</th><th style="width:76px">Wt (lb)</th><th class="noprint" style="width:64px" title="Equipped">Equip</th></tr></thead>
             <tbody id="inv"></tbody>
           </table>
         </div>
@@ -3537,17 +3549,17 @@
           <div><label class="lbl" for="hair">Hair</label><input data-save="" id="hair"></div>
         </div>
       </div>
-      <div class="card"><h2>Personality Traits</h2><textarea data-save="" id="personality" style="height: 0px;"></textarea><div class="ta-print"></div></div>
-      <div class="card"><h2>Ideals</h2><textarea data-save="" id="ideals" style="height: 0px;"></textarea><div class="ta-print"></div></div>
-      <div class="card"><h2>Bonds</h2><textarea data-save="" id="bonds" style="height: 0px;"></textarea><div class="ta-print"></div></div>
-      <div class="card"><h2>Flaws</h2><textarea data-save="" id="flaws" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card"><h2>Personality Traits</h2><textarea data-save="" id="personality" aria-label="Personality Traits" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card"><h2>Ideals</h2><textarea data-save="" id="ideals" aria-label="Ideals" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card"><h2>Bonds</h2><textarea data-save="" id="bonds" aria-label="Bonds" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card"><h2>Flaws</h2><textarea data-save="" id="flaws" aria-label="Flaws" style="height: 0px;"></textarea><div class="ta-print"></div></div>
       <div class="card"><h2>Allies</h2><textarea data-save="" id="bg-allies" placeholder="Friends, contacts, organizations who support you…" style="height: 0px;"></textarea><div class="ta-print"></div></div>
       <div class="card"><h2>Enemies</h2><textarea data-save="" id="bg-enemies" placeholder="Rivals, foes, factions opposed to you…" style="height: 0px;"></textarea><div class="ta-print"></div></div>
     </section>
 
     <!-- BACKSTORY -->
     <section class="page" id="page-story" data-page="story">
-      <div class="card grow"><h2>Character Backstory</h2><textarea data-save="" id="backstory" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card grow"><h2>Character Backstory</h2><textarea data-save="" id="backstory" aria-label="Character Backstory" style="height: 0px;"></textarea><div class="ta-print"></div></div>
     </section>
 
     <!-- PAGE: NOTES -->
@@ -3555,11 +3567,11 @@
       <div class="card"><h2>Extra Equipment</h2>
         <p class="help noprint">Gear that exists somewhere other than on your person — stored on a mount, in a stronghold, at a bank, etc. Separate from your Inventory: it doesn't count toward carry weight and has no Equip toggle. Drag the <strong>⠿</strong> handle to reorder; <strong>right-click</strong> an item to <strong>make it a container</strong>, then drag rows onto it to nest them.</p>
         <div class="xeq-cols">
-          <table class="invtable xeqtable"><thead><tr><th class="invdrag noprint" style="width:20px"></th><th>Item</th><th style="width:70px">Qty</th><th>Location</th></tr></thead><tbody id="xeq"></tbody></table>
+          <table class="invtable xeqtable"><thead><tr><th class="invdrag noprint" style="width:20px" aria-hidden="true"></th><th>Item</th><th style="width:70px">Qty</th><th>Location</th></tr></thead><tbody id="xeq"></tbody></table>
         </div>
         <button type="button" id="xeq-addrow" class="btn ghost addrow-btn noprint">+ Add row</button>
       </div>
-      <div class="card grow"><h2>Notes</h2><textarea data-save="" id="notes" style="height: 0px;"></textarea><div class="ta-print"></div></div>
+      <div class="card grow"><h2>Notes</h2><textarea data-save="" id="notes" aria-label="Notes" style="height: 0px;"></textarea><div class="ta-print"></div></div>
     </section>
 
     <!-- PAGE: SESSION LOG -->
@@ -3943,11 +3955,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v695 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v696 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.198.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.199.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3955,6 +3967,13 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v696", semver:"2.199.0", items:[
+      "Undo for a delete. When you delete an inventory or equipment row, an attack, a limited feature, a spell, a feature card, a companion, an infusion, a typed defense, the portrait, or a session, an entry or a tracker of the Session Log, a bar at the bottom of the page names it and offers Undo for 12 seconds. Deletes stack: Undo brings back the last one, then the one before it, 10 at most. Ctrl+Z (⌘Z on a Mac) does the same when the cursor is not in a field. The offer ends when you change something else on the sheet.",
+      "Portraits take less room. The sheet now keeps a portrait at 1024 px on its long side, and the first Save in this version does that for the portraits your library already holds. A library of 13 characters with portraits goes from 40.6 MB to 23.4 MB. A small picture, an animated one and one that a smaller copy would not improve keep their bytes. \"Download image\" (before: \"Download original\") gives the stored copy, so keep your own file if you want the full-size picture. The files of an older Save still hold the originals.",
+      "The delete and edit buttons of a row are 24 px on each side. Before, most were approximately 15 by 12 px, which a finger missed.",
+      "Each field, checkbox, picker and icon button has a name that a screen reader says: the sheet in each layout, the builder with its Race step for all 133 races, and the other dialogs. The Classic layout, the Race step and the spell and feat pick lists had the most controls with no name.",
+      "On the Race step, each ability score picker shows its bonus first: +2, then its list. Before, the bonus came after its list and read as the label of the next one.",
+      "On a phone, the page scrolls clear of the dice strip, so the strip no longer covers the last card. A closed strip along the top or the bottom takes a tap only on its button."]},
     {v:"v695", semver:"2.198.2", items:[
       "The Save file is smaller and Save takes half the time. The file no longer holds a second copy of each sourcebook, and it holds the open character's portrait 2 times, not 5. A blank sheet goes from 27.9 MB to 20.0 MB, and a library of 13 characters with portraits from 51.6 MB to 40.6 MB.",
       "A file from an older Save keeps all of its sourcebooks after an update. Such a file held a list of its books that an update did not extend. When you then switched a book off, deleted one or loaded them all again, the sheet built its data from that short list and the newer books went away.",
@@ -5338,24 +5357,24 @@
   const INV_LAND1 = 30, INV_LANDN = 30, ATK_LAND = 6, XEQ_LAND = 30;   // a Universal print (landscape, 2.194.0): the item list has the full height of its sheet, so 30 rows fit on the Inventory sheet and on each overflow sheet; Attacks and Extra Equipment pad to 6 and 30 write-in rows
   let NINV = INV_MAIN, NLIMITED = LIM_MAIN;
   const invRowHTML = i =>
-    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
-    `<td class="invitem"><button class="inv-del noprint" id="invdel-${i}" data-r="${i}" type="button" tabindex="-1" title="Delete item">✕</button><span class="cont-caret" id="contcaret-${i}" data-r="${i}"></span><input data-save id="invname-${i}" class="invname-ac" autocomplete="off"></td>`+
-    `<td><input data-save type="number" id="invqty-${i}" min="0"></td>`+
-    `<td><input type="number" id="invwt-${i}" min="0" step="0.1" title="Total weight for this line (auto = per-item weight × quantity)"></td>`+
-    `<td class="noprint" style="text-align:center"><input type="checkbox" class="invequip" id="invequip-${i}" data-r="${i}" title="Equipped — weapons are added to Attacks; equipped armor & attunement items become selectable in their pickers" style="display:none"></td></tr>`;
+    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td>`+
+    `<td class="invitem"><button class="inv-del noprint" id="invdel-${i}" data-r="${i}" type="button" tabindex="-1" title="Delete item">✕</button><span class="cont-caret" id="contcaret-${i}" data-r="${i}"></span><input data-save id="invname-${i}" class="invname-ac" autocomplete="off" aria-label="Item ${i+1}: name"></td>`+
+    `<td><input data-save type="number" id="invqty-${i}" min="0" aria-label="Item ${i+1}: quantity"></td>`+
+    `<td><input type="number" id="invwt-${i}" min="0" step="0.1" aria-label="Item ${i+1}: weight in pounds" title="Total weight for this line (auto = per-item weight × quantity)"></td>`+
+    `<td class="noprint" style="text-align:center"><input type="checkbox" class="invequip" id="invequip-${i}" data-r="${i}" aria-label="Item ${i+1}: equipped" title="Equipped — weapons are added to Attacks; equipped armor & attunement items become selectable in their pickers" style="display:none"></td></tr>`;
   const XEQ_MAIN = 1, XEQ_GROW = 1;   // "Extra Equipment" (Notes tab) — ONE continuous list; starts at a single blank row, grows ONE row at a time. Gear stored elsewhere (mount/HQ/bank); no weight, no equip.
   let NXEQ = XEQ_MAIN;
   const xeqRowHTML = i =>
-    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
-    `<td class="invitem"><button class="xeq-del noprint" data-x="${i}" type="button" tabindex="-1" title="Delete">✕</button><span class="cont-caret" id="xeqcaret-${i}" data-r="${i}"></span><input data-save id="xeqname-${i}" autocomplete="off"></td>`+
-    `<td><input data-save type="number" id="xeqqty-${i}" min="0"></td>`+
-    `<td><input data-save id="xeqloc-${i}" placeholder="mount / HQ / bank…"></td></tr>`;
+    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td>`+
+    `<td class="invitem"><button class="xeq-del noprint" data-x="${i}" type="button" tabindex="-1" title="Delete">✕</button><span class="cont-caret" id="xeqcaret-${i}" data-r="${i}"></span><input data-save id="xeqname-${i}" autocomplete="off" aria-label="Stored item ${i+1}: name"></td>`+
+    `<td><input data-save type="number" id="xeqqty-${i}" min="0" aria-label="Stored item ${i+1}: quantity"></td>`+
+    `<td><input data-save id="xeqloc-${i}" placeholder="mount / HQ / bank…" aria-label="Stored item ${i+1}: location"></td></tr>`;
   const limitedRowHTML = i =>
-    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
-    `<td class="lfitem"><button class="lf-del noprint" data-l="${i}" type="button" tabindex="-1" title="Delete">✕</button><input data-save id="lfname-${i}"></td>`+
-    `<td><input data-save id="lfmax-${i}"></td>`+
-    `<td><input data-save id="lfrec-${i}" placeholder="LR / SR / Dawn"></td>`+
-    `<td><input data-save id="lfused-${i}"></td></tr>`;
+    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td>`+
+    `<td class="lfitem"><button class="lf-del noprint" data-l="${i}" type="button" tabindex="-1" title="Delete">✕</button><input data-save id="lfname-${i}" aria-label="Limited feature ${i+1}: name"></td>`+
+    `<td><input data-save id="lfmax-${i}" aria-label="Limited feature ${i+1}: max uses"></td>`+
+    `<td><input data-save id="lfrec-${i}" placeholder="LR / SR / Dawn" aria-label="Limited feature ${i+1}: recover on"></td>`+
+    `<td><input data-save id="lfused-${i}" aria-label="Limited feature ${i+1}: used"></td></tr>`;
   // ---- Inventory & Limited Features are single continuous lists that grow as they fill. ----
   // Overflow only matters for PRINT: rows past the first sheet flow onto continuation sheets (buildPrintFlow / teardownPrintFlow).
   const PF_LF_HEAD = `<thead><tr><th>Feature</th><th style="width:48px">Max</th><th style="width:112px">Recover</th><th style="width:48px">Used</th></tr></thead>`;
@@ -5372,10 +5391,10 @@
   function growXeqTo(n){ let h=""; for(let i=NXEQ;i<n;i++) h += xeqRowHTML(i); if(h){ $("xeq").insertAdjacentHTML("beforeend", h); NXEQ = n; } }
   // ---- Attacks: continuous list (drag handle + delete ✕ + manual add-row), parallel to Inventory ----
   const atkRowHTML = i =>
-    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder">⠿</td>`+
-    `<td class="atkitem"><button class="atk-del noprint" data-a="${i}" type="button" tabindex="-1" title="Delete">✕</button><input data-save id="atkname-${i}"></td>`+
-    `<td><input data-save id="atkbonus-${i}"></td>`+
-    `<td><input data-save id="atkdmg-${i}"></td></tr>`;
+    `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td>`+
+    `<td class="atkitem"><button class="atk-del noprint" data-a="${i}" type="button" tabindex="-1" title="Delete">✕</button><input data-save id="atkname-${i}" aria-label="Attack ${i+1}: name"></td>`+
+    `<td><input data-save id="atkbonus-${i}" aria-label="Attack ${i+1}: bonus"></td>`+
+    `<td><input data-save id="atkdmg-${i}" aria-label="Attack ${i+1}: damage and type"></td></tr>`;
   function atkFilled(i){ const e=$("atkname-"+i); return !!(e && (e.value||"").trim()); }
   function rebuildAtk(n){ n = Math.max(ATK_MAIN, n||ATK_MAIN); let h=""; for(let i=0;i<n;i++) h += atkRowHTML(i); $("attacks").innerHTML = h; NATTACKS = n; }
   function growAtkTo(n){ let h=""; for(let i=NATTACKS;i<n;i++) h += atkRowHTML(i); if(h){ $("attacks").insertAdjacentHTML("beforeend", h); NATTACKS = n; } }
@@ -5827,7 +5846,7 @@
     $("saves").innerHTML = ABILITIES.map(([k,name]) => `
       <div class="row">
         <span class="total" id="savetot-${k}">+0</span>
-        <span class="marks"><label><input data-save type="checkbox" id="savep-${k}"> Prof</label></span>
+        <span class="marks"><label><input data-save type="checkbox" id="savep-${k}" aria-label="${name} saving throw: proficient"> Prof</label></span>
         <span class="rname">${name}</span>
       </div>`).join("");
 
@@ -5835,14 +5854,14 @@
       <div class="row">
         <span class="total" id="sktot-${k}">+0</span>
         <span class="marks">
-          <label><input data-save type="checkbox" id="skp-${k}"> Prof</label>
-          <label><input data-save type="checkbox" id="ske-${k}"> Exp</label>
+          <label><input data-save type="checkbox" id="skp-${k}" aria-label="${name}: proficient"> Prof</label>
+          <label><input data-save type="checkbox" id="ske-${k}" aria-label="${name}: expertise"> Exp</label>
         </span>
         <span class="rname">${name} <span class="ab">${ABBR[ab]}</span></span>
       </div>`).join("");
 
     const pips = (pre,n) => Array.from({length:n}, (_,i) =>
-      `<input data-save type="checkbox" id="${pre}-${i}">`).join("");
+      `<input data-save type="checkbox" id="${pre}-${i}" aria-label="Death save ${pre === "dss" ? "success" : "failure"} ${i+1}">`).join("");
     $("ds-success").innerHTML = pips("dss",3);
     $("ds-fail").innerHTML = pips("dsf",3);
 
@@ -6254,7 +6273,7 @@
         ? `<div class="asi-body" style="display:block"><label>Feat — pick one (click a name to read it)</label>`+
           `<div class="feat-list">`+ feats.map(f => {
             const dupe = s.feat !== f.name && taken.has((f.name||"").toLowerCase());
-            return `<div class="pick-item${dupe?" taken":""}"><input type="radio" name="asi-feat-${i}" class="asi-feat-radio" data-i="${i}" value="${esc(f.name)}"${s.feat===f.name?" checked":""}${dupe?" disabled":""}>`+
+            return `<div class="pick-item${dupe?" taken":""}"><input type="radio" name="asi-feat-${i}" class="asi-feat-radio" data-i="${i}" value="${esc(f.name)}" aria-label="${esc(f.name)}"${s.feat===f.name?" checked":""}${dupe?" disabled":""}>`+
             `<details class="pick-det"${s.feat===f.name?" open":""}><summary>${esc(f.name)}</summary>${featDescHtml(f)}</details></div>`; }).join("") +`</div></div>`+
           featAbilPicker(s, i) + featSpellPicker(s, i) + featSkillPicker(s, i) + featChoicePicker(s, i)
         : `<div class="asi-body"><span class="wiz-hint" style="margin:0">Load a sourcebook to list feats.</span></div>`;
@@ -6266,8 +6285,8 @@
       classIdx++;
       const lvlLabel = (lvlPlan && lvlPlan[classIdx-1]!=null) ? ` (level ${lvlPlan[classIdx-1]})` : "";
       const body = s.type === "asi"
-        ? `<div class="asi-body"><label>Score +1</label><select class="asi-ab" data-i="${i}" data-which="ab1">${abilityOptions(s.ab1)}</select>`+
-          `<label>Score +1</label><select class="asi-ab" data-i="${i}" data-which="ab2">${abilityOptions(s.ab2)}</select>`+
+        ? `<div class="asi-body"><label>Score +1</label><select class="asi-ab" data-i="${i}" data-which="ab1" aria-label="First ability score that gets +1">${abilityOptions(s.ab1)}</select>`+
+          `<label>Score +1</label><select class="asi-ab" data-i="${i}" data-which="ab2" aria-label="Second ability score that gets +1">${abilityOptions(s.ab2)}</select>`+
           `<span class="wiz-hint" style="margin:0">Pick the same ability twice for +2.</span></div>`
         : s.type === "feat" ? featBody : "";
       return `<div class="asi-slot${done?" done":""}">`+
@@ -6291,7 +6310,7 @@
     if(!f || !f.ability || !f.ability.choose) return "";
     const opts = `<option value=""></option>` + (f.ability.choose.from||[]).map(k => `<option value="${k}"${s.featAbil===k?" selected":""}>${ABBR[k]||k}</option>`).join("");
     const lbl = (f.saves && f.saves.choose) ? "+1 &amp; save in" : "+1 to";
-    return `<div class="asi-body"><label>${lbl}</label><select class="asi-featabil" data-i="${i}">${opts}</select></div>`;
+    return `<div class="asi-body"><label>${lbl}</label><select class="asi-featabil" data-i="${i}" aria-label="Ability score that gets +1${(f.saves && f.saves.choose) ? " and the saving throw proficiency" : ""}">${opts}</select></div>`;
   }
   // Spell-granting feats (Fey Touched, Shadow Touched, …) let you choose one spell of a fixed level + school — show that picker.
   function featSpellPicker(s, i){
@@ -6319,13 +6338,13 @@
       const ch = fs.choose;
       const what = ch.schools ? `${ord(ch.level)}-level ${ch.schools.join(" / ")} spell`
                               : `${clsLabel(ch.classList)} ${ch.level === 0 ? "cantrip" : ord(ch.level)+"-level spell"}`;
-      return `<div class="asi-body"><label>${what}${granted}</label><select class="asi-featspell" data-i="${i}">${optsFor(s.featSpell, ch.level, ch)}</select></div>`;
+      return `<div class="asi-body"><label>${what}${granted}</label><select class="asi-featspell" data-i="${i}" aria-label="${esc(what)}">${optsFor(s.featSpell, ch.level, ch)}</select></div>`;
     }
     // multi-pick (Magic Initiate, Ritual Caster, Spell Sniper, Aberrant Dragonmark, Artificer Initiate, Strixhaven Initiate)
     let html = "";
     if(fs.variant){
       const vopts = `<option value=""></option>` + fs.variant.from.map(v => `<option value="${esc(v)}"${s.featVariant===v?" selected":""}>${esc(v)}</option>`).join("");
-      html += `<div class="asi-body"><label>${esc(fs.variant.label)}${granted}</label><select class="asi-featvariant" data-i="${i}">${vopts}</select></div>`;
+      html += `<div class="asi-body"><label>${esc(fs.variant.label)}${granted}</label><select class="asi-featvariant" data-i="${i}" aria-label="${esc(fs.variant.label)}">${vopts}</select></div>`;
       if(!s.featVariant) return html;                           // pick the class / college before its spells
     }
     const descs = featPickDescriptors(fs, s.featVariant), picks = s.featSpells || [];
@@ -6333,7 +6352,7 @@
       const sameKey = o => o.level === d.level && String(o.classList) === String(d.classList) && String(o.pool) === String(d.pool);
       const exclude = new Set(descs.map((o, j) => (sameKey(o) && j !== idx) ? (picks[j]||"").toLowerCase() : "").filter(Boolean));
       const what = (clsLabel(d.classList) ? clsLabel(d.classList) + " " : "") + (d.level === 0 ? "cantrip" : `${ord(d.level)}-level${d.ritual ? " ritual" : ""} spell`) + (d.attack ? " (attack roll)" : "");
-      html += `<div class="asi-body"><label>${esc(what)}</label><select class="asi-featspell" data-i="${i}" data-pick="${idx}">${optsFor(picks[idx]||"", d.level, {classList:d.classList, ritual:d.ritual, attack:d.attack, pool:d.pool, exclude})}</select></div>`;
+      html += `<div class="asi-body"><label>${esc(what)}</label><select class="asi-featspell" data-i="${i}" data-pick="${idx}" aria-label="${esc(what)}">${optsFor(picks[idx]||"", d.level, {classList:d.classList, ritual:d.ritual, attack:d.attack, pool:d.pool, exclude})}</select></div>`;
     });
     return html;
   }
@@ -6405,16 +6424,16 @@
     $("hood-abilities").innerHTML = ABILITIES.map(([k,name]) => {
       let base;
       if(genMode === "manual")
-        base = `<input class="ab-score" data-ab="${k}" type="number" id="score-${k}" value="${manualScores[k]}">`;
+        base = `<input class="ab-score" data-ab="${k}" type="number" id="score-${k}" value="${manualScores[k]}" aria-label="${name} base score">`;
       else if(genMode === "array" || genMode === "rolled")
-        base = `<select class="ab-base" data-ab="${k}" id="basesel-${k}"></select>`;
+        base = `<select class="ab-base" data-ab="${k}" id="basesel-${k}" aria-label="${name} base score"></select>`;
       else
         base = `<span class="stepper">`+
-               `<button class="step" data-ab="${k}" data-dir="-1" type="button">−</button>`+
+               `<button class="step" data-ab="${k}" data-dir="-1" type="button" aria-label="${name}: one point less">−</button>`+
                `<span class="basev" id="basev-${k}">8</span>`+
-               `<button class="step" data-ab="${k}" data-dir="1" type="button">+</button></span>`;
-      const bonuses = BONUS_CATS.map(([c]) =>
-        `<input class="ab-bonus" data-ab="${k}" data-cat="${c}" type="number" value="${bonusVals[c][k] || ''}">`).join("");
+               `<button class="step" data-ab="${k}" data-dir="1" type="button" aria-label="${name}: one point more">+</button></span>`;
+      const bonuses = BONUS_CATS.map(([c, cl]) =>
+        `<input class="ab-bonus" data-ab="${k}" data-cat="${c}" type="number" value="${bonusVals[c][k] || ''}" aria-label="${name}: ${cl} bonus">`).join("");
       return `<div class="hood-row"><span class="hname"><span class="hn-full">${name}</span><span class="hn-abbr">${ABBR[k]}</span></span>${base}${bonuses}<span class="hood-total" id="hood-total-${k}"></span></div>`;
     }).join("");
     if(genMode === "array" || genMode === "rolled") refreshArraySelects();
@@ -6551,8 +6570,7 @@
     order.forEach(([k]) => { const t = $("sktot-"+k), row = t && t.closest(".row"); if(row) box.appendChild(row); });
     const b = $("sk-sort"); if(!b) return;
     b.textContent = skillSortAbility ? "Ability" : "A–Z";
-    b.title = skillSortAbility ? "Grouped by ability — click to sort alphabetically" : "Sorted alphabetically — click to group by ability";
-    b.setAttribute("aria-label", b.title);
+    b.title = skillSortAbility ? "Grouped by ability. Click to sort alphabetically" : "Sorted alphabetically. Click to group by ability";   // the name of the button is its own text, and this line is its description
   }
   applySkillSort();
   // ---- Ability-cluster layout (the Cluster / Uncluster buttons in the Saving Throws and Skills headers, 2.186.0) ----
@@ -8651,7 +8669,7 @@
   function spellRowInput(l, i, cur, names, inst){
     const hasList = (names && names.length) || customSpellNamesAt(l).length;
     const listAttr = hasList ? ` list="dl-${inst||0}-${l}"` : "";
-    return `<input class="sp-name" data-inst="${inst||0}" data-l="${l}" data-i="${i}" value="${esc(cur||'')}"${listAttr} autocomplete="off">`;
+    return `<input class="sp-name" data-inst="${inst||0}" data-l="${l}" data-i="${i}" value="${esc(cur||'')}"${listAttr} autocomplete="off" aria-label="${+l ? "Level " + l + " spell" : "Cantrip"} ${(+i)+1}">`;
   }
   function spellLevelDatalist(inst, l, names){   // dedup'd <datalist> of class spells + custom spells of this level (lives in the section-header cell — valid in a <td>)
     const seen = new Set(), opts = [];
@@ -10599,8 +10617,8 @@
         control = `<button type="button" class="sp-free on${o.locked?' locked':''}" ${dattr} tabindex="-1" title="${t}">★</button>`;
       } else {
         const chk = (o.sp != null)
-          ? `<input type="checkbox" class="prep-spell" ${dattr} ${o.prepared ? "checked" : ""}>`
-          : `<input type="checkbox" class="sp-prep" ${dattr} ${o.prepared ? "checked" : ""}>`;
+          ? `<input type="checkbox" class="prep-spell" ${dattr} aria-label="Prepared: ${esc(o.sp)}" ${o.prepared ? "checked" : ""}>`
+          : `<input type="checkbox" class="sp-prep" ${dattr} aria-label="Prepared: level ${o.l} spell ${(+o.i)+1}" ${o.prepared ? "checked" : ""}>`;
         control = `${chk}<button type="button" class="sp-free" ${dattr} tabindex="-1" title="Mark granted (free) — prepared, doesn't count against your limit">☆</button>`;
       }
     }
@@ -11088,8 +11106,8 @@
     for(let l=1;l<=9;l++) sl +=
       `<div class="slot" id="${sx(inst,'slotcell'+l)}"><div class="k">Lv ${l}</div>`+
       `<div class="slot-io">`+
-        `<label class="io"><span>Total</span><input data-save type="number" id="${sx(inst,'slot'+l)}" min="0"></label>`+
-        `<label class="io"><span>Used</span><input data-save type="number" id="${sx(inst,'slot'+l+'u')}" min="0"></label>`+
+        `<label class="io"><span>Total</span><input data-save type="number" id="${sx(inst,'slot'+l)}" min="0" aria-label="Level ${l} slots: total"></label>`+
+        `<label class="io"><span>Used</span><input data-save type="number" id="${sx(inst,'slot'+l+'u')}" min="0" aria-label="Level ${l} slots: used"></label>`+
       `</div></div>`;
     return sl;
   }
@@ -11108,14 +11126,14 @@
     let lvlOpts = `<option value="">Character level</option>`;
     for(let l=1;l<=20;l++) lvlOpts += `<option value="${l}">${l}</option>`;
     const lvlField = manual
-      ? `<div><label class="lbl">Class Level</label><select data-save id="${S('spelllevel')}" title="Level this sheet's slots, spell levels, and known/prepared counts are based on. 'Character level' follows your main level.">${lvlOpts}</select></div>`
+      ? `<div><label class="lbl" for="${S('spelllevel')}">Class Level</label><select data-save id="${S('spelllevel')}" title="Level this sheet's slots, spell levels, and known/prepared counts are based on. 'Character level' follows your main level.">${lvlOpts}</select></div>`
       : "";
     return `<section class="page spell-extra" id="page-${S('spells')}" data-page="${S('spells')}">`+
       `<div id="${S('spellbody')}">`+
         `<div class="card"><h2>Spellcasting — Sheet ${inst+1}</h2>`+
           `<div class="spellhead${manual ? ' spellhead-lvl' : ''}">`+
-            `<div><label class="lbl">Spellcasting Class</label><select data-save id="${S('spellclass')}">${classOpts}</select></div>`+
-            `<div><label class="lbl">Ability</label><select data-save id="${S('spellability')}">${abilOpts}</select></div>`+
+            `<div><label class="lbl" for="${S('spellclass')}">Spellcasting Class</label><select data-save id="${S('spellclass')}">${classOpts}</select></div>`+
+            `<div><label class="lbl" for="${S('spellability')}">Ability</label><select data-save id="${S('spellability')}">${abilOpts}</select></div>`+
             lvlField+
             `<div class="stat"><div class="k">Spell Save DC</div><div class="calc" id="${S('spelldc')}"></div></div>`+
             `<div class="stat"><div class="k">Spell Attack</div><div class="calc" id="${S('spellatk')}"></div></div>`+
@@ -11366,7 +11384,7 @@
     CONDITIONS.forEach(c => {
       h += '<div class="cond-row" data-cond="'+c.k+'">'
         + '<div class="cond-head">'
-        +   '<label class="cond-sw"><input type="checkbox" data-save="" id="cond-'+c.k+'"><span class="track"></span><span class="knob"></span></label>'
+        +   '<label class="cond-sw"><input type="checkbox" data-save="" id="cond-'+c.k+'" aria-label="'+esc(c.name)+'"><span class="track"></span><span class="knob"></span></label>'
         +   '<span class="cn" data-exp><span class="exp">▶</span> '+c.name+'</span>'
         + '</div><div class="cond-desc">'+esc(condText(c.name))+'</div></div>';
     });
@@ -12216,6 +12234,74 @@
     const s = $("status"); s.textContent = msg;
     clearTimeout(saveTimer); saveTimer = setTimeout(()=> s.textContent = "", ms || 1500);
   }
+  // ---- Undo for a delete that takes one click ----
+  // The whole character is the unit. A delete also removes what the sheet derived from the item (its attack row, an
+  // attunement, limited-use rows and their counts, the rows in a container), and only the state from before the delete
+  // brings each of those back. Deletes stack: Undo brings back the last one, then the one before it. The offers end
+  // when something else changes the sheet, and 12 seconds after the last delete or Undo.
+  const UNDO_MS = 12000, UNDO_KEEP = 10;
+  let _undo = [], _undoT = 0, _undoChk = false;
+  function undoLabel(name, verb){ const n = String(name == null ? "" : name).replace(/\s+/g, " ").trim(); return n ? (verb || "Deleted") + " “" + (n.length > 44 ? n.slice(0, 43) + "…" : n) + "”" : ""; }
+  function undoSig(){   // the character as one string. The picture goes in as its name and size, so megabytes stay out
+    const d = collect(), p = d.portrait; delete d.savedAt;
+    d.portrait = (p && p.data) ? [p.name || "", p.type || "", p.data.length] : null;
+    return JSON.stringify(d);
+  }
+  function undoPoint(what){   // call BEFORE the delete. null when there is nothing to bring back (a blank row)
+    if(!what) return null;
+    try{ return {what, before:undoSig(), pic:portraitData}; }catch(e){ return null; }
+  }
+  function offerUndo(u, o){   // call AFTER the delete, with what undoPoint gave
+    if(!u) return;
+    try{ u.after = undoSig(); }catch(e){ return; }
+    if(u.after === u.before) return;
+    u.picGone = !!(o && o.picGone);
+    const top = _undo[_undo.length - 1];
+    if(top && top.after !== u.before) _undo = [];     // an older offer holds only when this delete started where that one ended
+    _undo.push(u); if(_undo.length > UNDO_KEEP) _undo.shift();
+    showUndo();
+  }
+  function showUndo(){   // the bar for the newest offer, or no bar
+    clearTimeout(_undoT); const old = $("undo-bar"); if(old) old.remove();
+    const u = _undo[_undo.length - 1]; if(!u) return;
+    const bar = document.createElement("div"); bar.id = "undo-bar"; bar.setAttribute("data-transient", ""); bar.setAttribute("role", "status");
+    bar.innerHTML = `<span class="undo-msg"></span><button type="button" id="undo-btn">Undo</button>`;
+    bar.firstChild.textContent = u.what + (_undo.length > 1 ? " (" + _undo.length + " to undo)" : "");
+    bar.lastChild.title = "Put it back (" + (/Mac|iP(hone|ad|od)/.test(navigator.platform || "") ? "⌘" : "Ctrl+") + "Z)";
+    bar.lastChild.addEventListener("click", runUndo);
+    document.body.appendChild(bar);
+    _undoT = setTimeout(clearUndo, UNDO_MS);
+  }
+  function clearUndo(){ _undo = []; clearTimeout(_undoT); const b = $("undo-bar"); if(b) b.remove(); }
+  function runUndo(){
+    const u = _undo.pop(); if(!u){ clearUndo(); return; }
+    let snap = null; try{ if(undoSig() === u.after) snap = JSON.parse(u.before); }catch(e){}
+    if(!snap){ clearUndo(); flashStatus("The sheet changed after that delete, so Undo cannot bring it back.", 5000); return; }
+    snap.portrait = u.pic || null;
+    const base = _lgBase; _featEdit = null;
+    applyAll(snap);
+    _lgBase = base;                                   // the Session Log counts from the character as it loaded, not from this step
+    if(u.picGone) persistPortrait(portraitData);      // the store dropped the picture with the delete
+    save(); flashStatus("Restored " + u.what.replace(/^\S+\s+/, ""), 3000);
+    const next = _undo[_undo.length - 1];             // the restore fills defaults that the live objects did not carry (a spell row gets its
+    if(next){ try{ next.after = undoSig(); }catch(e){ _undo = []; } }   // `free` flag), so the older offer counts from the sheet as it is now
+    showUndo();
+  }
+  function undoWatch(){   // after each action of the player: the offers hold only while the sheet is as the last delete left it
+    if(!_undo.length || _undoChk) return; _undoChk = true;
+    setTimeout(() => { _undoChk = false; const u = _undo[_undo.length - 1]; if(!u) return;
+      let same = false; try{ same = undoSig() === u.after; }catch(e){}
+      if(!same) clearUndo(); }, 0);
+  }
+  function setupUndo(){
+    ["click", "input", "change", "drop"].forEach(t => document.addEventListener(t, undoWatch, true));
+    document.addEventListener("keydown", e => {
+      if(!_undo.length || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== "z") return;
+      const a = document.activeElement;
+      if(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;   // a field has its own undo
+      e.preventDefault(); runUndo();
+    });
+  }
   // Settings → General → Update. HOSTED build: force-refresh in place (clear the service-worker cache + reload).
   // LOCAL FILE build: a file can't overwrite itself or use a service worker, so fetch the latest code from the web
   // and download a fresh copy with the current character + sourcebooks baked in — the user replaces their old file.
@@ -12951,7 +13037,7 @@
     } finally { _savingAs = false; }
   }
 
-  // ---- Character portrait (original bytes stored with the character) ----
+  // ---- Character portrait (at most 1024 px on its long side: shrinkPortrait) ----
   let portraitData = null;   // { data: dataURL, name, type } | null
   // Portraits live in IndexedDB, NOT localStorage: a multi-MB image overflows the ~5MB localStorage cap,
   // which silently dropped the save so the portrait vanished on the next reload/update. Only a small
@@ -13130,6 +13216,60 @@
     return ({"image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/gif":"gif",
              "image/heic":"heic","image/heif":"heif","image/avif":"avif","image/bmp":"bmp","image/tiff":"tif"})[t] || "img";
   }
+  // ---- portrait size ----
+  // A portrait is kept at PORTRAIT_MAX px on its long side at most. A picture as it comes from a phone is 2 to 12 MB, and
+  // each character's picture goes into every Save: ten of them made a library file 17 MB larger than it had to be. A
+  // record gets `fit` when it has been through this, so the next Save does no work for it.
+  const PORTRAIT_MAX = 1024, PORTRAIT_SMALL = 400000;   // px on the long side. Characters of a data URL (300 KB of picture) that count as small
+  function pictureMoves(durl){   // an animated GIF, WebP or PNG. A canvas keeps only the first frame, so these stay as they are
+    const m = /^data:image\/(gif|webp|png|apng)[;,]/i.exec(String(durl || "")); if(!m) return false;
+    const kind = m[1].toLowerCase(); if(kind === "gif") return true;
+    let head = ""; try{ const at = durl.indexOf(",") + 1; head = atob(durl.slice(at, at + 87384)); }catch(e){ return false; }   // the first 64 KB
+    if(kind === "webp") return head.slice(12, 16) === "VP8X" && (head.charCodeAt(20) & 2) === 2;
+    const actl = head.indexOf("acTL"), idat = head.indexOf("IDAT"); return actl >= 0 && (idat < 0 || actl < idat);
+  }
+  function canvasAlpha(g, w, h){   // 0: each pixel is opaque. 1: some are not. 2: all are clear, so the draw put nothing on the canvas
+    try{ const d = g.getImageData(0, 0, w, h).data; let soft = 0, ink = 0;
+      for(let i = 3; i < d.length; i += 4){ if(d[i] < 255) soft = 1; if(d[i]) ink = 1; if(soft && ink) return 1; }
+      return ink ? 0 : 2; }catch(e){ return 0; }
+  }
+  function shrinkPortrait(p){   // -> a Promise of a portrait record: a smaller copy, or `p` when this browser cannot read the picture
+    return new Promise(resolve => {
+      if(!p || !p.data || p.fit === PORTRAIT_MAX){ resolve(p); return; }
+      const asIs = () => resolve(Object.assign({}, p, {fit:PORTRAIT_MAX}));   // the bytes stay, and the record says that it was examined
+      if(pictureMoves(p.data)){ asIs(); return; }
+      const img = new Image();
+      img.onerror = () => resolve(p);                 // HEIC in Chrome, a damaged file: a browser that can read it will do the work
+      img.onload = () => {
+        try{
+          const w = img.naturalWidth, h = img.naturalHeight; if(!w || !h){ resolve(p); return; }
+          if(Math.max(w, h) <= PORTRAIT_MAX && p.data.length <= PORTRAIT_SMALL){ asIs(); return; }   // small in both ways: the bytes stay, so pixel art keeps each pixel
+          const s = Math.min(1, PORTRAIT_MAX / Math.max(w, h)), cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(w * s)); cv.height = Math.max(1, Math.round(h * s));
+          const g = cv.getContext("2d"); g.drawImage(img, 0, 0, cv.width, cv.height);
+          const al = canvasAlpha(g, cv.width, cv.height); if(al === 2){ resolve(p); return; }   // an empty canvas must not replace the picture
+          let out = cv.toDataURL("image/webp", 0.85);
+          if(out.indexOf("data:image/webp") !== 0) out = cv.toDataURL(al ? "image/png" : "image/jpeg", 0.88);   // a browser with no WebP encoder answers with a PNG
+          const type = (/^data:([^;,]+)/.exec(out) || [])[1] || "";
+          if(!type || out.length >= p.data.length){ asIs(); return; }   // the copy is not smaller
+          resolve({ data:out, name:String(p.name || "portrait").replace(/\.[^.\/\\]*$/, "") + "." + extFromType(type), type, fit:PORTRAIT_MAX });
+        }catch(e){ resolve(p); }
+      };
+      img.src = p.data;
+    });
+  }
+  async function fitOpenPortrait(){   // the open character's picture, when an older build stored the file as it came
+    const p = portraitData; if(!p || !p.data || p.fit === PORTRAIT_MAX) return;
+    const q = await shrinkPortrait(p);
+    if(portraitData !== p || q === p) return;         // changed or removed in the meantime, or a format this browser cannot read
+    portraitData = q; renderPortrait(); await persistPortrait(q);
+  }
+  async function fitSlotPortrait(key, pt){   // the stored picture of a character that is not open: shrink it one time, keep the smaller copy
+    if(!pt || !pt.data || pt.fit === PORTRAIT_MAX) return pt;
+    const q = await shrinkPortrait(pt);
+    if(q !== pt) idbPortraitPut(key, q).catch(() => {});
+    return q;
+  }
   function renderPortrait(){
     const img=$("portrait-img"), empty=$("portrait-empty"), box=$("portrait"),
           main=$("portrait-empty-main"), sub=$("portrait-empty-sub");
@@ -13172,7 +13312,7 @@
   }
   function downloadPortrait(){
     if(!portraitData) return;
-    const url = URL.createObjectURL(dataURLtoBlob(portraitData.data));   // original bytes, full resolution
+    const url = URL.createObjectURL(dataURLtoBlob(portraitData.data));   // the stored picture (1024 px at most)
     const a = document.createElement("a");
     a.href = url; a.download = portraitData.name || ("portrait." + extFromType(portraitData.type));
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 1000);
@@ -13286,7 +13426,7 @@
       const v = hpRolls[i] != null ? hpRolls[i] : "";
       const ro = (hpMode !== "manual" || i === 0) ? " readonly" : "";   // level 1 is fixed (max); computed modes are read-only
       return `<div class="hp-row${i===0?" lvl1":""}"><span class="lv">Lvl ${i+1}</span><span class="die">d${x.die} ${esc(x.cls)}</span>`+
-        `<input type="number" class="hp-roll" data-i="${i}" min="1" max="${x.die}" value="${v}"${ro}> <span class="wiz-hint" style="margin:0">${con>=0?"+":""}${con} → ${(+v||0)+con}</span></div>`;
+        `<input type="number" class="hp-roll" data-i="${i}" min="1" max="${x.die}" value="${v}" aria-label="Hit points rolled at level ${i+1}"${ro}> <span class="wiz-hint" style="margin:0">${con>=0?"+":""}${con} → ${(+v||0)+con}</span></div>`;
     }).join("");
     const _hpb = hpFeatureBonus(hpRolls.length);
     const total = hpRolls.reduce((a,b)=>a+(+b||0),0) + con*hpRolls.length + _hpb.total;
@@ -13309,7 +13449,7 @@
     Object.keys(wizSpells).forEach(k => { if(!keys.has(k)) delete wizSpells[k]; });   // drop picks for classes no longer in the build
     if(!casters.length){ box.innerHTML = ""; return; }
     const cb = (key, kind, n, l, on, maxed, tag) => {   // tag = where a spell off the class list comes from
-      return `<div class="pick-item${(maxed&&!on)?' maxed':''}"><input type="checkbox" class="sp-pick-cb" data-caster="${esc(key)}" data-kind="${kind}" data-l="${l}" value="${esc(n)}"${on?' checked':''}${(maxed&&!on)?' disabled':''}>`+
+      return `<div class="pick-item${(maxed&&!on)?' maxed':''}"><input type="checkbox" class="sp-pick-cb" data-caster="${esc(key)}" data-kind="${kind}" data-l="${l}" value="${esc(n)}" aria-label="${esc(n)}"${on?' checked':''}${(maxed&&!on)?' disabled':''}>`+
         `<details class="pick-det"><summary>${esc(n)}${classRitual(key) ? ritualBadge(spellData(n)) : ""}${tag ? ` <span class="pick-why">${esc(tag)}</span>` : ""}</summary>${spellPickInfo(n)}</details></div>`; };
     const locked = (n, why) => `<div class="pick-item pick-locked"><input type="checkbox" checked disabled title="${why}">`+   // the subclass gives this spell: not a pick, not counted
       `<details class="pick-det"><summary>${esc(n)} <span class="pick-why">${why}</span></summary>${spellPickInfo(n)}</details></div>`;
@@ -13634,7 +13774,7 @@
       : `<button class="btn primary wiz-add-class" type="button" data-cls="${esc(c.name)}"${blocked?" disabled":""}>Add ${esc(c.name)}${isInitial?" (initial class)":""}</button>`;
     box.innerHTML = `<div class="wiz-cd-head"><b>${esc(c.name)}</b> — Hit die d${esc(c.hd)} · Saves ${esc((c.saves||[]).map(s=>ABBR[s]||s).join(", "))}`+
       (lines.length?"<br>"+lines.map(esc).join("<br>"):"")+`</div>${err}<div>${btn}</div>`+
-      `<div class="wiz-cd-table">${table||'<span class="wiz-hint">No features listed for the loaded sources.</span>'}</div>`;
+      `<div class="wiz-cd-table" tabindex="0" role="region" aria-label="Features of this class by level">${table||'<span class="wiz-hint">No features listed for the loaded sources.</span>'}</div>`;
   }
   function addClassToBuild(name){
     const c = findBy(DATA.classes, name); if(!c) return;
@@ -13650,7 +13790,7 @@
     box.innerHTML = `<label class="lbl">Your classes</label>` + wizClasses.map((w,i) =>
       `<div class="wiz-chosen-row" data-i="${i}"><span class="nm">${esc(w.name)}</span>`+
       (i===0?`<span class="badge">initial</span>`:"")+
-      `<span>Level</span><input type="number" class="wiz-cls-lvl" data-i="${i}" min="1" max="20" value="${w.level}">`+
+      `<span>Level</span><input type="number" class="wiz-cls-lvl" data-i="${i}" min="1" max="20" value="${w.level}" aria-label="${esc(w.name || "Class")} level">`+
       `<button type="button" class="x wiz-cls-rm" data-i="${i}" title="Remove">✕</button></div>`).join("");
   }
   // ----- Pending decisions (subclass / subclass option / ASI / spells) -----
@@ -13717,7 +13857,7 @@
         if(r.kind === "expert") return;   // shown on the Skills step
         for(let k = 0; k < (r.n||1); k++) if((w.classChoices||{})[fcKey(r, k)]) out.push({i, label:fcLabel(r, k).replace("choose ", ""), select:fcSelectHTML(w, i, r, k)}); });
       classToolGrants(w, i === 0).forEach(g => { const v = (w.classChoices||{})[g.key]; if(!v) return;   // a tool pick of the class: before 2.188.0 it left the builder when it was made
-        out.push({i, label:`${w.name}: ${g.label}`, select:`<select class="wiz-pend-tool" data-i="${i}" data-key="${esc(g.key)}" data-val="${esc(v)}"><option value="">Choose…</option>${_toolOptions(g.kinds, g.names)}</select>`}); });
+        out.push({i, label:`${w.name}: ${g.label}`, select:`<select class="wiz-pend-tool" data-i="${i}" data-key="${esc(g.key)}" data-val="${esc(v)}" aria-label="${esc(w.name + ": " + g.label)}"><option value="">Choose…</option>${_toolOptions(g.kinds, g.names)}</select>`}); });
     });
     return out;
   }
@@ -13739,19 +13879,19 @@
       if(p.kind === "fc" && p.row.kind === "expert") return;   // on the Skills step (renderWizExpertise)
       if(p.kind === "subclass"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>`+
-          `<select class="wiz-pend-sub" data-i="${p.i}"><option value="">Choose…</option>`+
+          `<select class="wiz-pend-sub" data-i="${p.i}" aria-label="${esc(p.label)}"><option value="">Choose…</option>`+
           byName(p.cls.subclasses).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")+`</select></div>`);
       } else if(p.kind === "option"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>`+
-          `<select class="wiz-pend-opt" data-i="${p.i}" data-group="${esc(p.group.label)}"><option value="">Choose…</option>`+
+          `<select class="wiz-pend-opt" data-i="${p.i}" data-group="${esc(p.group.label)}" aria-label="${esc(p.label)}"><option value="">Choose…</option>`+
           p.group.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")+`</select></div>`);
       } else if(p.kind === "fstyle"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>`+
-          `<select class="wiz-pend-fs" data-i="${p.i}" data-slot="${p.slot}"><option value="">Choose…</option>`+
+          `<select class="wiz-pend-fs" data-i="${p.i}" data-slot="${p.slot}" aria-label="${esc(p.label)}"><option value="">Choose…</option>`+
           fsOptionsFor(p.cls.name).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")+`</select></div>`);
       } else if(p.kind === "classChoice"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p>`+
-          `<select class="wiz-pend-cc" data-i="${p.i}" data-id="${esc(p.choice.id)}"><option value="">Choose…</option>`+
+          `<select class="wiz-pend-cc" data-i="${p.i}" data-id="${esc(p.choice.id)}" aria-label="${esc(p.label)}"><option value="">Choose…</option>`+
           p.choice.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")+`</select></div>`);
       } else if(p.kind === "optfeat"){
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(p.label)}</p><button type="button" class="btn wiz-pend-of" data-type="${esc(p.type)}">Choose…</button></div>`);
@@ -13766,7 +13906,7 @@
       classToolGrants(w, i === 0).forEach(g => {
         if(cc[g.key]) return;                                                                    // already chosen → no row
         rows.push(`<div class="wiz-pend-row"><p class="lbl2">${esc(w.name + ": choose " + g.label)}</p>`+
-          `<select class="wiz-pend-tool" data-i="${i}" data-key="${esc(g.key)}"><option value="">Choose…</option>`+
+          `<select class="wiz-pend-tool" data-i="${i}" data-key="${esc(g.key)}" aria-label="${esc(w.name + ": choose " + g.label)}"><option value="">Choose…</option>`+
           _toolOptions(g.kinds, g.names)+`</select></div>`);
       });
     });
@@ -14364,17 +14504,17 @@
     const inf = infusionByName(x.known); if(!inf) return "";
     const slot = infSlot(x.known);
     const targetCell = slot
-      ? `<select class="inf-target" data-ii="${i}" data-f="target">${infTargetOptions(slot, x.target)}</select>`
-      : `<input class="inf-target" data-ii="${i}" data-f="target" value="${esc(x.target || "")}" placeholder="on item…">`;
+      ? `<select class="inf-target" data-ii="${i}" data-f="target" aria-label="${esc(x.known)}: on item">${infTargetOptions(slot, x.target)}</select>`
+      : `<input class="inf-target" data-ii="${i}" data-f="target" value="${esc(x.target || "")}" placeholder="on item…" aria-label="${esc(x.known)}: on item">`;
     let sub = "";
-    if(inf.replicate) sub = `<input class="inf-sub" data-ii="${i}" data-f="replicate" value="${esc(x.replicate || "")}" placeholder="which magic item…">`;
-    else if(inf.resist) sub = `<select class="inf-sub" data-ii="${i}" data-f="resist"><option value=""></option>` + INF_RESIST_TYPES.map(t => `<option value="${t}"${x.resist === t ? " selected" : ""}>${t}</option>`).join("") + `</select>`;
+    if(inf.replicate) sub = `<input class="inf-sub" data-ii="${i}" data-f="replicate" value="${esc(x.replicate || "")}" placeholder="which magic item…" aria-label="${esc(x.known)}: which magic item">`;
+    else if(inf.resist) sub = `<select class="inf-sub" data-ii="${i}" data-f="resist" aria-label="${esc(x.known)}: damage type"><option value=""></option>` + INF_RESIST_TYPES.map(t => `<option value="${t}"${x.resist === t ? " selected" : ""}>${t}</option>`).join("") + `</select>`;
     const attuneCell = inf.attune
       ? `<span class="inf-att-fixed" title="This infusion requires attunement (counts against your 3-item limit).">req'd</span>`
-      : `<input type="checkbox" class="inf-cb" data-ii="${i}" data-f="attuned"${x.attuned ? " checked" : ""} title="Mark if the item you replicate requires attunement.">`;
+      : `<input type="checkbox" class="inf-cb" data-ii="${i}" data-f="attuned"${x.attuned ? " checked" : ""} aria-label="${esc(x.known)}: needs attunement" title="Mark if the item you replicate requires attunement.">`;
     return `<tr data-ii="${i}">`+
       `<td class="inf-known-cell" title="${esc(infText(inf))}"><b>${esc(x.known)}</b>${sub}</td>`+
-      `<td class="inf-ctr"><input type="checkbox" class="inf-cb" data-ii="${i}" data-f="infused"${x.infused ? " checked" : ""} title="Currently infused into an item (counts against Infused Items)."></td>`+
+      `<td class="inf-ctr"><input type="checkbox" class="inf-cb" data-ii="${i}" data-f="infused"${x.infused ? " checked" : ""} aria-label="${esc(x.known)}: infused" title="Currently infused into an item (counts against Infused Items)."></td>`+
       `<td>${targetCell}</td>`+
       `<td class="inf-ctr">${attuneCell}</td>`+
       `<td class="inf-ctr"><button type="button" class="inf-rm" data-ii="${i}" title="Remove">✕</button></td>`+
@@ -14733,7 +14873,7 @@
       `<div class="inf-picklist">${infPickList()}</div>`+
       `<div class="inf-sec-head" style="margin-top:14px">Infuse into items</div>`+
       (manageRows.trim()
-        ? `<table class="inf-table"><thead><tr><th>Infusion</th><th class="inf-ctr">Infused?</th><th>On item</th><th class="inf-ctr">Attune</th><th class="inf-ctr"></th></tr></thead>`+
+        ? `<table class="inf-table"><thead><tr><th>Infusion</th><th class="inf-ctr">Infused?</th><th>On item</th><th class="inf-ctr">Attune</th><th class="inf-ctr"><span class="sr-only">Remove</span></th></tr></thead>`+
           `<tbody id="inf-rows">${manageRows}</tbody></table>`
         : `<p class="wiz-hint" style="margin-top:4px">Learn an infusion above (tap <b>+</b>), then it appears here to infuse into a specific item.</p>`)+
       `<p class="wiz-hint">Tap <b>+</b> to learn an infusion (swap them after a long rest). At the end of a long rest you infuse known infusions into nonmagical items, up to your Items-infused limit. Tick <strong>Infused?</strong> for ones currently active and pick the item they're on — <strong>Enhanced Weapon</strong>, Radiant/Returning Weapon, and Repeating Shot then add their +1/+2 to that weapon's attack &amp; damage, and Enhanced Defense / Enhanced Arcane Focus auto-apply to your AC and spell attack.</p>`;
@@ -14897,11 +15037,11 @@
   }
   function compBlock(c, i){
     const stats = COMP_STATS.map(([f,lbl]) =>
-      `<div class="stat comp-stat"><div class="k">${lbl}</div><input data-ci="${i}" data-f="${f}" value="${esc(c[f]||"")}"></div>`).join("");
+      `<div class="stat comp-stat"><div class="k">${lbl}</div><input data-ci="${i}" data-f="${f}" aria-label="${lbl}" value="${esc(c[f]||"")}"></div>`).join("");
     const abil = COMP_AB.map(([f,lbl]) =>
-      `<div class="comp-ab"><div class="k">${lbl}</div><input data-ci="${i}" data-f="${f}" value="${esc(c[f]||"")}"><div class="m" id="cmod-${i}-${f}">${compMod(c[f])}</div></div>`).join("");
+      `<div class="comp-ab"><div class="k">${lbl}</div><input data-ci="${i}" data-f="${f}" aria-label="${lbl}" value="${esc(c[f]||"")}"><div class="m" id="cmod-${i}-${f}">${compMod(c[f])}</div></div>`).join("");
     const lines = COMP_LINES.map(([f,lbl]) =>
-      `<div class="comp-line"><span class="k">${lbl}</span><input data-ci="${i}" data-f="${f}" value="${esc(c[f]||"")}"></div>`).join("");
+      `<div class="comp-line"><span class="k">${lbl}</span><input data-ci="${i}" data-f="${f}" aria-label="${lbl}" value="${esc(c[f]||"")}"></div>`).join("");
     const tmpl = COMP_TEMPLATES.map(([v,l]) => `<option value="${v}"${c.template===v?" selected":""}>${esc(l)}</option>`).join("");
     let note = COMP_TEMPLATE_NOTES[c.template] ? `<p class="comp-tmpl-note">${esc(COMP_TEMPLATE_NOTES[c.template])}</p>` : "";
     if(c.template === "familiar" || c.template === "chain"){                 // populate the actual Find Familiar rules alongside any picked stat block (they don't collide — the spell text is a computed block, the stat block fills Traits/Actions)
@@ -14913,10 +15053,10 @@
       <div class="comp-head">
         <div class="comp-portrait${c.portrait ? ' has-img' : ''}" data-ci="${i}" title="Click to upload a portrait">${port}</div>
         <div style="flex:1">
-          <input class="charname-sm" data-ci="${i}" data-f="name" value="${esc(c.name||"")}" placeholder="Creature name" style="font-size:16px; font-weight:700; width:100%">
+          <input class="charname-sm" data-ci="${i}" data-f="name" aria-label="Creature name" value="${esc(c.name||"")}" placeholder="Creature name" style="font-size:16px; font-weight:700; width:100%">
           <div class="comp-pickrow noprint">
-            <input list="monster-options" data-ci="${i}" data-f="monster" value="${esc(c.monster||"")}" placeholder="Pick a stat block…">
-            <select data-ci="${i}" data-f="template" class="comp-tmpl">${tmpl}</select>
+            <input list="monster-options" data-ci="${i}" data-f="monster" aria-label="Stat block" value="${esc(c.monster||"")}" placeholder="Pick a stat block…">
+            <select data-ci="${i}" data-f="template" class="comp-tmpl" aria-label="Template">${tmpl}</select>
             <button class="comp-rm" data-ci="${i}" type="button" title="Remove">✕</button>
           </div>
         </div>
@@ -14925,9 +15065,9 @@
       <div class="comp-stats">${stats}</div>
       <div class="comp-abilities">${abil}</div>
       <div class="comp-lines">${lines}</div>
-      <label class="lbl" style="display:block;margin-top:4px">Traits</label><textarea data-ci="${i}" data-f="traits">${esc(c.traits||"")}</textarea>
-      <label class="lbl" style="display:block;margin-top:6px">Actions</label><textarea data-ci="${i}" data-f="actions">${esc(c.actions||"")}</textarea>
-      <label class="lbl" style="display:block;margin-top:6px">Notes</label><textarea data-ci="${i}" data-f="notes">${esc(c.notes||"")}</textarea>
+      <label class="lbl" style="display:block;margin-top:4px">Traits</label><textarea data-ci="${i}" data-f="traits" aria-label="Traits">${esc(c.traits||"")}</textarea>
+      <label class="lbl" style="display:block;margin-top:6px">Actions</label><textarea data-ci="${i}" data-f="actions" aria-label="Actions">${esc(c.actions||"")}</textarea>
+      <label class="lbl" style="display:block;margin-top:6px">Notes</label><textarea data-ci="${i}" data-f="notes" aria-label="Notes">${esc(c.notes||"")}</textarea>
     </div>`;
   }
   function renderCompanions(){
@@ -15138,13 +15278,13 @@
   function lgTrackerRow(t, kind){
     const open = _lgOpen.has(t.id), m = lgMentions(t.id);
     const tf = (label, f, v, ph) => `<label class="lg-f">${esc(label)}<input data-tf="${f}" value="${esc(v||"")}"${ph?` placeholder="${esc(ph)}"`:""}></label>`;
-    const sel = kind === "quest" ? lgSel("status", QUEST_STATUS, t.status || "open", "data-tf") : lgSel("attitude", ATTITUDES, t.attitude || "unknown", "data-tf");
+    const sel = kind === "quest" ? lgSel("status", QUEST_STATUS, t.status || "open", 'aria-label="Status" data-tf') : lgSel("attitude", ATTITUDES, t.attitude || "unknown", 'aria-label="Attitude" data-tf');
     const det = kind === "quest" ? tf("Given by", "giver", t.giver) + tf("Reward", "reward", t.reward) : tf("Role", "role", t.role, "Innkeeper, rival, patron") + tf("Where", "where", t.where);
     return `<div class="lg-row${open?" open":""}" data-tid="${esc(t.id)}" data-kind="${kind}" data-status="${esc(kind === "quest" ? (t.status||"open") : "")}">
       <div class="lg-rhead"><button class="lg-rtog noprint" type="button" data-act="toggle-row" title="Details">${open?"▾":"▸"}</button>
-        <input class="lg-rname" data-tf="name" value="${esc(t.name||"")}" placeholder="${kind === "quest" ? "Quest name" : "Name"}">${sel}
+        <input class="lg-rname" data-tf="name" aria-label="${kind === "quest" ? "Quest name" : "Name"}" value="${esc(t.name||"")}" placeholder="${kind === "quest" ? "Quest name" : "Name"}">${sel}
         <button class="lg-rm noprint" type="button" data-act="del-tracker" title="Delete">✕</button></div>
-      <div class="lg-rdet"><div class="lg-grid">${det}</div><textarea data-tf="notes" placeholder="Notes">${esc(t.notes||"")}</textarea>
+      <div class="lg-rdet"><div class="lg-grid">${det}</div><textarea data-tf="notes" aria-label="Notes" placeholder="Notes">${esc(t.notes||"")}</textarea>
         <div class="lg-ment">${m.length ? "In session " + esc(m.join(", ")) : "Not in a session entry yet."}</div></div>
     </div>`;
   }
@@ -15285,7 +15425,8 @@
     if(!companions[ci]) return;
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
     inp.onchange = () => { const f = inp.files && inp.files[0]; if(!f) return;
-      const r = new FileReader(); r.onload = () => { companions[ci].portrait = r.result; companions[ci].autoPortrait = false; companions[ci]._autoImgFor = null; renderCompanions(); save(); }; r.readAsDataURL(f); };
+      const r = new FileReader(); r.onload = () => { const c = companions[ci]; shrinkPortrait({data:r.result, name:f.name, type:f.type||""}).then(p => { if(!c || companions[ci] !== c) return;   // the list changed while the picture was read
+        c.portrait = p.data; c.autoPortrait = false; c._autoImgFor = null; renderCompanions(); save(); }); }; r.readAsDataURL(f); };
     inp.click();
   }
   // ---- Guided character creation wizard ----
@@ -16542,7 +16683,7 @@
     const slots = detectWeaponSlots(optText);
     sub.innerHTML = slots.map((s,si) => {
       const list = byName(weaponsFor(s));
-      return `<select class="equip-wpick" data-slot="${si}">` + list.map(w => optTag(w.name, w.name)).join("") + `</select>`;
+      return `<select class="equip-wpick" data-slot="${si}" aria-label="Weapon${slots.length > 1 ? " " + (si+1) : ""} for this option">` + list.map(w => optTag(w.name, w.name)).join("") + `</select>`;
     }).join("");
   }
   function matchPack(text){
@@ -16600,7 +16741,7 @@
       choices.innerHTML = items.map((line,i) => {
         const p = parseEquipLine(line);
         const head = p.fixed ? `<span class="equip-fixed">${esc(p.text)}</span>`
-                             : `<select class="equip-pick" data-i="${i}">` + p.options.map(o => optTag(o,o)).join("") + `</select>`;
+                             : `<select class="equip-pick" data-i="${i}" aria-label="Starting equipment, choice ${i+1}">` + p.options.map(o => optTag(o,o)).join("") + `</select>`;
         return `<div class="equip-line" data-i="${i}">${head}<div class="equip-sub"></div></div>`;
       }).join("");
       const d = (wizDraft.equip && wizDraft.equip.sig === wizEquipSig()) ? wizDraft.equip : null;   // fresh build → re-apply equipment picked on a prior visit to this step
@@ -17116,7 +17257,7 @@
     // Lead with the race and the book it came from — the list itself shows bare names, so this is where you check the source.
     const head = `<b>${esc(r.name)}</b>` + (r._srcName ? ` · ${esc(srcShort(r._srcName))}` : "");
     box.innerHTML = `<div class="wiz-cd-head">${head}<br>${grants.map(esc).join("<br>")}</div>`
-      + `<div class="wiz-cd-table">${traits || '<span class="wiz-hint">No traits listed for the loaded sources.</span>'}</div>`
+      + `<div class="wiz-cd-table" tabindex="0" role="region" aria-label="Traits of this race">${traits || '<span class="wiz-hint">No traits listed for the loaded sources.</span>'}</div>`
       + flavor;
   }
   function renderRcFeatAbil(i){   // half-feat ability picker for the race feat (mirrors the ASI wizard's featAbilPicker)
@@ -17126,7 +17267,7 @@
     if(!f || !f.ability || !f.ability.choose){ box.innerHTML = ""; return; }
     const opts = `<option value=""></option>` + (f.ability.choose.from||[]).map(k => `<option value="${k}">${esc(ABBR[k]||k)}</option>`).join("");
     const lbl = (f.saves && f.saves.choose) ? "+1 &amp; save in" : "+1 to";
-    box.innerHTML = `<label class="lbl" style="margin-top:6px">${lbl}</label><select class="rc-featabil" data-i="${i}">${opts}</select>`;
+    box.innerHTML = `<label class="lbl" style="margin-top:6px">${lbl}</label><select class="rc-featabil" data-i="${i}" aria-label="Ability score that gets +1${(f.saves && f.saves.choose) ? " and the saving throw proficiency" : ""}">${opts}</select>`;
   }
   // Spell picker for a spell-granting race feat (Fey Touched, Shadow Touched, …) taken via Variant Human / Custom
   // Lineage. Reuses the ASI wizard's featSpellPicker, re-classed to rc-* so the Race-step handler owns its changes.
@@ -17151,6 +17292,7 @@
     let html = "";
     const customAsi = tceOn("origin-asi");   // Tasha's: assign your race's ability boosts to any scores
     const abilOpt = ks => `<option value=""></option>` + ks.map(k => `<option value="${k}">${esc(ABBR[k]||k)}</option>`).join("");
+    const abilPick = (amt, ks) => `<label class="rc-abil-pick">+${amt}<select class="rc-abil" data-amt="${amt}" aria-label="Ability score that gets +${amt}">${abilOpt(ks)}</select></label>`;   // the amount first: after the select it read as the label of the next one
     if(customAsi){
       // Tasha's "Customizing Your Origin": keep the race's ability score increases (whatever their sizes) but assign each to any ability.
       const amts = [];
@@ -17161,10 +17303,10 @@
       amts.sort((a,b) => b - a);   // bigger boosts first
       let ah, hint;
       if(amts.length){
-        ah = amts.map(a => `<select class="rc-abil" data-amt="${a}">${abilOpt(ABKEYS)}</select> +${a}`).join(" &nbsp; ");
+        ah = amts.map(a => abilPick(a, ABKEYS)).join("");
         hint = "Assign your race's ability score increases to any abilities you like.";
       } else {
-        ah = `<select class="rc-abil" data-amt="2">${abilOpt(ABKEYS)}</select> +2 &nbsp; <select class="rc-abil" data-amt="1">${abilOpt(ABKEYS)}</select> +1`;
+        ah = abilPick(2, ABKEYS) + abilPick(1, ABKEYS);
         hint = "This race grants no fixed increases; assign a +2 and a +1 to any abilities.";
       }
       html += `<div class="wiz-racechoice"><label class="lbl">Ability scores — Tasha's custom origin (assign to any)</label>${ah}<p class="wiz-hint" style="margin:4px 0 0">${hint}</p></div>`;
@@ -17174,12 +17316,11 @@
       if(chooseBlocks.length){
         let ah = `<label class="lbl">Ability bonus — your choice</label>`;
         chooseBlocks.forEach(b => { const amt = b.choose.amount || 1, cnt = b.choose.count || 1, from = (b.choose.from && b.choose.from.length) ? b.choose.from : ABKEYS;
-          for(let i=0;i<cnt;i++) ah += `<select class="rc-abil" data-amt="${amt}">${abilOpt(from)}</select> +${amt} `; });
+          for(let i=0;i<cnt;i++) ah += abilPick(amt, from); });
         html += `<div class="wiz-racechoice">${ah}</div>`;
       } else if((r.ability || []).length === 0){
         html += `<div class="wiz-racechoice"><label class="lbl">Ability bonuses — assign (this race uses the free-assign rule)</label>`
-          + `<select class="rc-abil" data-amt="2">${abilOpt(ABKEYS)}</select> +2 &nbsp; `
-          + `<select class="rc-abil" data-amt="1">${abilOpt(ABKEYS)}</select> +1`
+          + abilPick(2, ABKEYS) + abilPick(1, ABKEYS)
           + `<p class="wiz-hint" style="margin:4px 0 0">Assign these to any abilities. (Or take three +1s instead — set them in the Ability Scores step's Racial column.)</p></div>`;
       }
     }
@@ -17188,13 +17329,13 @@
       const skillOpts = SKILLS.map(s => `<option value="${s[0]}">${esc(s[1])}</option>`).join("");
       html += `<div class="wiz-racechoice"><label class="lbl">Choose one</label>`
         + `<label class="wiz-radio"><input type="radio" name="rc-skilldv" value="skill" checked> Skill proficiency</label>`
-        + `<select id="rc-skill">${skillOpts}</select>`
+        + `<select id="rc-skill" aria-label="Skill proficiency of your choice">${skillOpts}</select>`
         + `<label class="wiz-radio"><input type="radio" name="rc-skilldv" value="darkvision"> Darkvision ${dv} ft.</label></div>`;
     }
     if(r.ancestry && Array.isArray(r.ancestry.choices) && r.ancestry.choices.length){   // Dragonborn: Draconic Ancestry sets the breath weapon + damage resistance
       const opt = r.ancestry.choices.map(a => `<option value="${esc(a.dragon)}">${esc(a.dragon)} — ${esc(a.dmgType)} (${esc(a.shape)})</option>`).join("");
       html += `<div class="wiz-racechoice"><label class="lbl">Draconic Ancestry</label>`
-        + `<select class="rc-ancestry"><option value=""></option>${opt}</select>`
+        + `<select class="rc-ancestry" aria-label="Draconic Ancestry"><option value=""></option>${opt}</select>`
         + `<p class="wiz-hint" style="margin:4px 0 0">Sets your breath weapon's damage type, shape &amp; save${(r.resist||[]).length ? ", plus your damage resistance" : ""}.</p></div>`;
     }
     // A race's own "choose N skill proficiencies" (Half-Elf's Skill Versatility, etc.) — a checkbox picker that
@@ -17216,7 +17357,7 @@
     if(customProf && fixedSkills.length){
       const skillOpt = sel => `<option value=""></option>` + SKILLS.map(s => `<option value="${s[0]}"${(SKILL_KEY[sel]||sel)===s[0]?" selected":""}>${esc(s[1])}</option>`).join("");
       let ph = `<label class="lbl">Skill proficienc${fixedSkills.length>1?"ies":"y"} — Tasha's custom (swap if you like)</label>`;
-      fixedSkills.forEach((s,i) => ph += `<select class="rc-prof" data-i="${i}">${skillOpt(s)}</select> `);
+      fixedSkills.forEach((s,i) => ph += `<select class="rc-prof" data-i="${i}" aria-label="Skill proficiency${fixedSkills.length > 1 ? " " + (i+1) : ""}">${skillOpt(s)}</select> `);
       html += `<div class="wiz-racechoice">${ph}</div>`;
     }
     // Tasha's custom languages: the race's fixed non-Common languages also become pickers, defaulting to the original (blank = drop it).
@@ -17228,14 +17369,14 @@
       const fixedLangs = ((r.prof && r.prof.languages) || []).filter(l => !LANG_GRANT_RE.test(l) && !/^other$/i.test(l) && !swapLangs.includes(l));   // what the race gives with no pick (Common)
       let lh = `<label class="lbl">Language${nLang>1?"s":""} of your choice${swapLangs.length?" (Tasha's — swap your racial languages)":""}</label>`
         + (fixedLangs.length ? `<p class="wiz-hint rc-lang-known" style="margin:0 0 4px">Your race gives you ${esc(fixedLangs.join(", "))}. Choose ${nLang > 1 ? nLang + " more languages" : "one more language"}.</p>` : "");
-      swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}">${langOptionsHTML({kind:"any"}, /^other$/i.test(orig) ? other : orig)}</select> `);   // swap slots default to the original language
-      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-pick="1" data-i="${swapLangs.length+i}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
+      swapLangs.forEach((orig,i) => lh += `<select class="rc-lang" data-i="${i}" aria-label="Language in place of ${esc(orig)}">${langOptionsHTML({kind:"any"}, /^other$/i.test(orig) ? other : orig)}</select> `);   // swap slots default to the original language
+      for(let i=0;i<(r.langChoose||0);i++) lh += `<select class="rc-lang" data-pick="1" data-i="${swapLangs.length+i}" aria-label="Language of your choice${(r.langChoose||0) > 1 ? " " + (i+1) : ""}">${langOptionsHTML(rSlots[i] || {kind:"standard"}, "")}</select> `;
       html += `<div class="wiz-racechoice">${lh}<p class="wiz-hint" style="margin:4px 0 0">${LANG_HINT}</p></div>`;
     }
     const tSlots = raceToolSlots(r);
     if(tSlots.length){
       let th = `<label class="lbl">Tool proficienc${tSlots.length > 1 ? "ies" : "y"} of your choice</label>`;
-      tSlots.forEach((s, i) => th += `<select class="rc-tool" data-i="${i}"${s.m.once && s.m.count > 1 ? ` data-once="race:${s.ti}:${s.mi}"` : ""}><option value=""></option>${_toolOptions(s.m.kinds, s.m.names)}</select> `);
+      tSlots.forEach((s, i) => th += `<select class="rc-tool" data-i="${i}" aria-label="Tool proficiency${tSlots.length > 1 ? " " + (i+1) : ""}"${s.m.once && s.m.count > 1 ? ` data-once="race:${s.ti}:${s.mi}"` : ""}><option value=""></option>${_toolOptions(s.m.kinds, s.m.names)}</select> `);
       html += `<div class="wiz-racechoice">${th}</div>`;
     }
     if(r.featGrants){   // Variant Human / Custom Lineage grant a feat — same browsable picker as the ASI & Feats wizard
@@ -17244,7 +17385,7 @@
         if(feats.length){
           html += `<div class="wiz-racechoice"><label>Feat${r.featGrants>1?` #${i+1}`:""} — pick one (click a name to read it)</label>`
             + `<div class="feat-list">` + feats.map(f =>
-              `<div class="pick-item"><input type="radio" name="rc-feat-${i}" class="rc-feat-radio" data-i="${i}" value="${esc(f.name)}">`
+              `<div class="pick-item"><input type="radio" name="rc-feat-${i}" class="rc-feat-radio" data-i="${i}" value="${esc(f.name)}" aria-label="${esc(f.name)}">`
               + `<details class="pick-det"><summary>${esc(f.name)}</summary>${featDescHtml(f)}</details></div>`).join("")   // greyed for dupes by refreshRcFeatTaken()
             + `</div><div class="rc-feat-abil" data-i="${i}"></div><div class="rc-feat-spell" data-i="${i}"></div></div>`;
         } else {
@@ -17762,7 +17903,7 @@
   }
   function fcSelectHTML(w, i, r, k){   // the <select> of one pick, for the pending rows and for "Choices made"
     const key = fcKey(r, k), tool = r.kind === "tool";
-    return `<select class="${tool ? "wiz-pend-tool" : "wiz-pend-cc"}${fcIsLang(r) ? " cc-lang" : ""}${r.kind === "spell" ? " cc-spell" : ""}" data-i="${i}" ${tool ? "data-key" : "data-id"}="${esc(key)}" data-val="${esc((w.classChoices||{})[key] || "")}">${fcOptionsHTML(w, r, k)}</select>`;
+    return `<select class="${tool ? "wiz-pend-tool" : "wiz-pend-cc"}${fcIsLang(r) ? " cc-lang" : ""}${r.kind === "spell" ? " cc-spell" : ""}" data-i="${i}" ${tool ? "data-key" : "data-id"}="${esc(key)}" data-val="${esc((w.classChoices||{})[key] || "")}" aria-label="${esc(fcLabel(r, k))}">${fcOptionsHTML(w, r, k)}</select>`;
   }
   // The entries of a "Languages:" line. A grant that an older build wrote as text ("choose 1 (Elvish, Giant, Other)") has
   // commas of its own, so a comma in brackets does not split.
@@ -18032,8 +18173,9 @@
     const ed = e.target.closest(".feat-edit"); if(ed){ _featEdit = +ed.dataset.bi; renderFeatureCards(); const inp = $("feat-cards").querySelector(".feat-e-name"); if(inp) inp.focus(); return; }
     const cancel = e.target.closest(".feat-cancel"); if(cancel){ _featEdit = null; renderFeatureCards(); return; }
     const del = e.target.closest(".feat-del"); if(del){ const arr = featBlocksRaw(); const gone = arr[+del.dataset.bi];
+      const u = undoPoint(undoLabel((_featCardParse(gone||"") || {}).title));
       const gt = _featTitle(gone||""); if(gt && featOverrides[gt]) delete featOverrides[gt];   // deleting a hand-edited feature releases it to regenerate on the next Edit
-      arr.splice(+del.dataset.bi, 1); _featEdit = null; setFeatBlocks(arr); renderFeatureCards(); compute(); save(); return; }
+      arr.splice(+del.dataset.bi, 1); _featEdit = null; setFeatBlocks(arr); renderFeatureCards(); compute(); save(); offerUndo(u); return; }
     const sv = e.target.closest(".feat-save"); if(sv){
       const cardEl = sv.closest(".feat-editing"); if(!cardEl) return;
       const name = (cardEl.querySelector(".feat-e-name").value || "").trim();
@@ -18936,10 +19078,11 @@
       }
     });
     document.addEventListener("click", e => { if(e.target.closest("[data-addspellsheet]")){ appendSpellSheet("manual"); applyLayout(); showPage(sx(spellSheets-1,'spells')); save(); compute(); } });
-    document.addEventListener("click", e => { const b = e.target.closest(".inv-del"); if(b) deleteInvRow(b.dataset.r); });   // ✕ delete an inventory item
-    document.addEventListener("click", e => { const b = e.target.closest(".xeq-del"); if(b) deleteXeqRow(b.dataset.x); });   // ✕ delete an Extra Equipment row
-    document.addEventListener("click", e => { const b = e.target.closest(".atk-del"); if(b) deleteAtkRow(b.dataset.a); });   // ✕ delete an Attacks row
-    document.addEventListener("click", e => { const b = e.target.closest(".lf-del"); if(b) deleteLimRow(b.dataset.l); });   // ✕ delete a Limited Features row
+    setupUndo();
+    document.addEventListener("click", e => { const b = e.target.closest(".inv-del"); if(b){ const u = undoPoint(undoLabel(($("invname-"+b.dataset.r)||{}).value)); deleteInvRow(b.dataset.r); offerUndo(u); } });   // ✕ delete an inventory item
+    document.addEventListener("click", e => { const b = e.target.closest(".xeq-del"); if(b){ const u = undoPoint(undoLabel(($("xeqname-"+b.dataset.x)||{}).value)); deleteXeqRow(b.dataset.x); offerUndo(u); } });   // ✕ delete an Extra Equipment row
+    document.addEventListener("click", e => { const b = e.target.closest(".atk-del"); if(b){ const u = undoPoint(undoLabel(($("atkname-"+b.dataset.a)||{}).value)); deleteAtkRow(b.dataset.a); offerUndo(u); } });   // ✕ delete an Attacks row
+    document.addEventListener("click", e => { const b = e.target.closest(".lf-del"); if(b){ const u = undoPoint(undoLabel(($("lfname-"+b.dataset.l)||{}).value)); deleteLimRow(b.dataset.l); offerUndo(u); } });   // ✕ delete a Limited Features row
     { const ia = $("inv-addrow"); if(ia) ia.addEventListener("click", () => { growInvTo(NINV+1); const el = $("invname-"+(NINV-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Inventory) — always exactly one
     { const xa = $("xeq-addrow"); if(xa) xa.addEventListener("click", () => { growXeqTo(NXEQ+1); const el = $("xeqname-"+(NXEQ-1)); if(el){ el.focus(); el.scrollIntoView({block:"nearest"}); } }); }   // + Add row (Extra Equipment) — always exactly one
     ["main","off"].forEach(k => { const s = $("hand-"+k); if(s){ s.addEventListener("change", e => { e.stopPropagation(); onHandChange(k, s.value); }); s.addEventListener("input", e => e.stopPropagation()); } });   // Main hand / Off hand pickers
@@ -18978,7 +19121,7 @@
       const tb = sEl(inst,"spells"); if(tb) tb.querySelectorAll(`tr.sp-unprep[data-unprep="${key}"]`).forEach(tr => tr.classList.toggle("is-hidden", !openNow));
       b.textContent = `${openNow?"▾ Hide":"▸ Show"} ${b.dataset.count||""} not prepared`; } });
     document.addEventListener("click", e => { const b = e.target.closest(".sp-del"); if(b){ const inst = +(b.dataset.inst||0), l = +b.dataset.l, i = +b.dataset.i;   // remove a write-in spell row (rows are sorted in place before render, so data-i matches the array index)
-      const SE = spellEntriesOf(inst); if(SE[l] && i < SE[l].length){ SE[l].splice(i, 1); renderSpellTable(inst); save(); } } });
+      const SE = spellEntriesOf(inst); if(SE[l] && i < SE[l].length){ const u = undoPoint(undoLabel(SE[l][i] && SE[l][i].name)); SE[l].splice(i, 1); renderSpellTable(inst); save(); offerUndo(u); } } });
     document.addEventListener("click", e => { const b = e.target.closest(".sp-edit, .sp-edit-inline"); if(b) openHbStudio({inst:+(b.dataset.inst||0), l:+b.dataset.l, i:+b.dataset.i}); });   // ✎ open the Homebrew Studio for this write-in spell
     document.addEventListener("click", e => { const b = e.target.closest(".sp-free"); if(!b || b.classList.contains("locked")) return;   // toggle "granted (free)"; locked = subclass always-prepared (not user-editable)
       const inst = +(b.dataset.inst||0);
@@ -19351,7 +19494,9 @@
     ["attune-0","attune-1","attune-2"].forEach(id => { const el = $(id); if(el) el.addEventListener("change", () => { if(typeof applyLayout==="function") applyLayout(); if(typeof renderAwPage==="function") renderAwPage(); }); });   // attuning/un-attuning an Ancestral Weapon shows/hides its tab + refreshes its sheet
     if(typeof setupPreviewCards==="function") setupPreviewCards();   // hover/tap full-card previews (homebrew + sourcebook) on Studio lists + inventory/spell name fields
     { const dn = $("defnotes"); if(dn) dn.addEventListener("blur", () => { const moved = promoteDefNotes(); compute(); if(moved) save(); }); }   // typed defense lines (Resistance:/Immunity:/Adv. on…) become badges when you click away (compute also runs the derived-line strip)
-    { const dc = $("def-chips"); if(dc) dc.addEventListener("click", e => { const x = e.target.closest(".def-chip-rm"); if(x) removeManualDef(x.dataset.def); }); }   // ✕ on a player-typed badge removes it
+    { const dc = $("def-chips"); if(dc) dc.addEventListener("click", e => { const x = e.target.closest(".def-chip-rm"); if(!x) return;
+      const line = ($("defmanual").value.split("\n").find(l => l.trim() && _defNorm(l) === x.dataset.def) || "").trim(), u = undoPoint(undoLabel(line || "the defense", "Removed"));
+      removeManualDef(x.dataset.def); offerUndo(u); }); }   // ✕ on a player-typed badge removes it
     { let _dfrz; const refit = () => { if(window.matchMedia && window.matchMedia("print").matches) return; clearTimeout(_dfrz); _dfrz = setTimeout(fitDefenses, 60); };   // re-fit the Defenses/Conditions floor whenever the layout reflows or the left column resizes (covers load timing + UCS relocation + otherspeeds toggling). SKIP while printing: resize/reflow events fire during the print preview and re-fitting mid-print blanks the first (Core) sheet.
       window.addEventListener("resize", refit);
       const left = document.querySelector(".combat-left");
@@ -19380,14 +19525,15 @@
     });
     $("portrait-replace").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); $("portrait-input").click(); });
     $("portrait-dl").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); downloadPortrait(); });
-    $("portrait-rm").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); portraitData=null; renderPortrait(); clearStoredPortrait(); save(); });
+    $("portrait-rm").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); const u = undoPoint("Removed the portrait"); portraitData=null; renderPortrait(); clearStoredPortrait(); save(); offerUndo(u, {picGone:true}); });
     document.addEventListener("click", e=>{ if(!e.target.closest("#portrait")) closeMenu(); });
     function setPortraitFromFile(f){
       if(!f) return;
       const isImg = /^image\//.test(f.type||"") || /\.(heic|heif|png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(f.name||"");
       if(!isImg){ flashStatus("That doesn't look like an image file."); return; }
       const r = new FileReader();
-      r.onload = ()=>{ portraitData = { data:r.result, name:f.name, type:f.type||"" }; renderPortrait(); persistPortrait(portraitData); save(); };   // full image → IndexedDB, thumbnail → localStorage
+      r.onload = ()=>{ const raw = portraitData = { data:r.result, name:f.name, type:f.type||"" }; renderPortrait();   // show it immediately, then keep the 1024 px copy: picture → IndexedDB, thumbnail → the character store
+        shrinkPortrait(raw).then(p => { if(portraitData !== raw) return; portraitData = p; if(p.data !== raw.data) renderPortrait(); persistPortrait(portraitData); save(); }); };
       r.readAsDataURL(f);
     }
     $("portrait-input").addEventListener("change", ev=>{ setPortraitFromFile(ev.target.files[0]); ev.target.value = ""; });
@@ -19420,7 +19566,7 @@
       }
     });
     compList.addEventListener("click", e => {
-      const rm = e.target.closest(".comp-rm"); if(rm){ companions.splice(+rm.dataset.ci, 1); renderCompanions(); applyLayout(); save(); return; }
+      const rm = e.target.closest(".comp-rm"); if(rm){ const c = companions[+rm.dataset.ci], u = undoPoint(undoLabel((c && c.name) || "the companion", "Removed")); companions.splice(+rm.dataset.ci, 1); renderCompanions(); applyLayout(); save(); offerUndo(u); return; }
       const port = e.target.closest(".comp-portrait"); if(port){ compPortraitUpload(+port.dataset.ci); }
     });
 
@@ -19482,8 +19628,9 @@
         if(col){ _slCollapsed.add(s.id); _slExpanded.delete(s.id); } else { _slCollapsed.delete(s.id); _slExpanded.add(s.id); sEl.querySelectorAll("textarea").forEach(autoGrow); }
       } else if(act === "del-session" && s){
         const n = (s.entries||[]).length;
-        if((n || s.text || s.title) && !confirm(`Delete session ${s.n || ""}${s.title ? " “" + s.title + "”" : ""}${n ? " and its " + lgPl(n, "entry", "entries") : ""}? This can't be undone.`)) return;
-        sessionLog = sessionLog.filter(x => x !== s); lgCommit(true);
+        if((n || s.text || s.title) && !confirm(`Delete session ${s.n || ""}${s.title ? " “" + s.title + "”" : ""}${n ? " and its " + lgPl(n, "entry", "entries") : ""}?`)) return;
+        const u = undoPoint(undoLabel(("Session " + (s.n || "")).trim() + (s.title ? ": " + s.title : "")));
+        sessionLog = sessionLog.filter(x => x !== s); lgCommit(true); offerUndo(u);
       } else if(act === "add" && s){
         const en = lgAddEntry(s, b.dataset.type); _slCollapsed.delete(s.id); _slExpanded.add(s.id); lgCommit(true);
         const f = document.querySelector('#session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="name"], #session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="enemies"], #session-list .lg-entry[data-eid="' + en.id + '"] [data-ef="items"], #session-list .lg-entry[data-eid="' + en.id + '"] textarea');
@@ -19491,8 +19638,10 @@
       } else if(act === "del-entry" && eEl){
         const hit = lgFind(eEl.dataset.eid); if(!hit) return;
         const x = hit.e, typed = x.text || x.name || x.items || x.coins || x.enemies;
-        if(typed && !confirm("Delete this " + ((LOG_TYPES[x.type] || LOG_TYPES.note).label).toLowerCase() + " entry? This can't be undone.")) return;
-        hit.s.entries = hit.s.entries.filter(y => y !== x); lgCommit(true);
+        const kind = ((LOG_TYPES[x.type] || LOG_TYPES.note).label).toLowerCase();
+        if(typed && !confirm("Delete this " + kind + " entry?")) return;
+        const u = undoPoint(undoLabel(x.name || x.text || x.items || x.enemies || x.coins || ("the " + kind + " entry")));
+        hit.s.entries = hit.s.entries.filter(y => y !== x); lgCommit(true); offerUndo(u);
       } else if(act === "combat-end") lgEndCombat();
       else if(act === "combat-round") lgNextRound();
       else if(act === "combat-xp" && eEl) lgCombatXp(eEl.dataset.eid);
@@ -19504,8 +19653,9 @@
       } else if(act === "del-tracker" && tEl){
         const tr = lgTracker(tEl.dataset.tid); if(!tr) return;
         if(tr.name && !confirm(`Delete “${tr.name}”? Session entries keep the name.`)) return;
+        const u = undoPoint(undoLabel(tr.name || "the entry"));
         questLog = questLog.filter(x => x !== tr); peopleLog = peopleLog.filter(x => x !== tr);
-        lgCommit(false); renderLogTrackers(); renderLogDatalists();
+        lgCommit(false); renderLogTrackers(); renderLogDatalists(); offerUndo(u);
       } else if(act === "toggle-done"){ _lgShowDone = !_lgShowDone; renderLogTrackers(); }
     });
     const infCard = $("infusions-inner");
@@ -19531,7 +19681,8 @@
           if(_infUpOpen.has(lc)){ _infUpOpen.delete(lc); up.classList.remove("open"); } else { _infUpOpen.add(lc); up.classList.add("open"); } return; }
         if(e.target.closest("#inf-expand-all")){ ARTIFICER_INFUSIONS.forEach(o => _infUpOpen.add(o.name.toLowerCase())); renderInfusions(); return; }
         if(e.target.closest("#inf-collapse-all")){ _infUpOpen.clear(); renderInfusions(); return; }
-        const rm = e.target.closest(".inf-rm"); if(rm){ infusions.splice(+rm.dataset.ii, 1); renderInfusions(); compute(); save(); }
+        const rm = e.target.closest(".inf-rm"); if(rm){ const inf = infusions[+rm.dataset.ii], u = undoPoint(undoLabel((inf && (inf.known || inf.replicate)) || "the infusion", "Removed"));
+          infusions.splice(+rm.dataset.ii, 1); renderInfusions(); compute(); save(); offerUndo(u); }
       });
     }
     { const fc = $("feat-cards"); if(fc) fc.addEventListener("click", featCardsAction); }
@@ -20179,6 +20330,7 @@
     return additiveMergeSources(user, shipped);
   }
   async function bakeAllInto(root){
+    await fitOpenPortrait();   // a picture that an older build stored as it came
     const activeData = collect();
     const ed = root.querySelector("#embedded-data"); if(ed) ed.textContent = JSON.stringify(activeData);   // active char (with portrait) — also keeps single-char-file readers working
     let _shell = null;   // the source data of `root`, parsed one time: the homebrew union here and the merge below use the same object
@@ -20205,6 +20357,7 @@
       const th = slotThumb(s.key) || null;
       let pt = await readStoredPortrait(s.key);
       if(!pt && th){ if(!_rp) _rp = rosterPortraits(); pt = rosterPortraitFor(_rp, s.key, d); }   // a lost write: keep the file's own copy
+      pt = await fitSlotPortrait(s.key, pt);   // one time for each picture of an older build
       roster.chars.push({ slot:newSlotId(), data:d, portrait:pt, thumb:th });
     }
     const rEl = root.querySelector("#embedded-roster"); if(rEl) rEl.textContent = JSON.stringify(roster);
@@ -20670,11 +20823,11 @@
   // read or overwrite the exporter's personal library.
   async function exportSlot(c){
     let data = null, portrait = null;
-    if(c.slot === SLOT){ flushSave(); data = collect(); portrait = data.portrait || null; }   // active character: take the live state
+    if(c.slot === SLOT){ flushSave(); await fitOpenPortrait(); data = collect(); portrait = data.portrait || null; }   // active character: take the live state
     else {
       try{ data = JSON.parse(csGet(c.key)); }catch(e){ data = null; }
       if(!data){ flashStatus("Couldn't read that character to export."); return; }
-      portrait = await readStoredPortrait(c.key);                 // portraits live in IndexedDB, not with the character blob
+      portrait = await fitSlotPortrait(c.key, await readStoredPortrait(c.key));   // portraits live in IndexedDB, not with the character blob
       data = Object.assign({}, data, { portrait: portrait });     // #embedded-data carries the portrait inline, like a single-character save
     }
     bakeSourceData();
@@ -21049,6 +21202,22 @@
     function stripR(v){ return (v||'').replace(/ \(R\)$/, ''); }
     function isRitual(name){ try{ if(name && window.spellData){ var d=window.spellData(name); return !!(d && d.ritual); } }catch(e){} return false; }
 
+    // The name that a screen reader gets for a slot. The art carries the captions as pixels, so each field has its name here.
+    var SLOT_NAMES={charname:'Character name', hitdice:'Hit dice', 'hd-total':'Total hit dice', features:'Features and traits', equipment:'Equipment',
+      proficiencies:'Other proficiencies and languages', 'bg-allies':'Allies and organizations', 'classic-atknotes':'Attacks and spellcasting notes',
+      'classic-factionname':'Faction name', 'classic-addfeat':'Additional features and traits', 'classic-treasure':'Treasure'};
+    function slotName(f, el){
+      var k=f.id||'', m, t;
+      if(f.sel){ m=/data-l="(\d+)"\]\[data-i="(\d+)"\]/.exec(f.sel); if(!m) return '';
+        var sp=(+m[1] ? 'level '+m[1]+' spell ' : 'cantrip ')+(+m[2]+1);
+        return f.sel.indexOf('.sp-prep')===0 ? 'Prepared: '+sp : sp.charAt(0).toUpperCase()+sp.slice(1); }
+      if(SLOT_NAMES[el.id||k]) return SLOT_NAMES[el.id||k];
+      if((m=/^atk(name|bonus|dmg)-(\d+)$/.exec(k))) return 'Attack '+(+m[2]+1)+': '+({name:'name', bonus:'bonus', dmg:'damage and type'})[m[1]];   // a row that the sheet has not made yet has no field to take the name from
+      if((m=/^slot(\d)(u?)$/.exec(k))) return 'Level '+m[1]+' slots: '+(m[2] ? 'used' : 'total');
+      t=document.getElementById(k);
+      return t ? String(t.getAttribute('aria-label') || (t.labels && t.labels[0] && t.labels[0].textContent) || t.title || '').replace(/\s+/g,' ').trim() : '';
+    }
+
     function buildPage(def){
       var host=document.getElementById(def.host); if(!host) return;
       if(host.querySelector('.cl-canvas-wrap')) return;
@@ -21066,7 +21235,7 @@
         else if(f.kind==='portrait'){ el=document.createElement('div'); el.className='cl-port';
           el.innerHTML='<img class="cl-port-img" alt="portrait" hidden><span class="cl-port-hint">Character portrait<br>(click to upload)</span>'
             +'<div class="cl-port-menu noprint"><button type="button" data-pact="replace">Replace image</button>'
-            +'<button type="button" data-pact="dl">Download original</button>'
+            +'<button type="button" data-pact="dl">Download image</button>'
             +'<button type="button" data-pact="rm">Remove</button></div>'; }
         else if(f.kind==='area'){
           el=document.createElement('textarea'); el.style.fontSize='10px';
@@ -21077,6 +21246,7 @@
           if(custom){ el.id='classic-'+f.id.replace(/_/g,''); el.setAttribute('data-save',''); }
           else if(f.kind==='num') el.inputMode='numeric'; }
         if(f.sel) el.dataset.sel=f.sel; else if(f.id && !custom) el.dataset.app=f.id;
+        if(/^(INPUT|TEXTAREA)$/.test(el.tagName)){ var nm=slotName(f, el); if(nm) el.setAttribute('aria-label', nm); }
         slot.appendChild(el); page.appendChild(slot);
       });
       outer.appendChild(page); host.appendChild(outer);
@@ -22939,6 +23109,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         "body.dark #dice-rail .dr-toggle{color:#1a1a1a}" +
         "#dice-rail .dr-body{display:none; gap:4px; background:var(--card); border:1px solid var(--line2); padding:6px; overflow:auto}" +
         "#dice-rail.open .dr-body{display:flex}" +
+        /* A closed rail along the top or the bottom is as wide as the screen. Only its button takes a tap: the rest of the strip lets it through to the page. */
+        "#dice-rail:not(.open){pointer-events:none} #dice-rail:not(.open) .dr-toggle{pointer-events:auto}" +
         /* vertical docks: a column of dice, bounded by viewport height */
         '#dice-rail[data-pos="right"],#dice-rail[data-pos="left"],#dice-rail[data-pos="float"]{top:50%; transform:translateY(-50%)}' +
         '#dice-rail[data-pos="right"]{right:0}' +
