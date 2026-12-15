@@ -2918,7 +2918,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.203.0", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.204.0", date:"2026-12-15", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4212,11 +4212,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v703 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v704 (2026-12-15)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.203.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.204.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4224,6 +4224,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v704", semver:"2.204.0", items:[
+      "Concentration now ends by itself when the character goes down: at 0 hit points, and when you set Incapacitated, Paralyzed, Petrified, Stunned or Unconscious. The Undo bar names the spell and the cause, and Undo brings the concentration back (for a Wild Shape form at 0 hit points, or a ruling of your table).",
+      "The sheet asks before a cast ends your concentration. When you concentrate on a spell and cast a second concentration spell, a dialog names both spells. Cancel keeps the first spell and uses no slot and no scroll.",
+      "The line after damage to 0 hit points now says that the concentration ended."]},
     {v:"v703", semver:"2.203.0", items:[
       "The Save file is smaller again: a blank sheet goes from 15.0 MB to 7.9 MB, and a library of 13 characters with portraits from 17.6 MB to 10.5 MB. The file now holds the sourcebook data in gzip form. The blank sheet download and the export of one character are smaller in the same way.",
       "A saved file opens as fast as before in the browser engines of Chrome and Safari (measured on a laptop: 0.17 s). In Firefox it opens approximately 0.07 s slower (0.28 s). A Save takes approximately 0.3 s longer, because the sheet makes the gzip and then reads it back.",
@@ -6077,6 +6081,7 @@
   let asiFeatsAdded = {};                      // feat names already written to the Features page (avoid dupes)
   let inspState = false;
   let concSpell = "";                          // the spell the character concentrates on ("" = none); see setConcentration
+  let _concDown = null;                        // was the character at 0 hit points or incapacitated at the last compute? null: just loaded (concentrationWatch)
   let hitDieFaces = null;                      // class hit-die size (e.g. 8) → Hit Dice box shows "1d8+CON"
   let speedBase = null;                        // base walking speed; Speed box shows the modified value, base shown only while focused
   let speedExtra = "";                          // non-walk movement modes from race, e.g. "fly 50 ft., swim 30 ft." — rendered as a Speeds line, penalties applied in compute()
@@ -11457,7 +11462,7 @@
     if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock();
     save(); compute();
   }
-  function castScroll(itemName){   // spend one scroll of this item, but only if the spell is on one of your class lists
+  function castScroll(itemName, asked){   // spend one scroll of this item, but only if the spell is on one of your class lists
     const spell = scrollSpellName(itemName), elig = scrollSpellEligible(spell), spName = esc(spell || itemName);
     if(!elig.ok){
       const why = elig.reason === "no-caster"
@@ -11466,6 +11471,7 @@
       showNotice("Can't cast this scroll", `<p style="margin-top:0"><strong>${esc(itemName)}</strong></p>${why}`);
       return;
     }
+    if(!asked && concNeedsAsk(spell)){ askConcSwap(spell).then(ok => { if(ok) castScroll(itemName, true); }); return; }
     const target = String(itemName||"").trim().toLowerCase();
     for(let i=0;i<NINV;i++){ const lc = ($("invname-"+i).value||"").trim().toLowerCase();
       if(lc === target && rowQty(i) > 0){ $("invqty-"+i).value = Math.max(0, rowQty(i) - 1); refreshRowWeight(i); save(); compute(); renderGrantedSpells();
@@ -11706,7 +11712,7 @@
     const d = (raw === "" || raw == null) ? 1 : Math.abs(num(raw, 0));   // empty field → step by 1
     if(!d){ if(f) f.focus(); return; }   // a typed 0 (or junk) is a no-op
     const maxRaw = ($("hpmax")||{}).value, max = maxRaw === "" ? null : num(maxRaw, 0);
-    let cur = num(($("hpcur")||{}).value, 0), msg = "", ms = 2600;
+    let cur = num(($("hpcur")||{}).value, 0), msg = "", ms = 2600, concNote = null;
     if(heal){
       const before = cur; cur += d; if(max != null) cur = Math.min(cur, max);
       if($("hpcur")) $("hpcur").value = String(cur);
@@ -11719,12 +11725,13 @@
       cur = Math.max(0, cur - dmg);
       if($("hpcur")) $("hpcur").value = String(cur);
       try{ lgCombatHp(d, 0); }catch(e){}   // damage taken (temp HP included) during an open combat
-      const conc = !concSpell ? "" : cur > 0 ? ". Concentration on " + concSpell + ": Constitution save, DC " + concentrationSaveDc(d)
-        : ". You lose concentration on " + concSpell + " if you are incapacitated";   // at 0 hit points the save does not matter
-      msg = "Took " + d + " damage — Current HP " + cur + (max != null ? " / " + max : "") + (absorbed ? " (Temp absorbed " + absorbed + ")" : "") + conc; ms = conc ? 7000 : 2600;
+      if(concSpell) concNote = {spell: concSpell, dc: concentrationSaveDc(d)};
+      msg = "Took " + d + " damage — Current HP " + cur + (max != null ? " / " + max : "") + (absorbed ? " (Temp absorbed " + absorbed + ")" : "");
     }
     if(f) f.value = "";
     compute(); save();
+    if(concNote){ ms = 7000;   // compute ended the concentration when this damage took the character to 0 (concentrationWatch)
+      msg += !concSpell ? ". Concentration on " + concNote.spell + " ended at 0 hit points" : cur > 0 ? ". Concentration on " + concNote.spell + ": Constitution save, DC " + concNote.dc : ""; }
     flashStatus(msg, ms);   // after save(): its "Saved" line replaced this one at once in each release before 2.201.0
   }
 
@@ -11812,7 +11819,7 @@
   // ---- Concentration: the one spell that the character holds. It starts when a concentration spell is cast from the
   // sheet: a slot cast, a cantrip, a scroll, or the Concentrate button of a spell that needs no slot. A second such
   // cast replaces it, because a character concentrates on one spell at a time. It ends when the player removes the
-  // chip. The sheet does not end it at damage or at 0 hit points: a damage entry names the save and its DC.
+  // chip. Damage names the save and its DC, and the sheet does not roll it. concentrationWatch ends the record at 0 hit points.
   function concentrationOn(){ return concSpell; }
   // A passive score: 10 + the check total. Observant adds 5 to Perception and to Investigation. Advantage or
   // disadvantage on the check from a condition moves the score by 5 (Blinded: Perception; Frightened, Poisoned and
@@ -11835,6 +11842,42 @@
     const u = undoPoint(undoLabel(concSpell, "Ended concentration on"));
     concSpell = ""; save(); compute(); offerUndo(u);
   }
+  // "You lose concentration on a spell if you are incapacitated or if you die", and a character at 0 hit points is
+  // unconscious. compute calls this after each outer pass. Only the step from up to down ends the record, so an Undo
+  // brings it back and it stays (a Wild Shape form at 0 hit points, a table ruling). Gives the undo point, or null.
+  function concentrationWatch(){
+    const raw = ($("hpcur")||{}).value, c = CONDITIONS.find(c => c.eff && c.eff.incap && ($("cond-" + c.k)||{}).checked);
+    const why = (raw !== "" && raw != null && num(raw, 1) <= 0) ? "0 hit points" : c ? c.name : "", was = _concDown;
+    _concDown = !!why;
+    if(was !== false || !why || !concSpell) return null;
+    const u = undoPoint(undoLabel(concSpell, "Ended concentration on") + " (" + why + ")");
+    concSpell = "";
+    return u;
+  }
+  // A cast of a concentration spell ends the one that runs. The sheet asks first, before the cast uses a slot or a scroll.
+  function concNeedsAsk(name){ const d = name ? spellData(name) : null; return !!(concSpell && d && d.conc); }
+  function askConcSwap(name){   // a Promise of true (cast it) or false
+    return new Promise(resolve => {
+      if(askConcSwap._done) askConcSwap._done(false);   /* a second ask answers the first with Cancel */
+      const d = spellData(name), now = (d && d.name) || String(name), same = now.toLowerCase() === concSpell.toLowerCase();
+      const m = document.createElement("div"); m.className = "modal open noprint"; m.id = "concswap-modal"; m.dataset.transient = "1";
+      m.innerHTML = `<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="concswap-title" style="max-width:420px">`
+        + `<div class="modal-head"><h2 id="concswap-title">End concentration?</h2></div>`
+        + `<div class="modal-body"><p style="margin:0">You concentrate on <strong>${esc(concSpell)}</strong>. ` + (same ? `A new cast ends the first one.` : `A cast of <strong>${esc(now)}</strong> ends it.`) + `</p></div>`
+        + `<div class="modal-foot"><button type="button" class="btn" id="concswap-no">Cancel</button><button type="button" class="btn primary" id="concswap-yes">Cast ${esc(now)}</button></div></div>`;
+      document.body.appendChild(m);
+      const done = v => { document.removeEventListener("keydown", onKey, true); m.remove(); if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock(); resolve(v); };
+      const onKey = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); done(false); } };
+      askConcSwap._done = v => { askConcSwap._done = null; done(v); };
+      document.addEventListener("keydown", onKey, true);
+      m.addEventListener("mousedown", e => { if(e.target === m) done(false); });
+      $("concswap-no").addEventListener("click", () => done(false));
+      $("concswap-yes").addEventListener("click", () => done(true));
+      if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock();
+      $("concswap-yes").focus();
+    });
+  }
+  function concGate(name, run){ if(!concNeedsAsk(name)){ run(); return; } askConcSwap(name).then(ok => { if(ok) run(); }); }
   function concentrationSaveDc(damage){ return Math.max(10, Math.floor(damage / 2)); }   // 10 or half the damage, the higher of the two
   function concBtnHTML(d, name){   // a spell that needs concentration and no slot from this row: the button starts the record
     return (d && d.conc) ? `<button type="button" class="sp-cast noprint" data-conc="1" data-spell="${esc(name)}" tabindex="-1" title="Start concentration on this spell (no slot is used)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.4 3.7 2.3 5.6 6 6-3.7.4-5.6 2.3-6 6-.4-3.7-2.3-5.6-6-6 3.7-.4 5.6-2.3 6-6z"/></svg>Concentrate</button>` : "";
@@ -11934,7 +11977,12 @@
   function passMemo(key, make){ if(!_pass) return make(); return (key in _pass) ? _pass[key] : (_pass[key] = make()); }
   function compute(){
     _passDepth++; if(!_pass) _pass = {};
-    try{ return computePass.apply(this, arguments); }
+    try{
+      let out = computePass.apply(this, arguments);
+      const u = _passDepth === 1 ? concentrationWatch() : null;
+      if(u){ _pass = {}; out = computePass.apply(this, arguments); save(); offerUndo(u); }   // the chip and the badge go, and the Undo bar says why
+      return out;
+    }
     finally{ if(--_passDepth === 0) _pass = null; }
   }
   function computePass(){
@@ -12476,7 +12524,7 @@
     return data;
   }
   function applyFields(data){                 // restores data-save fields + inspiration + concentration
-    concSpell = (data && typeof data.concentration === "string") ? data.concentration : "";
+    concSpell = (data && typeof data.concentration === "string") ? data.concentration : ""; _concDown = null;
     if(!data) return;
     document.querySelectorAll("[data-save]").forEach(el => {
       if(!(el.id in data)) return;
@@ -16950,8 +16998,13 @@
     const base = +btn.dataset.castlvl, avail = [];
     for(let L = base; L <= 9; L++) if(slotRemaining(L) > 0) avail.push(L);
     if(!avail.length){ flashStatus(`No level ${base} (or higher) spell slots available`); return; }
-    if(avail.length === 1){ expendSlot(avail[0]); castRoll(btn, avail[0]); setConcentration(castSpellName(btn), true); return; }   // only one option → just cast it (no upcast choice)
-    openCastPop(btn, avail);                                   // higher slots open → prompt for the upcast level
+    const anchor = window._castAnchor;   // the phone view sets it for the time of its click only, and the question can come between
+    concGate(castSpellName(btn), () => {
+      if(avail.length === 1){ expendSlot(avail[0]); castRoll(btn, avail[0]); setConcentration(castSpellName(btn), true); return; }   // only one option: cast it (no upcast choice)
+      const keep = window._castAnchor; window._castAnchor = anchor;
+      openCastPop(btn, avail);                                   // higher slots open: ask for the upcast level
+      window._castAnchor = keep;
+    });
   }
   function closeCastPop(){ const p = $("cast-pop"); if(p) p.remove(); }
   function openCastPop(btn, avail){
@@ -19270,8 +19323,8 @@
       const cast = e.target.closest(".sp-cast");
       if(cast){ e.preventDefault();
         if(cast.dataset.scroll != null) castScroll(cast.dataset.scroll);
-        else if(cast.dataset.roll != null){ if(window.DiceRoller) DiceRoller.rollSpell(cast.dataset.spell || castSpellName(cast), 0, castInst(cast)); setConcentration(cast.dataset.spell || castSpellName(cast)); }   // cantrip / no-slot spell: roll only, no slot logic
-        else if(cast.dataset.conc != null) setConcentration(cast.dataset.spell || castSpellName(cast));   // no slot and no damage: the button records the concentration
+        else if(cast.dataset.roll != null || cast.dataset.conc != null){ const sp = cast.dataset.spell || castSpellName(cast), inst = castInst(cast), roll = cast.dataset.roll != null;
+          concGate(sp, () => { if(roll && window.DiceRoller) DiceRoller.rollSpell(sp, 0, inst); setConcentration(sp); }); }   // a cantrip or a spell with no slot: the roll if it has one, and the record
         else onCastClick(cast);
         return; }
       const lvlBtn = e.target.closest(".cast-pop-lvl");
@@ -25303,12 +25356,12 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         case "atk": o = $("atkbonus-" + at("data-i")); o = o && o.closest("td"); o = o && o.querySelector(".atk-roll"); if(o) o.click(); break;
         case "fire": o = $("atkname-" + at("data-i")); o = o && o.closest("td"); o = o && o.querySelector(".atk-fire"); if(o) o.click(); break;   // rolls, then the sheet uses one up
         case "dmg": if(R){ var nm = val("atkname-" + at("data-i")); R.damage({label: nm + " damage", parts: R.parseDamage(val("atkdmg-" + at("data-i")))}); } break;
-        case "cast0": if(it){ if(R) R.rollSpell(it.title, 0, it.inst || 0); try{ setConcentration(it.title); }catch(x){} } break;   // a cantrip: the same two steps as its Cast button
+        case "cast0": if(it){ try{ concGate(it.title, function(){ if(R) R.rollSpell(it.title, 0, it.inst || 0); setConcentration(it.title); }); }catch(x){} } break;   // a cantrip: the same steps as its Cast button
         case "sdmg": if(it && R) R.damage({label: it.title + " damage", rollType: "Spell", parts: R.parseDamage(dmgOf(it.d))}); break;
         case "cast": o = it && castBtnOf(it.inst, it.title);
           if(o){ e.stopPropagation(); W._castAnchor = t; o.click(); W._castAnchor = null; }   // stopPropagation: the sheet's click handler shuts the level popover on a click that is not in it
           break;
-        case "conc": if(it){ try{ setConcentration(it.title); }catch(x){} } break;
+        case "conc": if(it){ try{ concGate(it.title, function(){ setConcentration(it.title); }); }catch(x){} } break;
         case "x": if(it && it.key){ xopen[it.key] = !xopen[it.key]; render(); } break;
         case "other": otherOpen = !otherOpen; render(); break;
         case "card": o = at("data-c"); open[o] = !open[o]; saveOpen(); render(); break;

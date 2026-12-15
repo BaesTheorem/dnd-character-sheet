@@ -117,10 +117,11 @@ The frame also has parts that the mockup did not draw:
 - Layouts for a phone on its side and for a width of 600 px or more, and less space between the ability boxes below 340 px.
 - Padding for the notch of a phone (`env(safe-area-inset-*)`) on the fixed bars.
 
+Built later, in 2.204.0: concentration ends by itself at 0 hit points and on a condition that incapacitates, with an Undo. A cast of a second concentration spell asks first.
+
 Not built:
 
 - The "More attacks" line.
-- Concentration does not end by itself at 0 hit points or on a condition that incapacitates. The player ends it with the badge.
 - A healing spell rolls no dice. The spell data of the sheet holds damage dice only.
 
 Not verified: Safari on an iPhone, which includes the notch padding (0 in each test here) and the on-screen keyboard over the Hit points panel. The tests run in headless Chromium, WebKit and Firefox. The six-task player test below is still to run.

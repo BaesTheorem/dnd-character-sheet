@@ -8,7 +8,7 @@ frame    the frame is on for a phone (upright, on its side, a small tablet) and 
          and each tap target takes the tap in 44 px (three kinds are smaller, and the test names them)
 reach    the code check of the plan: each of the six table tasks is at most 1 tap and 1 screen from the opening view
 taps     a tap rolls through the sheet's own dice (seen as the dnd-sheet:roll event) and writes the sheet's own field
-conc     concentration starts at a cast, a second such spell replaces it, damage names the save and its DC, the badge
+conc     concentration starts at a cast, a second such spell asks and then replaces it, 0 hit points and a condition that incapacitates end it, damage names the save and its DC, the badge
          ends it with an Undo, and the character file holds it
 spells   the spells with a casting time of 1 bonus action or 1 reaction are in those two lists, and Cast opens the
          level choice beside the button
@@ -164,6 +164,13 @@ NUMS = r"""() => { const N = n => [...Array(n).keys()], row = N(NATTACKS).find(i
     arrows: +$('invqty-' + arrows).value, cur: $('hpcur').value, tmp: $('hptmp').value, max: $('hpmax').value, slot1u: +$('slot1u').value || 0, slot3u: +$('slot3u').value || 0, lfused: +$('lfused-' + lf).value || 0, hd: +$('hd-used').value || 0,
     insp: $('inspiration').classList.contains('on'), status: $('status').textContent, toast: toast && !toast.hidden ? toast.textContent : '', conc: typeof concentrationOn === 'function' ? concentrationOn() : null,
     focus: document.activeElement ? (document.activeElement.id || document.activeElement.getAttribute('data-k') || document.activeElement.getAttribute('data-m') || document.activeElement.tagName) : null}; }"""
+# The dialog that asks before a cast ends a concentration, or null.
+ASK = r"""(() => { const m = document.getElementById('concswap-modal'); if (!m) return null; const p = m.querySelector('.modal-panel');
+  return {text: m.querySelector('.modal-body').textContent.trim(), yes: document.getElementById('concswap-yes').textContent, role: p.getAttribute('role'),
+    high: ['concswap-no', 'concswap-yes'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().height))}; })()"""
+UNDO_BAR = "(() => { const u = document.getElementById('undo-bar'); return u ? {text: u.querySelector('.undo-msg').textContent} : null; })()"
+SET_HP = "(v) => { const e = document.getElementById('hpcur'); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+SET_COND = "([k, on]) => { const e = document.getElementById('cond-' + k); e.checked = on; e.dispatchEvent(new Event('change', {bubbles: true})); }"
 # The Cast button of a spell row on the Spells page gets the id t-cast. Returns the words on the button.
 MARK_CAST = r"""(name) => { document.querySelectorAll('#t-cast').forEach(e => e.removeAttribute('id'));
   for (const r of document.querySelectorAll('#spells tr')) { const i = r.querySelector('input.sp-name'), s = r.querySelector('td.col-name span[data-card]');
@@ -552,8 +559,36 @@ async def t_conc(pw):
           and badge == "Concentration Faerie Fire" and chip.startswith("Concentrating: Faerie Fire"), (word, pop, a, badge, chip))
     await page.evaluate(MARK_CAST, "Hypnotic Pattern")
     await tap(page, "#t-cast")
+    ask = await page.evaluate(ASK)
     a = await page.evaluate(NUMS)
-    check("conc: a cast of a second concentration spell replaces the first, and the line says that it ended", a["conc"] == "Hypnotic Pattern" and a["slot3u"] == 1 and a["status"].endswith("Concentrating on Hypnotic Pattern. Concentration on Faerie Fire ended"), a)
+    if ask:
+        await tap(page, "#concswap-no")
+    kept = await page.evaluate(NUMS)
+    check("conc: a cast of a second concentration spell asks first: the dialog names both spells, each button is 44 px high or more, and Cancel keeps the first spell and uses no slot",
+          bool(ask) and ask["text"] == "You concentrate on Faerie Fire. A cast of Hypnotic Pattern ends it." and ask["yes"] == "Cast Hypnotic Pattern" and ask["role"] == "dialog" and min(ask["high"]) >= 44
+          and a["slot3u"] == 0 and a["conc"] == "Faerie Fire" and kept["slot3u"] == 0 and kept["conc"] == "Faerie Fire" and await page.evaluate(ASK) is None, (ask, a["slot3u"], kept["conc"], kept["slot3u"]))
+    shut = []
+    for how in ("Escape", "second"):
+        await page.evaluate("document.getElementById('t-cast').click()")
+        await page.wait_for_timeout(150)
+        opened = await page.evaluate(ASK) is not None
+        if how == "Escape":
+            await page.keyboard.press("Escape")
+        else:
+            await page.evaluate("document.getElementById('t-cast').click()")   # a second ask answers the first with Cancel: one dialog stays
+            n = await page.evaluate("document.querySelectorAll('#concswap-modal').length")
+            await page.keyboard.press("Escape")
+            opened = opened and n == 1
+        await page.wait_for_timeout(150)
+        now = await page.evaluate(NUMS)
+        shut.append([how, opened, await page.evaluate(ASK) is None, now["conc"], now["slot3u"]])
+    check("conc: Escape answers Cancel, and a second ask leaves one dialog", all(x[1:] == [True, True, "Faerie Fire", 0] for x in shut), shut)
+    await page.evaluate(MARK_CAST, "Hypnotic Pattern")
+    await tap(page, "#t-cast")
+    if await page.evaluate(ASK):
+        await tap(page, "#concswap-yes")
+    a = await page.evaluate(NUMS)
+    check("conc: after the answer Cast, the second concentration spell replaces the first, and the line says that it ended", a["conc"] == "Hypnotic Pattern" and a["slot3u"] == 1 and a["status"].endswith("Concentrating on Hypnotic Pattern. Concentration on Faerie Fire ended"), a)
     await page.evaluate(MARK_CAST, "Healing Word")
     await tap(page, "#t-cast")
     if await page.evaluate("!!document.getElementById('cast-pop')"):
@@ -571,7 +606,38 @@ async def t_conc(pw):
     a = await damage(3)
     check("conc: 3 damage names DC 10", a["cur"] == "8" and a["status"].endswith("Constitution save, DC 10"), a["status"])
     a = await damage(40)
-    check("conc: damage to 0 hit points names no save: the line says when the spell is lost, and the player ends it", a["cur"] == "0" and a["status"].endswith("You lose concentration on Hypnotic Pattern if you are incapacitated") and a["conc"] == "Hypnotic Pattern", a)
+    bar = await page.evaluate(UNDO_BAR)
+    check("conc: damage to 0 hit points ends the concentration: the line and the Undo bar say so", a["cur"] == "0" and a["status"].endswith("Concentration on Hypnotic Pattern ended at 0 hit points") and a["conc"] == ""
+          and bool(bar) and bar["text"].endswith("(0 hit points)") and "Hypnotic Pattern" in bar["text"], (a, bar))
+    await tap(page, "#undo-btn", 500)
+    back = await page.evaluate(NUMS)
+    await page.evaluate("compute()")
+    check("conc: Undo brings the concentration back at 0 hit points, and it stays through the next compute", back["conc"] == "Hypnotic Pattern" and back["cur"] == "0" and await page.evaluate("concentrationOn()") == "Hypnotic Pattern", back)
+    conds = (("unconscious", "Unconscious"), ("stunned", "Stunned"), ("incapacitated", "Incapacitated"), ("paralyzed", "Paralyzed"), ("petrified", "Petrified"), ("poisoned", ""), ("prone", ""))
+    down = {}
+    for key, _ in conds:
+        await page.evaluate(SET_HP, "8")
+        await page.evaluate("setConcentration('Hypnotic Pattern')")
+        await page.evaluate(SET_COND, [key, True])
+        await page.wait_for_timeout(150)
+        bar = await page.evaluate(UNDO_BAR)
+        down[key] = [await page.evaluate("concentrationOn()"), bar["text"] if bar else ""]
+        if bar:
+            await tap(page, "#undo-btn", 400)
+            down[key].append(await page.evaluate("concentrationOn()"))
+        await page.evaluate(SET_COND, [key, False])
+    check("conc: each condition that incapacitates ends the concentration with its name in the Undo bar, Undo brings it back, and Poisoned and Prone leave it",
+          all(v == (["", "Ended concentration on “Hypnotic Pattern” (" + n + ")", "Hypnotic Pattern"] if n else ["Hypnotic Pattern", ""])
+              for v, n in ((down[k], n) for k, n in conds)), down)
+    await page.evaluate(SET_HP, "8")
+    await page.evaluate("setConcentration('Hypnotic Pattern')")
+    await page.evaluate(SET_HP, "0")
+    await page.wait_for_timeout(150)
+    typed = [await page.evaluate("concentrationOn()"), (await page.evaluate(UNDO_BAR) or {"text": ""})["text"]]
+    await tap(page, "#undo-btn", 400)
+    loaded = await page.evaluate("(() => { const d = JSON.parse(JSON.stringify(collect())); applyAll(d); compute(); return [d.hpcur, concentrationOn()]; })()")
+    check("conc: 0 typed into the hit points field ends it too, and a character that loads at 0 hit points with a concentration keeps it",
+          typed[0] == "" and typed[1].endswith("(0 hit points)") and loaded == ["0", "Hypnotic Pattern"], (typed, loaded))
 
     await tap(page, "#m-badges [data-concoff]")
     bar = await page.evaluate("(() => { const u = document.getElementById('undo-bar'); if (!u) return null; const r = u.getBoundingClientRect(); return {text: u.querySelector('.undo-msg').textContent, above: r.bottom <= document.getElementById('m-nav').getBoundingClientRect().top + 1 && r.height > 0}; })()")
@@ -580,9 +646,14 @@ async def t_conc(pw):
     back = await page.evaluate(NUMS)
     check("conc: a tap on the badge ends it, the Undo bar sits above the tab bar, and Undo brings it back", a["conc"] == "" and bool(bar) and "Ended concentration on" in bar["text"] and "Hypnotic Pattern" in bar["text"] and bar["above"] and back["conc"] == "Hypnotic Pattern", (a["conc"], bar, back["conc"]))
 
+    await tap(page, '#m-nav [data-p="spells"]')
     word = await page.evaluate(MARK_CAST, "Dancing Lights")
     await tap(page, "#t-cast")
+    asked = await page.evaluate(ASK)
+    if asked:
+        await tap(page, "#concswap-yes")
     a = await page.evaluate(NUMS)
+    check("conc: the Concentrate button of a cantrip asks too", bool(asked) and asked["yes"] == "Cast Dancing Lights", asked)
     check("conc: a cantrip with concentration has a Concentrate button, which starts the record and uses no slot",
           word == "Concentrate" and a["conc"] == "Dancing Lights" and a["slot1u"] == back["slot1u"] and a["slot3u"] == back["slot3u"] and a["status"] == "Concentrating on Dancing Lights. Concentration on Hypnotic Pattern ended", (word, a))
     kept = await page.evaluate("""(() => { const d = JSON.parse(JSON.stringify(collect())); endConcentration(); const off = collect(), none = concentrationOn(); applyAll(d); compute();

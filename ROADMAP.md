@@ -124,7 +124,7 @@ Measured at 390 × 664 with a level 5 Lore bard from the sheet's own builder, as
 | The Damage field | 1,499 px (2.3) | one tap on Hit points, on each tab |
 
 - The frame is on for a phone under the Universal theme. It draws its bars and cards from the sheet's fields at run time and moves no sheet element, so ids, compute and print are as they were. The header is 133 px with badges (98 px with none) and the tab bar 57 px, which leaves 474 to 509 of 664 px for content.
-- Concentration is a record of the character, and the character file holds it. A cast starts it, a second such spell replaces it, and damage puts the Constitution save and its DC in the status line. It does not end by itself at 0 hit points.
+- Concentration is a record of the character, and the character file holds it. A cast starts it, a second such spell replaces it, and damage puts the Constitution save and its DC in the status line. Since 2.204.0 it ends by itself at 0 hit points.
 - On a phone, Bonus actions and Reactions hold the spells with that casting time. The test compares both lists with the casting times of the 5etools files.
 - Tap targets follow the 44 px rule of `DESIGN.md` through a pad around each small target, with three stated exceptions (a skill row, a resource box, a badge). On a phone, each card heading of the Core tab holds a real `button`. `tests/test_ux.py axe` now runs all 15 rules on the phone and has no finding.
 - Two fixes: "Saved" replaced the result line of Damage or Heal at once, and each of the 168 spell texts for higher levels showed its label two times.
@@ -165,6 +165,14 @@ The time from the start of a load to the end of init, for the 2.203.0 build with
 - A release before 2.201.1 opens a file in a smaller form with no books. Thus the site must not go back to a release before 2.201.1.
 - The full suite found four checks in `test_saveas.py`, `test_landing.py` and `test_phone.py` that used a file size of more than 10 MB as the sign of a full sheet. Each failed on a file of 7.9 to 8.1 MB. They now compare the number of spells in the block of the file (`spells_in` of `tests/edlib.py`, the outside reader) with the number in the open sheet. A Save that writes no source data is 5.07 MB, and it fails each of the four.
 - Not verified: Safari itself, and a phone. The WebKit of the tests is the Playwright build on macOS, and the CPU that is 4 times slower is the only stand-in for a phone.
+
+### Built in 2.204.0
+- Concentration ends by itself. `concentrationWatch()` runs at the end of each outer `compute()` and compares two states: "0 hit points or a condition with `incap`" now, and the same at the last compute (`_concDown`). Only the step from false to true ends the spell. Thus Undo can bring the spell back while the character stays at 0 hit points, and a character that loads in that state keeps its record (`applyFields` sets `_concDown` to null).
+- The rule source is the Player's Handbook: "You lose concentration on a spell if you are incapacitated or if you die", and the Paralyzed, Petrified, Stunned and Unconscious conditions each include Incapacitated. The sheet reads 0 hit points as unconscious. A table ruling or a Wild Shape form that goes to 0 is the reason for the Undo bar, which names the spell and the cause.
+- The sheet asks before a cast ends a concentration (`concGate`, `askConcSwap`). The question comes before the slot, the level menu and the scroll, so Cancel uses nothing. All five cast paths go through it: the Cast button with one slot level, the level menu, a scroll, the Concentrate button of a cantrip, and the buttons of the phone layout.
+- The phone layout sets `window._castAnchor` only for the time of one click. `onCastClick` reads it before the question and sets it again around `openCastPop`, or the level menu opens at the hidden button of the sheet.
+- `tests/test_phone.py conc` has 20 checks. On 2.203.0 three checks fail (no dialog, a slot used at the first tap, no end at 0 hit points), and the run then stops at an Undo bar that is not there.
+- Not verified: Safari itself, and a phone. Classic shows no part of the concentration record.
 
 ### Saved file and Save (open)
 
