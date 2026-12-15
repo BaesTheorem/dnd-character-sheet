@@ -405,6 +405,7 @@
   .sk-tri[data-state="1"]{background:var(--accent); border-color:var(--accent)}
   .sk-tri[data-state="2"]{background:var(--accent); border-color:var(--accent)}
   .sk-tri[data-state="2"]::after{content:""; position:absolute; inset:3px; border:1.5px solid var(--bg)}
+  .sk-tri[data-half="1"]::before{content:""; position:absolute; left:0; top:0; bottom:0; width:50%; background:var(--accent)}   /* half proficiency (Jack of All Trades): the left half is filled */
   .sk-tri:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   html.mobile .sk-tri{width:20px; height:20px}
   @media print{ #skills .marks, #saves .marks{display:flex} .sk-tri{display:none !important} }
@@ -2692,7 +2693,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.199.1", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.200.0", date:"2026-12-14", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3955,11 +3956,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v697 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v699 (2026-12-14)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.199.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.200.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -3967,6 +3968,14 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v699", semver:"2.200.0", items:[
+      "Jack of All Trades now applies. A bard of level 2 or higher adds half the proficiency bonus, rounded down, to each skill that has no proficiency and to initiative. The box of such a skill is half filled, and the hover text of the number names the feature.",
+      "Remarkable Athlete (Champion, level 7) does the same for Strength, Dexterity and Constitution checks, rounded up, and Kefnet's Blessing for Intelligence checks. When two of these apply to one check, the larger one counts and they do not add up.",
+      "Initiative now includes five subclass features: Rakish Audacity (the Charisma modifier), Tactical Wit and Temporal Awareness (the Intelligence modifier), Dread Ambusher (the Wisdom modifier) and Aura of the Sentinel (the proficiency bonus). A modifier below 0 adds nothing. A Harengon adds the proficiency bonus (Hare-Trigger). The hover text of the initiative number shows each part.",
+      "Groupthink (The Many, a warlock patron of the third-party book The Griffon's Saddlebag, Book 2) adds half the proficiency bonus to Intelligence checks, Perception and Intelligence saves. Its text has no limit to checks without proficiency, so the bonus also applies to a skill that has proficiency.",
+      "A click on an ability modifier rolls the plain check with these bonuses and with an item bonus to ability checks (Stone of Good Luck). The result names what it includes. Before, that roll used the modifier alone.",
+      "If your table rules one of these in a different way, a double-click on the number sets your own value."
+    ]},
     {v:"v697", semver:"2.199.1", items:[
       "Fixed: the Tough feat was applied to characters that do not have it. The sheet looked for the word in the Features text, so a Lizardfolk (\"tough, scaly skin\") and a barbarian with the Bear totem (\"tough enough\") got 2 extra hit points for each level. When such a character opens in this version, its hit point maximum goes down to the correct number, and its current hit points follow if they were higher. A character with the feat keeps the hit points, and so does one with the Wildspacer background, which gives the feat.",
       "Fixed: a character with the Entertainer background got advantage on Deception and Performance, on the sheet and in the dice roller. The routine table of the background has the word Actor, and the sheet read it as the Actor feat.",
@@ -8461,9 +8470,10 @@
         btn.title = on ? "Proficient (click to clear)" : "Not proficient (click to add)";
         return;
       }
-      const s = skillTriState(btn.dataset.key);
+      const s = skillTriState(btn.dataset.key), tot = $("sktot-"+btn.dataset.key), half = (s === 0 && tot && tot.dataset.half) || "";
       btn.dataset.state = String(s);
-      btn.title = s === 2 ? "Expertise — double proficiency (click to clear)" : s === 1 ? "Proficient (click for expertise)" : "Not proficient (click to add)";
+      if(half) btn.dataset.half = "1"; else delete btn.dataset.half;
+      btn.title = s === 2 ? "Expertise: double proficiency (click to clear)" : s === 1 ? "Proficient (click for expertise)" : half ? "Not proficient: half proficiency from " + half + " (click to add)" : "Not proficient (click to add)";
     });
   }
   function cycleSkillTri(key){
@@ -11520,18 +11530,30 @@
     });
     updateHoodTotals();
 
+    const halfSrc = halfProfSources();                        // Jack of All Trades and the like: read one time for each pass
+    const halfTitle = (box, list) => { const on = list.filter(h => h && h.amt);   // the hover text of a number that holds such a bonus
+      if(on.length){ box.title = "Includes " + on.map(h => sgn(h.amt) + " " + h.name + (h.kind ? " (" + h.kind + ")" : "")).join(", "); box.dataset.inc = "1"; }
+      else if(box.dataset.inc){ box.removeAttribute("title"); delete box.dataset.inc; }
+      else return;
+      if("baseTitle" in box.dataset) box.dataset.baseTitle = box.getAttribute("title") || ""; };   // the text that a pinned number gets back when the player reverts it
     ABILITIES.forEach(([k]) => {
-      const st = $("savetot-"+k);
-      st.textContent = (mods[k] == null) ? "" : sgn(mods[k] + ($("savep-"+k).checked ? pbAdd : 0) + ib.sv);
-      if(ib.from.sv.length) st.title = "Includes item bonuses: " + ib.from.sv.join("; "); else if(/^Includes item bonuses/.test(st.title)) st.removeAttribute("title");
+      const st = $("savetot-"+k), hb = halfBonusOf(halfSrc, pbAdd, null, null, k), inc = [];
+      st.textContent = (mods[k] == null) ? "" : sgn(mods[k] + ($("savep-"+k).checked ? pbAdd : 0) + ib.sv + hb.amt);
+      if(ib.from.sv.length) inc.push("item bonuses: " + ib.from.sv.join("; "));
+      if(hb.amt) inc.push(sgn(hb.amt) + " " + hb.name);
+      if(inc.length) st.title = "Includes " + inc.join("; "); else if(/^Includes /.test(st.title)) st.removeAttribute("title");
     });
 
     let perceptionTotal = null;
     SKILLS.forEach(([k,,ab]) => {
-      if(mods[ab] == null){ $("sktot-"+k).textContent = ""; if(k==="perception") perceptionTotal = null; return; }
+      const box = $("sktot-"+k);
+      if(mods[ab] == null){ box.textContent = ""; delete box.dataset.half; halfTitle(box, []); if(k==="perception") perceptionTotal = null; return; }
       const exp = $("ske-"+k).checked, prof = $("skp-"+k).checked;
-      const t = mods[ab] + (exp ? pbAdd*2 : (prof ? pbAdd : 0)) + ib.ck;   // + Stone of Good Luck and the like
-      $("sktot-"+k).textContent = sgn(t);
+      const half = (exp || prof) ? null : halfProfOf(halfSrc, ab, pbAdd), hb = halfBonusOf(halfSrc, pbAdd, ab, k, null);
+      const t = mods[ab] + (exp ? pbAdd*2 : (prof ? pbAdd : (half ? half.amt : 0))) + hb.amt + ib.ck;   // + Stone of Good Luck and the like
+      box.textContent = sgn(t);
+      if(half && half.amt) box.dataset.half = half.name; else delete box.dataset.half;   // syncSkillTri draws the half mark from this
+      halfTitle(box, [half, hb]);
       if(k === "perception") perceptionTotal = t;
     });
     if(typeof syncSkillTri === "function") syncSkillTri();   // repaint the tri-state controls (prof/exp can change via ASI, feats, race)
@@ -11543,7 +11565,9 @@
     const passAdj = (_pcAdv && !_pcDis) ? 5 : (_pcDis && !_pcAdv) ? -5 : 0;
     $("passive").textContent = (perceptionTotal == null) ? "" : (10 + perceptionTotal + (observant ? 5 : 0) + passAdj);
 
-    $("init").textContent = (mods.dex == null) ? "" : sgn(mods.dex + featInitBonus() + ib.ck);   // + Alert etc.; initiative is a Dexterity check, so an item bonus to ability checks applies
+    { const ip = (mods.dex == null) ? null : initProf(halfSrc, pbAdd), fi = (mods.dex == null) ? [] : featureInitParts(mods, pbAdd);
+      $("init").textContent = (mods.dex == null) ? "" : sgn(mods.dex + featInitBonus() + ib.ck + ip.amt + fi.reduce((s, p) => s + p.amt, 0));   // + Alert etc.; initiative is a Dexterity check, so an item bonus to ability checks and half proficiency apply
+      halfTitle($("init"), [ip].concat(fi)); }
 
     // Armor Class: selected armor's base + Dex (per armor type) + AC-bonus items
     {
@@ -16549,6 +16573,60 @@
     if((asiChoices||[]).some(s => s.type === "feat" && (s.feat||"").toLowerCase() === n)) return true;
     const ft = ($("features").value||"").toLowerCase(); if(ft.indexOf(n) < 0) return false;
     return ft.indexOf("you gain the " + n + " feat") >= 0 || featureBlocks().some(b => b.name.toLowerCase().replace(/[.:]+$/, "") === n);
+  }
+  // Half of the proficiency bonus on an ability check that has no proficiency of its own. PHB chapter 7: the bonus is added one time and
+  // halved one time, so the largest source applies and two sources never add up. A source is found by NAME, with the class text as the
+  // fallback for a hand-typed sheet. tests/test_halfprof.py lists the rule texts of every book: a new one goes here and there.
+  function halfProfSources(){
+    const out = [], typed = () => parseClassLevels($("classlevel") ? $("classlevel").value : "");
+    if(hasFeatureNamed("Jack of All Trades") || classLevelNamed("Bard") >= 2) out.push({name:"Jack of All Trades", up:false, abil:null});
+    if(hasFeatureNamed("Remarkable Athlete") || typed().some(c => c.name === "Fighter" && /^champion$/i.test(c.sub||"") && c.level >= 7)) out.push({name:"Remarkable Athlete", up:true, abil:["str","dex","con"]});
+    if(hasFeatureNamed("Kefnet's Blessing")) out.push({name:"Kefnet's Blessing", up:false, abil:["int"]});
+    // Groupthink (The Many, a warlock patron of The Griffon's Saddlebag): "a bonus ... equal to half your proficiency bonus" on
+    // Intelligence checks, Perception and Intelligence saves. It is a bonus of that size and not the proficiency bonus, so it applies with proficiency too.
+    if(hasFeatureNamed("Groupthink") || typed().some(c => c.name === "Warlock" && /^the many$/i.test(c.sub||"") && c.level >= 10)) out.push({name:"Groupthink", up:false, abil:["int"], skills:["perception"], saves:["int"], always:true});
+    return out;
+  }
+  function halfProfOf(srcs, ab, pb){   // {amt, name}: what a check with this ability adds when it has no proficiency
+    let best = {amt:0, name:"", kind:"half proficiency"};
+    (srcs||[]).forEach(s => { if(s.always || (s.abil && s.abil.indexOf(ab) < 0)) return; const a = s.up ? Math.ceil(pb/2) : Math.floor(pb/2); if(a > best.amt) best = {amt:a, name:s.name, kind:"half proficiency"}; });
+    return best;
+  }
+  function halfBonusOf(srcs, pb, ab, skill, save){   // {amt, name}: the sources that apply with or without proficiency. Pass the ability and the skill of a check, or the ability of a save
+    let amt = 0; const names = [];
+    (srcs||[]).forEach(s => { if(!s.always) return;
+      const hit = save ? (s.saves||[]).indexOf(save) >= 0 : ((s.abil||[]).indexOf(ab) >= 0 || (!!skill && (s.skills||[]).indexOf(skill) >= 0));
+      if(hit){ amt += s.up ? Math.ceil(pb/2) : Math.floor(pb/2); names.push(s.name); } });
+    return {amt, name:names.join(", "), kind:"half proficiency"};
+  }
+  // Initiative is a Dexterity check. Hare-Trigger (Harengon) adds the whole bonus, and then no half applies.
+  function initProf(srcs, pb){ return hasFeatureNamed("Hare-Trigger") ? {amt:pb, name:"Hare-Trigger", kind:"proficiency"} : halfProfOf(srcs, "dex", pb); }
+  // A subclass feature that adds an ability modifier or the proficiency bonus to initiative. Four of the five say "you can", so a
+  // negative modifier does not apply. Found by NAME, with the class text as the fallback for a hand-typed sheet.
+  // tests/test_halfprof.py reads the class, the level and the amount of each from the data, and lists every such text of a book.
+  const FEATURE_INIT = [
+    {name:"Rakish Audacity",      add:"cha", cls:"Rogue",   sub:/^swashbuckler$/i,             lvl:3},
+    {name:"Tactical Wit",         add:"int", cls:"Wizard",  sub:/^war(?: magic)?$/i,           lvl:2},
+    {name:"Temporal Awareness",   add:"int", cls:"Wizard",  sub:/^chronurgy(?: magic)?$/i,     lvl:2},
+    {name:"Dread Ambusher",       add:"wis", cls:"Ranger",  sub:/^gloom stalker$/i,            lvl:3},
+    {name:"Aura of the Sentinel", add:"pb",  cls:"Paladin", sub:/^(?:oath of the )?watchers$/i, lvl:7}
+  ];
+  function featureInitParts(mods, pb){   // [{amt, name}]: what such features add to initiative
+    const typed = parseClassLevels($("classlevel") ? $("classlevel").value : ""), out = [];
+    FEATURE_INIT.forEach(f => {
+      if(!hasFeatureNamed(f.name) && !typed.some(c => c.name === f.cls && f.sub.test(c.sub||"") && c.level >= f.lvl)) return;
+      const a = f.add === "pb" ? pb : Math.max(0, mods[f.add] || 0);
+      if(a) out.push({amt:a, name:f.name});
+    });
+    return out;
+  }
+  // What a plain ability check adds to the modifier: half proficiency, and an item bonus to checks (Stone of Good Luck).
+  function abilityCheckExtra(ab){
+    const srcs = halfProfSources(), pb = profBonus() || 0, h = halfProfOf(srcs, ab, pb), f = halfBonusOf(srcs, pb, ab, null, null), ib = itemBonusState(), parts = [];
+    if(h.amt) parts.push(sgn(h.amt) + " " + h.name);
+    if(f.amt) parts.push(sgn(f.amt) + " " + f.name);
+    if(ib.ck) parts.push(ib.from.ck.join(", "));
+    return {amt: h.amt + f.amt + (ib.ck||0), note: parts.join(", ")};
   }
   function equippedPolearm(){ for(let i=0;i<NINV;i++){ const cb=$("invequip-"+i), nm=$("invname-"+i); if(cb && cb.checked && nm && /\b(glaive|halberd|pike|quarterstaff|spear)\b/i.test(nm.value||"")) return true; } return false; }
   // Subclass / feat granted attacks (specs sourced from 5etools). die: fixed | ma (Martial Arts die) | scale [[lvl,"NdM"]].
@@ -22023,7 +22101,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       var mod = e.target.closest('[id^="mod-"]');
       if(mod && mod.classList.contains("mod")){
         var k = mod.id.slice(4), v = parseModText(mod);
-        if(v != null && AB_NAME[k]) d20Roll({ label: AB_NAME[k] + " check", rollType:"Check", mod:v, advKeys:["check"] });
+        if(v != null && AB_NAME[k]){
+          var ex = (typeof abilityCheckExtra === "function") ? abilityCheckExtra(k) : { amt:0, note:"" };   // half proficiency and an item bonus to checks
+          d20Roll({ label: AB_NAME[k] + " check", rollType:"Check", mod:v + ex.amt, advKeys:["check"], sub: ex.note ? "Includes " + ex.note : null });
+        }
         return;
       }
       var sk = e.target.closest('[id^="sktot-"]');

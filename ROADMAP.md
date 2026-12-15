@@ -88,6 +88,27 @@ Found through the phone mockup, whose sample bard showed advantage on two skills
 
 `hasFeatureNamed(name)` now decides: a feat in a slot, a Features block of that name, or a block that gives the feat outright. A character from 2.199.0 gets the correct hit point maximum on load, because the base is computed each pass. `tests/test_named.py` finds each such text in every book (9 today) and puts it on a plain character.
 
+### Built in 2.200.0
+
+Half of the proficiency bonus, and the features that add to initiative. The sheet applied none of these before.
+
+| Rule | Source | What the sheet adds |
+| --- | --- | --- |
+| Jack of All Trades | Bard 2 | half the bonus, rounded down, to each check with no proficiency (skills, initiative, a plain ability check) |
+| Remarkable Athlete | Champion 7 | the same for Strength, Dexterity and Constitution checks, rounded up |
+| Kefnet's Blessing | a race trait of Plane Shift: Amonkhet, by a Features card of that name | the same for Intelligence checks |
+| Hare-Trigger | Harengon | the proficiency bonus to initiative, and then no half |
+| Groupthink | The Many 10, a warlock patron of The Griffon's Saddlebag, Book 2 (a third-party book) | half the bonus to Intelligence checks, Perception and Intelligence saves, with proficiency too |
+| Rakish Audacity, Tactical Wit, Temporal Awareness, Dread Ambusher | Swashbuckler 3, War Magic 2, Chronurgy Magic 2, Gloom Stalker 3 | the Charisma, Intelligence, Intelligence or Wisdom modifier to initiative, when it is above 0 |
+| Aura of the Sentinel | Oath of the Watchers 7 | the proficiency bonus to initiative |
+
+- The first three rules say "that doesn't already include your proficiency bonus", and the Player's Handbook halves the bonus one time for one roll. Thus the largest of them applies to a check and they never add up.
+- A judgment call that no book settles: Groupthink and Aura of the Sentinel give "a bonus equal to" the bonus or half of it and have no such clause. The sheet adds them on top of proficiency, of Hare-Trigger and of Jack of All Trades. A player whose table rules this in a different way pins the number (double-click).
+- The box of a skill with half proficiency is half filled. The hover text of the number, of initiative and of the Intelligence save names each part.
+- A click on an ability modifier rolls the plain check with these bonuses and with an item bonus to ability checks. Before, that roll used the modifier alone.
+- Each rule is found by name (`hasFeatureNamed`), with the class text as the fallback for a hand-typed sheet. `tests/test_halfprof.py` reads the level, the rounding and the checks of each rule from the data, makes 44 characters, and requires that 2.199.1 is wrong for the 30 that a rule changes. Its guard reads every book for a text that halves the proficiency bonus or gives a bonus to initiative. Today 5 features of the 5etools files halve the bonus (4 of them in the shipped data) and 9 give a bonus to initiative (8 in the shipped data), each one in the code or with a reason.
+- Not done: the Foundry export writes a skill as 0, 1 or 2, so a half is not in it. Initiative is, as a number.
+
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
@@ -120,7 +141,6 @@ Found through the phone mockup, whose sample bard showed advantage on two skills
 
 Found on 2026-12-14, with the sample character of the phone mockup (a Lore bard at level 5):
 
-- Half proficiency is not applied. Jack of All Trades (Bard 2) adds half the proficiency bonus, rounded down, to each ability check that does not include the bonus: the skills without proficiency, and initiative. Remarkable Athlete (Champion 7) does the same for Strength, Dexterity and Constitution checks, rounded up. The sample bard shows Intimidation +4 and Initiative +3, where the rule gives +5 and +4.
 - A feat from a background is not applied. 13 backgrounds give a feat through the text of their feature, and the builder has no slot for it: Wildspacer (Tough), Astral Drifter (Magic Initiate), Giant Foundling (Strike of the Giants), Rune Carver (Rune Shaper), Gate Warden and Planar Philosopher (Scion of the Outer Planes), the five Strixhaven students (Strixhaven Initiate), and with a choice Ruined (Alert, Skilled or Tough) and Rewarded (Lucky, Magic Initiate or Skilled). Only the hit points of Wildspacer's Tough apply (`hasFeatureNamed` reads "You gain the Tough feat"). A player with Ruined who chose Tough adds a Features card named Tough.
 - Rules that read the Features text for a phrase: `tests/test_named.py` holds the list (13 phrases, for example "dual wielder" and "agonizing blast"). No other feature of a book holds one of them today. A name that is also an ordinary word must go through `hasFeatureNamed`.
 
