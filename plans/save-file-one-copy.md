@@ -1,6 +1,6 @@
 # A smaller data block in a saved file
 
-Row 7 of the 2026-12-14 audit. This is a plan with measurements. Nothing here is built. It changes the form of the data block in the files that the sheet writes, so it needs a decision first.
+Row 7 of the 2026-12-14 audit. This is a plan with measurements, and the record of what is built. It changes the form of the data block in the files that the sheet writes. The decision for all three releases came on 2026-12-14. Release A is built (2.201.1). Releases B and C are not.
 
 ## Why
 
@@ -111,3 +111,14 @@ The published file and its size, the copy in localStorage, the book files of "Ex
 - The pack and the gzip run on each Save. The table gives their time.
 - Form G is not text. A search in a saved file with a text tool finds no spell name, and a look at the file shows base64.
 - A tool outside this repository that reads the block of a saved file would need the reader. None is known. The integrations read characters only.
+
+## Release A as built (2.201.1, 2026-12-15)
+
+- The reader is `unpackBlock` and `readBlock`, before `bakeSourceData` in the page. Ten places call `readBlock`, not nine: `bakeAllInto` reads the block of its document at two places.
+- `awBakedText` and `bakedTextMap` kept their map before this release, and `init` fills both maps from its one read of the block. That part of the design needed no change.
+- fflate 0.8.4 is in the page as vendored code: the UMD build of the npm package, 34,293 bytes, with the MIT license text in a comment. A function around it hides `module`, `exports` and `define`, so the build sets `window.fflate` in each context. The package file had the checksum that the npm registry gives. A search of the file found no `fetch`, `XMLHttpRequest`, `WebSocket`, `eval` or `Function(`. Its asynchronous functions start a `Worker`, and the sheet calls none of them.
+- `tests/edlib.py` has `read_block`, `unpack_block`, `block_form`, `pack_block` and `with_block`. `pack_block` writes the two smaller forms in Python. The tests give its files to the reader of the page, so the reader has a writer that is not the page's own.
+- `tests/plain_block.sh` is the guard. `.githooks/pre-commit` calls it before the stamps, and it is the one check of the hook that stops a commit.
+- The part `pack` of `tests/test_savefile.py` has 26 checks. The page reads each form to the text of the plain block (SHA-256 in Chromium, the length and two sums in WebKit and Firefox). Each reader of the open file works from each form. A file in form G with no Ancestral Weapons text gets the text of the published file, and "Load the missing book" works in it. A copy in each smaller form updates from a newer build. A 2.199.1 copy updates from this build with its own code, and its new file holds the plain block. The part fails on 2.201.0, and one of its checks shows the cause: 2.201.0 opens a file in form S with no spell.
+- Sizes in that test: the block is 14.89 MB. A copy of the build is 19.8 MB with the plain block, 14.7 MB with form S and 7.8 MB with form G.
+- Nothing writes a smaller form in this release.

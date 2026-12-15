@@ -135,7 +135,7 @@ Measured at 390 × 664 with a level 5 Lore bard from the sheet's own builder, as
 ### Saved file and Save (open)
 
 - A companion's picture from an older build keeps its size (209 KB in the saved copy, on one character). The picture is in the character data and thus in the hash that an import uses to find a copy. If a Save changed its bytes, an old export of that character would import as a second character.
-- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. With each long string stored one time, the block is 9.8 MB, and 2.9 MB after gzip and base64. A Save of a 13-character library goes from 23.4 MB to 18.1 MB or 11.0 MB. The published block must keep its plain form, because an older copy reads it with its own merge. Plan with the measurements and three releases: `plans/save-file-one-copy.md`. It waits for a decision.
+- `_meta.raw` holds a second copy of each book: 7.8 MB of the 14.9 MB data block. With each long string stored one time, the block is 9.8 MB, and 2.9 MB after gzip and base64. A Save of a 13-character library goes from 23.4 MB to 18.1 MB or 11.0 MB. The published block must keep its plain form, because an older copy reads it with its own merge. Plan with the measurements and three releases: `plans/save-file-one-copy.md`. Release A is built (2.201.1): the sheet reads the two smaller forms, and no file holds one yet.
 
 ### Load (open)
 

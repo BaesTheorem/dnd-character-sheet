@@ -351,6 +351,9 @@ Chromium, WebKit and Firefox through Playwright (`pip install playwright`, then
   copy updates from the real site and must open correct. `copy` takes a saved sheet of yours
   (`SHEET_COPY=/path/to/file.html`), updates a copy of it, and searches every character for text the
   repair did not reach. It never writes to the original file.
+- `python3 tests/test_savefile.py`: the saved file. Its part `pack` checks the reader of the smaller
+  forms of the book data, in Chromium, WebKit and Firefox, and that the published file keeps the plain
+  form. `tests/plain_block.sh` is that last check as a script, and the pre-commit hook calls it.
 
 ## Design / longevity rules
 Vanilla HTML/CSS/JS only: no frameworks, no build step, no CDN, no web-fetched fonts (uses the
@@ -360,3 +363,6 @@ block, so the app itself stays clean.
 Visual rules for new screens (type, palette, spacing, the phone layout) are in [`DESIGN.md`](DESIGN.md).
 The six icons of the phone tab bar and Search are paths from Material Symbols, Outlined (Google LLC),
 under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Three libraries are in the page as vendored code, each with its license notice beside it: three.js r147
+and cannon.js 0.6.2 for the 3D dice, and [fflate](https://github.com/101arrowz/fflate) 0.8.4, which reads
+gzip for the smaller form of the book data in a saved file. All three have the MIT license.

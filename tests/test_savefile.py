@@ -1,5 +1,5 @@
 """The saved file, and the work of one load and one recompute (2.198.2). The size of a stored picture (2.199.0).
-    python3 tests/test_savefile.py [index] [save] [portrait] [shrink] [key] [memo] [load] [--build old.html]
+    python3 tests/test_savefile.py [index] [save] [portrait] [shrink] [key] [memo] [load] [pack] [--build old.html]
 index     a file whose baked source index lacks a book still has that book after a rebuild of the sources
 save      the Save file has no copy of the derived index, the rest of its data block is what 2.198.1 wrote, and it opens
 portrait  the open character's picture is in a Save 2 times, and the saved file shows it (Universal and Classic)
@@ -8,6 +8,9 @@ shrink    a large picture is stored at 1024 px on its long side (Chromium and We
 key       the storage key of a file is the value that the old hash loop gives
 memo      a recompute builds each lookup table one time, and gives the same sheet with the memo off
 load      a load parses the data block one time and the roster one time (a saved file, and the plain build)
+pack      the smaller forms of the data block (plans/save-file-one-copy.md): the page reads the plain form, form S and
+          form G to the same block, at each place that reads it, and the build before it (PACK_PREV) reads only the plain
+          form. The outside writer of the two smaller forms is tests/edlib.py
 `--build` runs another build. 2.198.1 (git show 7b6cf68:index.html) must FAIL each part but `key`: the old loop is the
 oracle of that part, so an old build passes it.
 One more part runs only by name, because it needs a file of yours:
@@ -17,17 +20,22 @@ One more part runs only by name, because it needs a file of yours:
 Needs `pip install playwright` and `playwright install chromium`."""
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
 from playwright.async_api import TimeoutError as PwTimeout
 from playwright.async_api import async_playwright
+
+import edlib
+import test_textfix as TF
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "tmp" / "test-out" / "savefile"   # tmp/ is gitignored
@@ -175,6 +183,40 @@ def prev_file():
     if not p.exists():
         p.write_bytes(subprocess.run(["git", "show", f"{PREV}:index.html"], cwd=ROOT, capture_output=True, check=True).stdout)
     return p
+
+
+def git_page(rev, name):
+    """The index.html of the revision `rev`, as a file of the output folder."""
+    p = OUT / name
+    if not p.exists():
+        p.write_bytes(subprocess.run(["git", "show", f"{rev}:index.html"], cwd=ROOT, capture_output=True, check=True).stdout)
+    return p
+
+
+def guard(path):
+    """The exit code of tests/plain_block.sh for a page file: 0 plain, 1 a smaller form, 2 no data block."""
+    return subprocess.run(["bash", str(ROOT / "tests" / "plain_block.sh"), str(path)], cwd=ROOT, capture_output=True, check=False).returncode
+
+
+def hook_commit(block_text):
+    """A commit in a new repository that holds the pre-commit hook, the guard and a small index.html with this data
+    block: (exit code of the commit, number of commits after it). The repository is in the temporary folder of the
+    system, outside this one."""
+    work = Path(tempfile.mkdtemp(prefix="sheet-hook-"))
+    try:
+        (work / "tests").mkdir()
+        (work / ".githooks").mkdir()
+        shutil.copy(ROOT / "tests" / "plain_block.sh", work / "tests" / "plain_block.sh")
+        shutil.copy(ROOT / ".githooks" / "pre-commit", work / ".githooks" / "pre-commit")
+        write(work / "index.html", '<!doctype html><script id="source-data" type="application/json">' + block_text + "</script>\n")
+        git = ["git", "-c", "core.hooksPath=.githooks", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "init", "-q"], cwd=work, capture_output=True, check=True)
+        subprocess.run([*git, "add", "-A"], cwd=work, capture_output=True, check=True)
+        code = subprocess.run([*git, "commit", "-q", "-m", "a test commit"], cwd=work, capture_output=True, check=False).returncode
+        n = subprocess.run(["git", "rev-list", "--all", "--count"], cwd=work, capture_output=True, text=True, check=False).stdout.strip()
+        return code, int(n or 0)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def island(html, name):
@@ -453,7 +495,172 @@ async def t_copy(pw, build):
         shutil.rmtree(work, ignore_errors=True)   # the copies hold a player's characters
 
 
-TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load}
+PACK_PREV = "7a7ee1f"   # 2.201.0, the last release that reads the plain form only
+OLD_COPY = "8a64ff5"    # 2.199.1, an older copy that a player can hold
+
+# What the reader of the page gives for the block of its own file, as the SHA-256 of its JSON text.
+BLOCK_SHA = """async () => { const t = JSON.stringify(readBlock(document.getElementById('source-data'))), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }"""
+# The same text as its length and two sums. This form needs no crypto.subtle, which only a secure context has.
+BLOCK_SUM = """() => { const t = JSON.stringify(readBlock(document.getElementById('source-data'))); let a = 5381, b = 52711;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (Math.imul(a, 33) ^ c) >>> 0; b = (Math.imul(b, 31) + c) >>> 0; }
+  return [t.length, a, b]; }"""
+# The readers of the open file's own block, each one made to read again.
+READERS = """() => { const n = o => Object.keys(o || {}).length, out = {};
+  _awBakedText = null; out.aw = n(awBakedText());
+  _bakedTextMaps = null; out.cond = n(bakedTextMap('conditionText')); out.tce = n(bakedTextMap('tceText'));
+  try { localStorage.removeItem(SOURCES_KEY); localStorage.removeItem(SOURCES_RAW_KEY); } catch (e) {}
+  DATA = {}; reloadSourcesFromStorage(); out.reload = [(DATA.spells || []).length, ((DATA._meta || {}).books || []).length];
+  DATA = {}; clearLoadedBooks(); out.clear = [(DATA.spells || []).length, ((DATA._meta || {}).books || []).length];
+  return out; }"""
+SAFE_STATE = "(() => { try { return {spells: (DATA && Array.isArray(DATA.spells)) ? DATA.spells.length : 0, books: ((DATA && DATA._meta && DATA._meta.books) || []).length}; } catch (e) { return {spells: 0, books: 0, err: String(e)}; } })()"
+ODD = {"a": "\x01x", "b": "\x01\x01y", "c": ["\x010", "\x01" + "z" * 50, "\x01" + "z" * 50], "d": "q" * 60, "e": "q" * 60, "f": {"\x01key": 1}, "g": None, "h": [1, 2.5, True, {"i": "q" * 60}]}
+
+
+def form_files(html, tag, change=None):
+    """Three copies of the page text `html`, with its data block in the plain form, in form S and in form G. The
+    reference writer of tests/edlib.py makes the two smaller forms, so the page's reader has an outside writer."""
+    data = edlib.read_block(html)
+    if change:
+        change(data)
+    plain = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    out = {}
+    for name, text in (("plain", plain), ("S", edlib.pack_block(data)), ("G", edlib.pack_block(data, gz=True))):
+        p = OUT / f"pack-{tag}-{name}.html"
+        write(p, edlib.with_block(html, text))
+        out[name] = p
+    return out, plain
+
+
+async def site(ctx, body):
+    """The two addresses of the published sheet answer with `body` and a build number that is higher than any copy's."""
+    async def serve(route):
+        u = route.request.url
+        if "version.json" in u:
+            await route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"version": "v9999 (2026-12-14)", "semver": "9.9.9", "size": len(body)}))
+        elif u.split("?")[0].endswith("index.html"):
+            await route.fulfill(status=200, content_type="text/html; charset=utf-8", headers={"access-control-allow-origin": "*"}, body=body)
+        else:
+            await route.abort()
+    await ctx.route("https://baestheorem.github.io/**", serve)
+    await ctx.route("https://raw.githubusercontent.com/**", serve)
+
+
+async def t_pack(pw, build):
+    html = read(build)
+    shipped = block(html, "source-data")
+    check("pack: the data block of the build is plain, the form that an older copy reads when it updates", isinstance(shipped, dict) and not ({"$t", "$z", "$d"} & set(shipped)) and isinstance(shipped.get("spells"), list), sorted(shipped)[:6])
+    files, plain = form_files(html, "a")
+    sha = hashlib.sha256(plain.encode("utf-8")).hexdigest()
+    sizes = {k: p.stat().st_size for k, p in files.items()}
+    print(f"     pack: the block is {len(plain.encode()) / 1e6:.2f} MB plain, and the files are {sizes['plain'] / 1e6:.1f} MB (plain), {sizes['S'] / 1e6:.1f} MB (form S) and {sizes['G'] / 1e6:.1f} MB (form G)")
+    for name in ("S", "G"):
+        got = edlib.read_block(read(files[name]))
+        check(f"pack: the Python reader gives the block back from form {name}, character for character", json.dumps(got, ensure_ascii=False, separators=(",", ":")) == plain)
+    codes = {name: guard(p) for name, p in files.items()}
+    check("pack: the guard script passes the build and its plain copy, and refuses the copy in form S and the copy in form G", guard(build) == 0 and codes == {"plain": 0, "S": 1, "G": 1} and guard(ROOT / "VERSION") == 2, codes)
+    hook = {name: hook_commit(text) for name, text in (("plain", '{"spells":[]}'), ("S", '{"$t":[],"$d":{"spells":[]}}'), ("G", '{"$z":"H4sIAAAA"}'))}
+    check("pack: the pre-commit hook makes the commit of a plain block and refuses the commit of form S and of form G", hook["plain"] == (0, 1) and hook["S"][0] != 0 and hook["S"][1] == 0 and hook["G"][0] != 0 and hook["G"][1] == 0, hook)
+    check("pack: a string that starts with U+0001 comes back unchanged (the Python reader, both forms)",
+          edlib.unpack_block(json.loads(edlib.pack_block(ODD))) == ODD and edlib.unpack_block(json.loads(edlib.pack_block(ODD, gz=True))) == ODD and "\x01" not in edlib.pack_block(ODD))
+
+    states, saves, ref = {}, {}, []
+    for name in ("plain", "S", "G"):
+        b, page, errs = await fresh(pw, files[name].as_uri())
+        page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
+        states[name] = await page.evaluate(STATE)
+        got = await page.evaluate(BLOCK_SHA)
+        check(f"pack: the page reads its own block from the {name} form, character for character", got == sha, got)
+        if name == "plain":
+            ref = [await page.evaluate(BLOCK_SUM), states[name]]
+            odd = await page.evaluate("([s, g]) => [unpackBlock(JSON.parse(s)), unpackBlock(JSON.parse(g)), unpackBlock(null), unpackBlock({a: 1})]", [edlib.pack_block(ODD), edlib.pack_block(ODD, gz=True)])
+            check("pack: a string that starts with U+0001 comes back unchanged (the page's reader, both forms), and a plain value passes through", odd == [ODD, ODD, None, {"a": 1}], odd)
+        saves[name] = edlib.read_block(await save_to(page, OUT / f"pack-saved-{name}.html"))
+        r = await page.evaluate(READERS)
+        want = {"aw": len(shipped["awText"]), "cond": len(shipped["conditionText"]), "tce": len(shipped["tceText"]), "reload": [len(shipped["spells"]), len(shipped["_meta"]["books"])], "clear": [len(shipped["spells"]), len(shipped["_meta"]["books"])]}
+        check(f"pack: from the {name} form, the Ancestral Weapons text, the condition text, a reload of the sources and a clear of the loaded books each read the block", r == want and want["aw"] >= 150 and want["cond"] >= 15, (r, want))
+        check(f"pack: the {name} form: no page error", not errs, errs[:2])
+        await b.close()
+    seen = {}
+    for engine in ("webkit", "firefox"):
+        for name in ("S", "G"):
+            b, page, errs = await fresh(pw, files[name].as_uri(), engine=engine)
+            seen[f"{engine} {name}"] = [await page.evaluate(BLOCK_SUM), await page.evaluate(STATE), errs[:1]]
+            await b.close()
+    units = len(plain.encode("utf-16-le")) // 2
+    check("pack: WebKit and Firefox read form S and form G to the text that Chromium reads from the plain form (its length and two sums), with the same books and no page error",
+          ref[0][0] == units and all(v == [*ref, []] for v in seen.values()), (units, ref, seen))
+    check("pack: the S file and the G file open with the same books, spells and homebrew as the plain file", states["S"] == states["plain"] == states["G"] and states["plain"]["spells"] > 400 and states["plain"]["brew"] >= 1, states)
+    check("pack: a Save of the S file and of the G file holds the same data block as a Save of the plain file", saves["S"] == saves["plain"] == saves["G"] and len(saves["plain"]["spells"]) == len(shipped["spells"]), {k: len(v.get("spells") or []) for k, v in saves.items()})
+
+    # the three readers of the published file: a missing book, the Ancestral Weapons text, the update
+    def starve(d):
+        d["awText"] = {}
+    thin, _ = form_files(html, "thin", starve)
+    body = read_bytes(build)
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    ctx = await b.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+    await site(ctx, body)
+    page = await ctx.new_page()
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    await page.goto(thin["G"].as_uri(), wait_until="load", timeout=180000)
+    await ready(page)
+    try:
+        await page.wait_for_function("Object.keys(DATA.awText || {}).length >= 150", timeout=90000, polling=250)
+    except PwTimeout:
+        pass
+    aw = await page.evaluate("({n: Object.keys(DATA.awText || {}).length, one: awText(AW_UPGRADES[0].n).length})")
+    check("pack: a G file with no Ancestral Weapons text gets the text of the published file at open", aw["n"] >= 150 and aw["one"] > 20, aw)
+    full = len(shipped["spells"])
+    got = await page.evaluate("async () => { DATA.spells = DATA.spells.slice(0, 60); _spellIndex = null; await loadMissingBook(); return DATA.spells.length; }")
+    check(f"pack: \"Load the missing book\" in that file brings the {full} spells of the published file back", got == full, got)
+    check("pack: the two repairs give no page error", not errs, errs[:2])
+    await ctx.close()
+    for name in ("S", "G"):
+        dest = OUT / f"pack-updated-{name}.html"
+        await TF.press_update(b, files[name], dest, build=body)
+        ctx = await b.new_context(viewport={"width": 1300, "height": 900})
+        page = await ctx.new_page()
+        await page.goto(dest.as_uri(), wait_until="load", timeout=180000)
+        await ready(page)
+        after = await page.evaluate(STATE)
+        check(f"pack: a copy with form {name} updates from a newer build, and the new file opens with each book", after == states["plain"], (after, states["plain"]))
+        await ctx.close()
+    # an older copy has no reader of the smaller forms: its own merge code reads the block of this build
+    dest = OUT / "pack-updated-old.html"
+    await TF.press_update(b, git_page(OLD_COPY, "pack-old-copy.html"), dest, build=body)
+    made_by = read(dest)
+    ctx = await b.new_context(viewport={"width": 1300, "height": 900})
+    page = await ctx.new_page()
+    await page.goto(dest.as_uri(), wait_until="load", timeout=180000)
+    await ready(page)
+    after = await page.evaluate(STATE)
+    same = await page.evaluate("APP_SEMVER") == re.search(r'const APP_SEMVER = "([^"]*)"', html).group(1)   # pyright: ignore[reportOptionalMemberAccess] - each build has the constant
+    check("pack: a 2.199.1 copy updates from this build with its own code: the new file is this build, it holds the plain block, and it opens with each book and spell",
+          same and edlib.block_form(made_by) == "plain" and after["books"] == len(shipped["_meta"]["books"]) and after["spells"] == len(shipped["spells"]), (same, edlib.block_form(made_by), after))
+    await ctx.close()
+    await b.close()
+
+    # control: the release before has no reader, so it opens a smaller form with no books
+    old_files, _ = form_files(read(git_page(PACK_PREV, "pack-prev.html")), "prev")
+    b = await pw.chromium.launch(headless=True, args=["--mute-audio"])
+    seen = {}
+    for name in ("plain", "S"):
+        ctx = await b.new_context(viewport={"width": 1300, "height": 900})
+        page = await ctx.new_page()
+        await page.goto(old_files[name].as_uri(), wait_until="load", timeout=180000)
+        try:
+            await page.wait_for_function(READY, timeout=45000, polling=200)
+        except PwTimeout:
+            pass
+        seen[name] = await page.evaluate(SAFE_STATE)
+        await ctx.close()
+    await b.close()
+    check("pack: control: 2.201.0 opens its plain file with each book, and the same file in form S with no spell", seen["plain"]["spells"] > 400 and seen["S"]["spells"] == 0, seen)
+
+
+TESTS = {"index": t_index, "save": t_save, "portrait": t_portrait, "shrink": t_shrink, "key": t_key, "memo": t_memo, "load": t_load, "pack": t_pack}
 BY_NAME = {"copy": t_copy}   # needs a file of yours
 
 

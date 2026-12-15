@@ -10,12 +10,24 @@
 #
 # Bump the SemVer by editing the VERSION file: PATCH for fixes, MINOR for features, MAJOR for big changes.
 #
-# Best-effort: never block a commit. Activate in a fresh clone with:
+# Best-effort: the stamps never block a commit. One check does: the data block of index.html must be in the
+# plain form (see below). Activate in a fresh clone with:
 #   git config core.hooksPath .githooks
 set -u
 
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$root" || exit 0
+
+# The published index.html must hold the plain data block. An older copy reads that block with its own code
+# when it updates, and that code reads a smaller form as no data (plans/save-file-one-copy.md). The stamps
+# below add index.html to each commit, so the check reads the file of the working tree.
+if [ -f index.html ] && [ -f tests/plain_block.sh ]; then
+  bash tests/plain_block.sh index.html
+  if [ $? -eq 1 ]; then
+    echo "pre-commit: refused. Put the plain data block back in index.html." >&2
+    exit 1
+  fi
+fi
 
 # This commit's sequence number = existing commits + 1 (0 commits -> v1).
 have="$(git rev-list --count HEAD 2>/dev/null || echo 0)"

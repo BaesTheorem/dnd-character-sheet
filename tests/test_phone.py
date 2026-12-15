@@ -235,6 +235,19 @@ def page_spells() -> list[dict[str, Any]]:
     return json.loads(m.group(1))["spells"]
 
 
+SITE = re.compile(r"^https://(baestheorem\.github\.io|raw\.githubusercontent\.com)/")
+
+
+async def no_update(route):
+    """The answer of the published site in these tests: a build that is older than each build under test. A page of an
+    older build shows the update banner (53 px) when the real site serves a newer build, and each layout check that
+    compares two builds then fails after the next release."""
+    if "version.json" in route.request.url:
+        await route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body='{"version":"v1 (2000-01-01)","semver":"0.0.1","size":1}')
+    else:
+        await route.abort()
+
+
 async def open_char(pw, build: Path | None = None, vp=None, mobile=True, play=True, engine="chromium", device=None, make=True) -> tuple[Any, Any, list[str]]:
     """A page of `build` (default: the working tree) with the sample character: (browser, page, page errors)."""
     if engine == "webkit":
@@ -247,6 +260,7 @@ async def open_char(pw, build: Path | None = None, vp=None, mobile=True, play=Tr
     if engine == "firefox":
         opts.pop("is_mobile", None)   # Firefox refuses the option, and the sheet's phone test reads the width
     ctx = await b.new_context(accept_downloads=True, **opts)
+    await ctx.route(SITE, no_update)
     page = await ctx.new_page()
     errs: list[str] = []
     page.on("pageerror", lambda e: errs.append(str(e)[:300]))
