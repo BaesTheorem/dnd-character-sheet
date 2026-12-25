@@ -59,6 +59,9 @@ SNAP = """() => { const rows = {}; for(let i = 0; i < NATTACKS; i++){ const n = 
   return { chip: b ? b.textContent.trim() : null, pressed: b ? b.getAttribute('aria-pressed') : null, ac: document.getElementById('ac-calc').textContent,
     speed: document.getElementById('speed').value, adv: mk ? mk.title : '', used: document.getElementById('lfused-' + lfIndexByName('Bladesong')).value,
     rows, saved: collect().bladesong === true, status: document.getElementById('status').textContent, undo: (document.querySelector('#undo-bar .undo-msg') || {}).textContent || '' }; }"""
+ASK = """async pick => { document.querySelector('#cond-active [data-bsong]').click(); await new Promise(r => setTimeout(r, 200));
+  const m = document.getElementById('bsong-modal'), text = m ? m.textContent : ''; if(m && pick) document.getElementById('bsong-' + pick).click();
+  await new Promise(r => setTimeout(r, 250)); return {text, open: !!document.getElementById('bsong-modal'), on: bladesongOn, allow: bladesongAllow}; }"""
 CLICK = "async () => { document.querySelector('#cond-active [data-bsong]').click(); await new Promise(r => setTimeout(r, 200)); }"
 
 async def boot(browser, url=URL, **ctx):
@@ -107,23 +110,26 @@ async def main():
         await page.evaluate("() => { manualScores.int = 8; compute(); }"); low0 = await page.evaluate(SNAP)
         await page.evaluate(CLICK); low = await page.evaluate(SNAP)
         check(f"Intelligence 8: the bonus is the minimum, +{R['min']}", int(low["ac"]) == int(low0["ac"]) + R["min"] and low["used"] == "2", (low0["ac"], low["ac"]))
-        await page.evaluate(CLICK); await page.evaluate(CLICK); none = await page.evaluate(SNAP)
-        check("no use left: it does not start", none["pressed"] == "false" and "no use is left" in none["status"], none)
+        await page.evaluate(CLICK); q = await page.evaluate(ASK, "no"); none = await page.evaluate(SNAP)
+        check("no use left: the sheet asks, and Cancel leaves it off", "No use is left" in q["text"] and not q["on"] and not q["open"] and none["pressed"] == "false", (q, none))
         # down: 0 hit points ends it, and Undo brings it back
         await page.evaluate("() => { manualScores.int = 16; document.getElementById('lfused-' + lfIndexByName('Bladesong')).value = ''; compute(); }")
         await page.evaluate(CLICK)
         await page.evaluate("() => { document.getElementById('hp-delta').value = '99'; applyHpDelta(false); }")
         down = await page.evaluate(SNAP)
         check("0 hit points ends it, with Undo", down["pressed"] == "false" and "Ended Bladesong (0 hit points)" in down["undo"], down)
-        no = await page.evaluate("async () => { document.querySelector('#cond-active [data-bsong]').click(); await new Promise(r => setTimeout(r, 200)); return [bladesongOn, document.getElementById('status').textContent]; }")
-        check("at 0 hit points it does not start", no[0] is False and "0 hit points" in no[1], no)
+        no = await page.evaluate(ASK, "no")
+        check("at 0 hit points the sheet asks, and Cancel leaves it off", "0 hit points" in no["text"] and not no["on"], no)
         await page.evaluate("() => { document.getElementById('hpcur').value = '20'; document.getElementById('lfused-' + lfIndexByName('Bladesong')).value = ''; compute(); }")
         # shield: ends it and blocks a start
         await page.evaluate(CLICK); await page.evaluate(ADD, "Shield"); sh = await page.evaluate(SNAP)
         check("a shield ends it", sh["pressed"] == "false" and "Bladesong ended: a shield" in sh["status"], sh)
-        await page.wait_for_timeout(2500)   # the queued save of the equip click writes "Saved" on the status line
-        sh2 = await page.evaluate("() => { document.querySelector('#cond-active [data-bsong]').click(); return (" + SNAP + ")(); }")
-        check("with a shield it does not start", sh2["pressed"] == "false" and sh2["used"] == "1" and "cannot start" in sh2["status"], sh2)
+        q = await page.evaluate(ASK, "no"); sh2 = await page.evaluate(SNAP)
+        check("with a shield the sheet asks, and Cancel spends no use", "A shield is equipped" in q["text"] and sh2["pressed"] == "false" and sh2["used"] == "1", (q, sh2))
+        q = await page.evaluate(ASK, "yes"); await page.evaluate("compute()"); sh3 = await page.evaluate(SNAP)
+        check("Start it anyway: it runs with the shield on and stays on", q["on"] and q["allow"] == "a shield" and sh3["pressed"] == "true" and sh3["used"] == "2", (q, sh3))
+        await page.evaluate("() => { const d = collect(); bladesongOn = false; bladesongAllow = ''; applyAll(d); compute(); }"); sh4 = await page.evaluate(SNAP)
+        check("load: the ruling comes back with the state", sh4["pressed"] == "true", sh4)
         check("no page error (level 6)", not errs, errs)
         await page.context.close()
 

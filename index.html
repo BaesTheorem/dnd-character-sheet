@@ -2926,7 +2926,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.205.0", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.205.1", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4220,11 +4220,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v706 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v707 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.205.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.205.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4232,6 +4232,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v707", semver:"2.205.1", items:[
+      "Bladesong: when a rule stops the start, the sheet now asks. Before, a click on \"Start Bladesong\" with medium armor (Elven Chain, for example), heavy armor or a shield equipped, with no use left, or at 0 hit points only wrote a short line in the status bar, and the control looked dead. The dialog names each rule in the way, and \"Start it anyway\" starts the Bladesong for a ruling of your table. Armor that you kept on this way does not end it."]},
     {v:"v706", semver:"2.205.0", items:[
       "Bladesong now has an on and off control. A Bladesinger sees a \"Start Bladesong\" chip in the Conditions box of the Combat card, and a badge in the top bar on a phone. A start uses one use in Limited Features. While the Bladesong runs, the sheet adds the Intelligence modifier (minimum 1) to AC, adds 10 feet to the walking speed, marks advantage on Acrobatics and names the bonus on a concentration save in the damage line. From wizard level 14, Song of Victory adds the same number to the damage of melee weapon rows.",
       "The Bladesong ends when you click the chip, at a short or long rest, at 0 hit points or an incapacitating condition (with Undo), and when you equip medium armor, heavy armor or a shield. It does not start in those cases or with no use left. The sheet does not see an attack with two hands and keeps no clock for the 1 minute, so end it yourself then. The Classic theme has no Conditions box, so it has no control."]},
@@ -6095,6 +6097,7 @@
   let asiFeatsAdded = {};                      // feat names already written to the Features page (avoid dupes)
   let inspState = false;
   let concSpell = "";                          // the spell the character concentrates on ("" = none); see setConcentration
+  let bladesongAllow = "";                     // the armor or shield that the player kept on at the start, a ruling of the table (setBladesong)
   let bladesongOn = false;                     // the Bladesong runs (Wizard, Bladesinging); see setBladesong
   let _concDown = null;                        // was the character at 0 hit points or incapacitated at the last compute? null: just loaded (concentrationWatch)
   let hitDieFaces = null;                      // class hit-die size (e.g. 8) → Hit Dice box shows "1d8+CON"
@@ -11860,23 +11863,48 @@
     const mx = String(($("lfmax-"+i)||{}).value || "").trim(); if(!/^\d+$/.test(mx)) return null;
     return {i, max: +mx, used: Math.max(0, num(($("lfused-"+i)||{}).value, 0))};
   }
+  function askBladesong(why){   // a rule stops the start. The sheet says which one and lets the table decide. A Promise of true (start it) or false
+    return new Promise(resolve => {
+      if(askBladesong._done) askBladesong._done(false);   /* a second ask answers the first with Cancel */
+      const m = document.createElement("div"); m.className = "modal open noprint"; m.id = "bsong-modal"; m.dataset.transient = "1";
+      m.innerHTML = `<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="bsong-title" style="max-width:440px">`
+        + `<div class="modal-head"><h2 id="bsong-title">Start the Bladesong?</h2></div>`
+        + `<div class="modal-body"><p style="margin:0">By the rules it cannot start now:</p><ul style="margin:8px 0 0; padding-left:20px">${why.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`
+        + `<div class="modal-foot"><button type="button" class="btn" id="bsong-no">Cancel</button><button type="button" class="btn primary" id="bsong-yes">Start it anyway</button></div></div>`;
+      document.body.appendChild(m);
+      const done = v => { document.removeEventListener("keydown", onKey, true); m.remove(); if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock(); resolve(v); };
+      const onKey = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); done(false); } };
+      askBladesong._done = v => { askBladesong._done = null; done(v); };
+      document.addEventListener("keydown", onKey, true);
+      m.addEventListener("mousedown", e => { if(e.target === m) done(false); });
+      $("bsong-no").addEventListener("click", () => askBladesong._done(false));
+      $("bsong-yes").addEventListener("click", () => askBladesong._done(true));
+      if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock();
+      $("bsong-no").focus();
+    });
+  }
   function setBladesong(on){
     if(!hasBladesong() || !!on === bladesongOn) return;
-    if(!on){ bladesongOn = false; save(); compute(); flashStatus("Bladesong ended", 2600); return; }
-    const stop = bladesongBlock(), down = downReason(), r = bladesongUses();
-    if(stop){ flashStatus("Bladesong cannot start: " + stop + " is equipped", 6000); return; }
-    if(down){ flashStatus("Bladesong cannot start: " + down, 6000); return; }
-    if(r && r.used >= r.max){ flashStatus("Bladesong cannot start: no use is left (" + r.max + " of " + r.max + " used in Limited Features)", 6000); return; }
-    const u = undoPoint("Started Bladesong");
-    if(r) $("lfused-" + r.i).value = String(r.used + 1);
-    bladesongOn = true; save(); compute(); offerUndo(u);
+    if(!on){ bladesongOn = false; bladesongAllow = ""; save(); compute(); flashStatus("Bladesong ended", 2600); return; }
+    const stop = bladesongBlock(), down = downReason(), r = bladesongUses(), why = [];
+    if(stop) why.push((stop === "a shield" ? "A shield" : stop) + " is equipped. The feature needs no medium armor, no heavy armor and no shield.");
+    if(down) why.push("The character cannot act: " + down + ".");
+    if(r && r.used >= r.max) why.push("No use is left: " + r.max + " of " + r.max + " used in Limited Features.");
+    if(why.length){ askBladesong(why).then(ok => { if(ok) startBladesong(stop); }); return; }
+    startBladesong("");
+  }
+  function startBladesong(allow){   // allow: the armor or shield that stays on by a ruling of the table. bladesongArmorWatch then leaves it
+    if(bladesongOn) return;
+    const r = bladesongUses(), u = undoPoint("Started Bladesong");
+    if(r && r.used < r.max) $("lfused-" + r.i).value = String(r.used + 1); else r && (r.used = r.max - 1);
+    bladesongAllow = allow || ""; bladesongOn = true; save(); compute(); offerUndo(u);
     const b = sgn(bladesongBonus());
     flashStatus("Bladesong: " + b + " AC, +10 ft speed, advantage on Acrobatics, " + b + " on concentration saves" + (hasSongOfVictory() ? ", " + b + " melee weapon damage" : "") + (r ? ". " + (r.max - r.used - 1) + " of " + r.max + " uses left" : ""), 7000);
   }
   function bladesongArmorWatch(){   // compute calls this after each outer pass. Gives the line for the status bar, or ""
     if(!bladesongOn) return "";
-    const stop = bladesongBlock(); if(!stop) return "";
-    bladesongOn = false;
+    const stop = bladesongBlock(); if(!stop || stop === bladesongAllow) return "";
+    bladesongOn = false; bladesongAllow = "";
     return "Bladesong ended: " + stop + " is equipped";
   }
   // A passive score: 10 + the check total. Observant adds 5 to Perception and to Investigation. Advantage or
@@ -11908,7 +11936,7 @@
     _concDown = !!why;
     if(was !== false || !why || !(concSpell || bladesongOn)) return null;   // the Bladesong "ends early if you are incapacitated"
     const u = undoPoint((concSpell ? undoLabel(concSpell, "Ended concentration on") + (bladesongOn ? " and Bladesong" : "") : "Ended Bladesong") + " (" + why + ")");
-    concSpell = ""; bladesongOn = false;
+    concSpell = ""; bladesongOn = false; bladesongAllow = "";
     return u;
   }
   // A cast of a concentration spell ends the one that runs. The sheet asks first, before the cast uses a slot or a scroll.
@@ -12506,7 +12534,7 @@
     if(simOf) data.simOf = simOf;   // keep the parent link so the Manager keeps nesting this Simulacrum under its source
     data.createdAt = createdAt || (createdAt = Date.now());   // stamp creation time on first save; preserved thereafter
     data.inspiration = inspState;
-    if(bladesongOn) data.bladesong = true;   // absent while the Bladesong does not run
+    if(bladesongOn) data.bladesong = bladesongAllow || true;   // absent while the Bladesong does not run
     if(concSpell) data.concentration = concSpell;   // absent when the character holds no spell
     data.genMode = genMode;
     data.rolledArray = rolledArray;
@@ -12590,7 +12618,8 @@
   }
   function applyFields(data){                 // restores data-save fields + inspiration + concentration
     concSpell = (data && typeof data.concentration === "string") ? data.concentration : ""; _concDown = null;
-    bladesongOn = !!(data && data.bladesong === true);
+    bladesongOn = !!(data && (data.bladesong === true || (typeof data.bladesong === "string" && data.bladesong)));
+    bladesongAllow = (bladesongOn && typeof data.bladesong === "string") ? data.bladesong : "";
     if(!data) return;
     document.querySelectorAll("[data-save]").forEach(el => {
       if(!(el.id in data)) return;
@@ -19640,7 +19669,7 @@
 
     function takeShortRest(){
       const feats = restGatherFeatures("short"), hp0 = restHp();
-      bladesongOn = false;   // a rest is longer than the 1 minute of a Bladesong
+      bladesongOn = false; bladesongAllow = "";   // a rest is longer than the 1 minute of a Bladesong
       let pact = false;
       feats.reset.forEach(f => { const el = $("lfused-" + f.i); if(el) el.value = ""; });
       restState.log.push(feats.reset.length
@@ -19679,7 +19708,7 @@
 
     function takeLongRest(){
       const feats = restGatherFeatures("long"), hd = restHdInfo();
-      bladesongOn = false;
+      bladesongOn = false; bladesongAllow = "";
       // Reduce exhaustion by one level (RAW: a long rest with food/drink). Done FIRST so dropping below level 4 un-halves
       // Max HP before the heal-to-full reads it.
       let exhReducedTo = null;
