@@ -163,10 +163,43 @@ async def run(browser):
     check("control: the last release has no hand pickers", await page.evaluate("() => !document.getElementById('hand-main') && typeof effHands === 'undefined'"))
     await ctx.close()
 
+PREV_DUP = "a74fdb1"   # 2.205.1, the last build where two rows of one weapon shared one Equip state
+DUP = """async () => { document.getElementById('classlevel').value = 'Fighter 5'; compute();
+  addInvItem('Dagger'); addInvItem('Handaxe'); let a=-1,b=-1;
+  for(let k=0;k<NINV;k++){ const n=document.getElementById('invname-'+k); if(n.value==='Dagger') a=k; if(n.value==='Handaxe') b=k; }
+  const n=document.getElementById('invname-'+b); n.value='Dagger'; n.dispatchEvent(new Event('input',{bubbles:true})); n.dispatchEvent(new Event('change',{bubbles:true}));
+  const w=()=>new Promise(r=>setTimeout(r,200)), st=()=>[document.getElementById('invequip-'+a).checked, document.getElementById('invequip-'+b).checked, [...Array(NATTACKS).keys()].filter(i=>document.getElementById('atkname-'+i).value==='Dagger').length], out=[];
+  await w(); out.push(st());
+  document.getElementById('invequip-'+a).click(); await w(); out.push(st());
+  document.getElementById('invequip-'+b).click(); await w(); out.push(st());
+  document.getElementById('invequip-'+a).click(); await w(); out.push(st());
+  const d=collect(); applyAll(d); compute(); await w(); out.push(st());
+  document.getElementById('invequip-'+b).click(); await w(); out.push(st());
+  return out; }"""
+
+async def dup_rows(browser):
+    """Two inventory rows of the same weapon: each has its own Equip box, and the Attacks row stays while one is equipped."""
+    want = [[False, False, 0], [True, False, 1], [True, True, 1], [False, True, 1], [False, True, 1], [False, False, 0]]
+    ctx, page, errs = await boot(browser)
+    got = await page.evaluate(DUP)
+    check("two rows of one weapon: each Equip box is its own (equip A, equip B, clear A, save and load, clear B)", got == want and not errs, (got, errs))
+    await ctx.close()
+    out = Path(tempfile.gettempdir()) / f"sheet-{PREV_DUP}.html"
+    if not out.exists():
+        out.write_bytes(prev_bytes(PREV_DUP))
+    ctx, page, errs = await boot(browser, out.as_uri())
+    old = await page.evaluate(DUP)
+    check("control: 2.205.1 changes both boxes together", old[1][:2] == [True, True], old)
+    await ctx.close()
+
+def prev_bytes(rev):
+    return subprocess.run(["git", "show", f"{rev}:index.html"], cwd=ROOT, capture_output=True, check=True).stdout
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--mute-audio"])
         await run(b)
+        await dup_rows(b)
         await b.close()
     print("FAILED: " + ", ".join(fails) if fails else "all passed")
     sys.exit(1 if fails else 0)

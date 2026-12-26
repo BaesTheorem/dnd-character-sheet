@@ -2926,7 +2926,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.205.1", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.205.2", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4220,11 +4220,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v707 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v708 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.205.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.205.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4232,6 +4232,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v708", semver:"2.205.2", items:[
+      "Inventory: two rows of the same weapon (two +1 Daggers, for example) now have separate Equip boxes. Before, a click on one box changed both. The Attacks row stays while one of the rows is equipped. In a file from an older version both rows can show as equipped: clear the box of the one that is not in use."]},
     {v:"v707", semver:"2.205.1", items:[
       "Bladesong: when a rule stops the start, the sheet now asks. Before, a click on \"Start Bladesong\" with medium armor (Elven Chain, for example), heavy armor or a shield equipped, with no use left, or at 0 hit points only wrote a short line in the status bar, and the control looked dead. The dialog names each rule in the way, and \"Start it anyway\" starts the Bladesong for a ruling of your table. Armor that you kept on this way does not end it."]},
     {v:"v706", semver:"2.205.0", items:[
@@ -13299,7 +13301,7 @@
     if(qm) refreshRowWeight(qm[1]);
     const wm = t.id && t.id.match(/^invwt-(\d+)$/);                     // editing the box sets the line total → derive per-item weight
     if(wm){ const i = wm[1], tot = parseFloat(t.value); setRowUnit(i, isNaN(tot) ? null : tot / rowQty(i)); }
-    if(t.classList.contains("invequip")){ const nm = $("invname-"+t.dataset.r).value; if(weaponByName(nm)) setWeaponActive(nm, t.checked); }   // Equipped weapon → Attacks; armor/attune equip is read by the pickers
+    if(t.classList.contains("invequip")){ const nm = $("invname-"+t.dataset.r).value; if(weaponByName(nm)) setWeaponActive(nm, t.checked || invNameEquipped(nm)); }   /* a second row of the same weapon keeps the Attacks row */   // Equipped weapon → Attacks; armor/attune equip is read by the pickers
     if(t.classList.contains("ab-score"))      manualScores[t.dataset.ab] = t.value;
     else if(t.classList.contains("ab-base")){ baseVals[t.dataset.ab] = (t.value === "" ? null : num(t.value)); refreshArraySelects(); }
     else if(t.classList.contains("ab-bonus")) bonusVals[t.dataset.cat][t.dataset.ab] = num(t.value,0);
@@ -17293,8 +17295,14 @@
       } else { delete nm.dataset.atkmode; delete $(dId).dataset.thrown; }
     }
   }
+  function invNameEquipped(name){   // is a row with this name equipped? Two rows of one weapon share one Attacks row
+    const lc = String(name||"").trim().toLowerCase(); if(!lc) return false;
+    for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(cb && cb.checked && nm && (nm.value||"").trim().toLowerCase() === lc) return true; }
+    return false;
+  }
   function refreshEquipToggles(){             // show the Equipped box ONLY where equipping does something
-    const active = new Set();
+    const active = new Set(), wOn = new Set(), wSeen = new Set();   // wOn: weapon names with an equipped row. Each row keeps its own box
+    for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(cb && cb.checked && nm) wOn.add((nm.value||"").trim().toLowerCase()); }
     for(let i=0;i<NATTACKS;i++){ const el = $("atkname-"+i); if(el && el.dataset.weapon) active.add(el.dataset.weapon.toLowerCase()); }
     // equipping matters for: weapons (→ Attacks), armor / AC-bonus items (→ AC), attunement items, spell-bonus items,
     // and charged items (→ Limited Features). Consumables (potions/scrolls/ammo) and otherwise-inert items get no box.
@@ -17304,7 +17312,9 @@
       const eq = !!w || !!armorByName(name) || aset.has(lc) || (lc in acm) || (lc in sbm) || (name in itext) || shieldBonus(name) > 0;
       cb.style.display = eq ? "" : "none";
       if(!eq) cb.checked = false;                 // not equippable → no box, not equipped
-      else if(w) cb.checked = active.has(lc);     // weapons: equipped ⇔ present in the Attacks table
+      else if(w){                                 // weapons: no Attacks row = no row equipped. An Attacks row with no box (the builder, an older file) takes the first row of that name
+        if(!active.has(lc)) cb.checked = false; else if(!wOn.has(lc) && !wSeen.has(lc)) cb.checked = true;
+        wSeen.add(lc); }
       // armor / AC / attunement / spell-bonus / charged items keep their user-set checked state (persisted)
     }
   }
