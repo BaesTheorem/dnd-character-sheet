@@ -2926,7 +2926,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.205.2", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.206.0", date:"2026-12-25", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4220,11 +4220,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v708 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v709 (2026-12-25)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.205.2";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.206.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4232,6 +4232,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v709", semver:"2.206.0", items:[
+      "Rage now has an on and off control, like the Bladesong. A Barbarian sees a \"Start Rage\" chip in the Conditions box of the Combat card, and a badge in the top bar on a phone. A start uses one use in Limited Features and ends concentration. While the Rage runs, Athletics and the Strength save show the advantage mark, melee attack rows that use Strength hold the Rage Damage in the number, and Defenses shows the resistance to bludgeoning, piercing and slashing. Before, the advantage marks and the resistance showed at all times.",
+      "The Rage ends when you click the chip, at a rest, and at 0 hit points or the Unconscious condition (with Undo). With heavy armor, with no use left or at 0 hit points the sheet asks before a start. The sheet does not see a turn with no attack and keeps no clock for the 1 minute.",
+      "Bladesong: the Defenses box showed the \"advantage on Acrobatics\" chip while the Bladesong was off and hid it while it ran. The chip is now gone while the Bladesong is off. While it runs, the mark is on the Acrobatics line."]},
     {v:"v708", semver:"2.205.2", items:[
       "Inventory: two rows of the same weapon (two +1 Daggers, for example) now have separate Equip boxes. Before, a click on one box changed both. The Attacks row stays while one of the rows is equipped. In a file from an older version both rows can show as equipped: clear the box of the one that is not in use."]},
     {v:"v707", semver:"2.205.1", items:[
@@ -5961,7 +5965,10 @@
       const traitsForScan = (ro.traits||[]).filter(t => !/^integrated protection\b/i.test((t.name||"").trim()));
       scanDefenses(traitsForScan.map(t=>`${t.name}. ${t.text||""}`).join("\n\n")).forEach(l => { if(/draconic ancestry|damage type associated/i.test(l)) return; add(l, rn); });
     }
+    if(rageActive()) add("Resistance: bludgeoning, piercing, slashing", "Rage");
     featureBlocks().forEach(b => { if(/^integrated protection\b/i.test((b.name||"").trim())) return;   // its Stealth disadv is a mode option, applied live via featureAdvEntries
+      { const tk = (b.name||"").trim().toLowerCase().replace(/[.:]+$/, "");   // the text of a started-and-ended feature says what it gives WHILE it runs: no chip while it is off (Rage has its own line above, and its marks are on the rolls)
+        if(tk === "rage" && togHas("rage")) return; if(TOGGLES[tk] && togHas(tk) && !togActive(tk)) return; }
       scanDefenses(`${b.name}. ${b.text||""}`).forEach(l => add(l, b.name)); });
     { const runes = (typeof optFeats !== "undefined" ? optFeats : []).filter(x => x.type === "Rune").map(x => (x.name||"").toLowerCase());   // Rune Knight rune passives
       if(runes.includes("hill rune")){ add("Resistance: poison", "Hill Rune"); add("Adv. on saves vs. being poisoned", "Hill Rune"); }
@@ -6099,8 +6106,8 @@
   let asiFeatsAdded = {};                      // feat names already written to the Features page (avoid dupes)
   let inspState = false;
   let concSpell = "";                          // the spell the character concentrates on ("" = none); see setConcentration
-  let bladesongAllow = "";                     // the armor or shield that the player kept on at the start, a ruling of the table (setBladesong)
-  let bladesongOn = false;                     // the Bladesong runs (Wizard, Bladesinging); see setBladesong
+  let togState = {};                           // the started features (TOGGLES): key -> true, or the armor that stays on by a ruling of the table
+  let _togDown = {};                           // key -> was the character down for that feature at the last compute? no key: just loaded (toggleDownEdges)
   let _concDown = null;                        // was the character at 0 hit points or incapacitated at the last compute? null: just loaded (concentrationWatch)
   let hitDieFaces = null;                      // class hit-die size (e.g. 8) → Hit Dice box shows "1d8+CON"
   let speedBase = null;                        // base walking speed; Speed box shows the modified value, base shown only while focused
@@ -11841,73 +11848,109 @@
   // cast replaces it, because a character concentrates on one spell at a time. It ends when the player removes the
   // chip. Damage names the save and its DC, and the sheet does not roll it. concentrationWatch ends the record at 0 hit points.
   function concentrationOn(){ return concSpell; }
-  // ---- Bladesong (Wizard, Bladesinging): a state that the player starts and ends. While it runs the sheet adds the
-  // Intelligence modifier (minimum 1) to AC, 10 feet to the walking speed, advantage on Acrobatics, the bonus on the
-  // concentration save in the damage line, and at wizard level 14 the Song of Victory damage on melee weapon rows.
-  // A start uses one use of the Limited Features row. It ends from the chip, at a rest, when the character goes down
-  // (concentrationWatch), and when medium armor, heavy armor or a shield goes on (bladesongArmorWatch). The sheet
-  // does not see an attack made with two hands, and it keeps no clock for the 1 minute.
-  function hasBladesong(){ return passMemo("bsHas", () => hasFeatureNamed("Bladesong") || hasSubclassLvl(/wizard/i, /bladesing/i, 2)); }
-  function hasSongOfVictory(){ return passMemo("bsSov", () => hasFeatureNamed("Song of Victory") || hasSubclassLvl(/wizard/i, /bladesing/i, 14)); }
-  function bladesongActive(){ return bladesongOn && hasBladesong(); }
-  function bladesongBonus(){ return Math.max(1, modOf("int") || 0); }
-  function bladesongBlock(){   // "" or what stops it: the feature needs no medium armor, no heavy armor and no shield
+  // ---- Features that the player starts and ends: Bladesong (Wizard, Bladesinging) and Rage (Barbarian). TOGGLES has one
+  // entry for each, and togState holds what runs: true, or the name of the armor that the player kept on by a ruling
+  // of the table. A start uses one use of the Limited Features row `row`. Each ends from its chip, at a rest, and
+  // when the character goes down (concentrationWatch, with Undo). The effects read bladesongActive() and rageActive().
+  //   Bladesong: Intelligence modifier (minimum 1) on AC, 10 feet of walking speed, advantage on Acrobatics, the bonus
+  //     on the concentration save in the damage line, and from wizard level 14 the Song of Victory damage on melee rows.
+  //     Medium armor, heavy armor or a shield ends it (toggleArmorWatch).
+  //   Rage: advantage on Strength checks and saves, the Rage Damage on melee rows that use Strength, resistance to
+  //     bludgeoning, piercing and slashing. Heavy armor does not end it, it stops the benefits. A start ends concentration.
+  // The sheet does not see a two-handed attack or a turn with no attack, and it keeps no clock for the 1 minute.
+  function armorBlock(types, shield){   // the worn armor of one of these types, or a shield: {what, shield} or null
     const a = armorByName((($("armorsel")||{}).value) || "");
-    if(a && (a.type === "MA" || a.type === "HA")) return a.name;
-    return hasEquippedShield() ? "a shield" : "";
+    if(a && types.includes(a.type)) return {what: a.name};
+    return (shield && hasEquippedShield()) ? {what: "a shield", shield: true} : null;
   }
   function downReason(){   // "" or why the character cannot act: 0 hit points, or a condition that incapacitates
     const raw = ($("hpcur")||{}).value, c = CONDITIONS.find(c => c.eff && c.eff.incap && ($("cond-" + c.k)||{}).checked);
     return (raw !== "" && raw != null && num(raw, 1) <= 0) ? "0 hit points" : c ? c.name : "";
   }
-  function bladesongUses(){   // the Limited Features row of the feature: {i, max, used}, or null with no row or no number in it
-    const i = lfIndexByName("Bladesong"); if(i < 0) return null;
+  function unconsciousReason(){ const raw = ($("hpcur")||{}).value; return (raw !== "" && raw != null && num(raw, 1) <= 0) ? "0 hit points" : ($("cond-unconscious")||{}).checked ? "Unconscious" : ""; }
+  function bladesongBonus(){ return Math.max(1, modOf("int") || 0); }
+  function rageDamage(){ const l = classLevelNamed("Barbarian") || 1; return l < 9 ? 2 : l < 16 ? 3 : 4; }   // the Rage Damage column of the class table
+  function rageWeapon(w){ return !!(w && w.melee && weaponAtkAbility(w) === "str"); }   // "a melee weapon attack using Strength"
+  const TOGGLES = {
+    bladesong: {name:"Bladesong", row:"Bladesong", armorEnds:true,
+      has: () => hasFeatureNamed("Bladesong") || hasSubclassLvl(/wizard/i, /bladesing/i, 2),
+      block: () => { const b = armorBlock(["MA", "HA"], true); return b && {what: b.what, why: (b.shield ? "A shield" : b.what) + " is equipped. The feature needs no medium armor, no heavy armor and no shield."}; },
+      down: downReason,   // "It ends early if you are incapacitated"
+      effects: () => { const b = sgn(bladesongBonus()); return b + " AC, +10 ft speed, advantage on Acrobatics, " + b + " on concentration saves" + (hasSongOfVictory() ? ", " + b + " melee weapon damage" : ""); }},
+    rage: {name:"Rage", row:"Rage", armorEnds:false, endsConc:true,
+      has: () => classLevelNamed("Barbarian") >= 1 || hasFeatureNamed("Rage"),
+      block: () => { const b = armorBlock(["HA"], false); return b && {what: b.what, why: b.what + " is equipped. A rage gives its benefits only with no heavy armor."}; },
+      down: unconsciousReason,   // "It ends early if you are knocked unconscious"
+      effects: () => "advantage on Strength checks and Strength saves, +" + rageDamage() + " damage on melee attacks with Strength, resistance to bludgeoning, piercing and slashing"}
+  };
+  const TOG_KEYS = Object.keys(TOGGLES);
+  function togHas(k){ return passMemo("tog:" + k, () => !!TOGGLES[k].has()); }
+  function togOn(k){ return !!togState[k]; }
+  function togActive(k){   // it runs and its benefits apply
+    if(!togState[k] || !togHas(k)) return false;
+    if(TOGGLES[k].armorEnds) return true;
+    const b = TOGGLES[k].block(); return !b || togState[k] === b.what;
+  }
+  function hasBladesong(){ return togHas("bladesong"); }
+  function hasSongOfVictory(){ return passMemo("bsSov", () => hasFeatureNamed("Song of Victory") || hasSubclassLvl(/wizard/i, /bladesing/i, 14)); }
+  function bladesongActive(){ return togActive("bladesong"); }
+  function rageActive(){ return togActive("rage"); }
+  function togUses(k){   // the Limited Features row of the feature: {i, max, used}, or null with no row or no number in it
+    const i = lfIndexByName(TOGGLES[k].row); if(i < 0) return null;
     const mx = String(($("lfmax-"+i)||{}).value || "").trim(); if(!/^\d+$/.test(mx)) return null;
     return {i, max: +mx, used: Math.max(0, num(($("lfused-"+i)||{}).value, 0))};
   }
-  function askBladesong(why){   // a rule stops the start. The sheet says which one and lets the table decide. A Promise of true (start it) or false
+  function askToggle(name, why){   // a rule stops the start. The sheet says which one and lets the table decide. A Promise of true (start it) or false
     return new Promise(resolve => {
-      if(askBladesong._done) askBladesong._done(false);   /* a second ask answers the first with Cancel */
-      const m = document.createElement("div"); m.className = "modal open noprint"; m.id = "bsong-modal"; m.dataset.transient = "1";
-      m.innerHTML = `<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="bsong-title" style="max-width:440px">`
-        + `<div class="modal-head"><h2 id="bsong-title">Start the Bladesong?</h2></div>`
-        + `<div class="modal-body"><p style="margin:0">By the rules it cannot start now:</p><ul style="margin:8px 0 0; padding-left:20px">${why.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`
-        + `<div class="modal-foot"><button type="button" class="btn" id="bsong-no">Cancel</button><button type="button" class="btn primary" id="bsong-yes">Start it anyway</button></div></div>`;
+      if(askToggle._done) askToggle._done(false);   /* a second ask answers the first with Cancel */
+      const m = document.createElement("div"); m.className = "modal open noprint"; m.id = "tog-modal"; m.dataset.transient = "1";
+      m.innerHTML = `<div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="tog-title" style="max-width:440px">`
+        + `<div class="modal-head"><h2 id="tog-title">Start ${esc(name)}?</h2></div>`
+        + `<div class="modal-body"><p style="margin:0">By the rules it cannot start now, or it gives nothing:</p><ul style="margin:8px 0 0; padding-left:20px">${why.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`
+        + `<div class="modal-foot"><button type="button" class="btn" id="tog-no">Cancel</button><button type="button" class="btn primary" id="tog-yes">Start it anyway</button></div></div>`;
       document.body.appendChild(m);
       const done = v => { document.removeEventListener("keydown", onKey, true); m.remove(); if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock(); resolve(v); };
       const onKey = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); done(false); } };
-      askBladesong._done = v => { askBladesong._done = null; done(v); };
+      askToggle._done = v => { askToggle._done = null; done(v); };
       document.addEventListener("keydown", onKey, true);
       m.addEventListener("mousedown", e => { if(e.target === m) done(false); });
-      $("bsong-no").addEventListener("click", () => askBladesong._done(false));
-      $("bsong-yes").addEventListener("click", () => askBladesong._done(true));
+      $("tog-no").addEventListener("click", () => askToggle._done(false));
+      $("tog-yes").addEventListener("click", () => askToggle._done(true));
       if(typeof syncOverlayScrollLock === "function") syncOverlayScrollLock();
-      $("bsong-no").focus();
+      $("tog-no").focus();
     });
   }
-  function setBladesong(on){
-    if(!hasBladesong() || !!on === bladesongOn) return;
-    if(!on){ bladesongOn = false; bladesongAllow = ""; save(); compute(); flashStatus("Bladesong ended", 2600); return; }
-    const stop = bladesongBlock(), down = downReason(), r = bladesongUses(), why = [];
-    if(stop) why.push((stop === "a shield" ? "A shield" : stop) + " is equipped. The feature needs no medium armor, no heavy armor and no shield.");
+  function setToggle(k, on){
+    const t = TOGGLES[k]; if(!t || !togHas(k) || !!on === togOn(k)) return;
+    if(!on){ delete togState[k]; save(); compute(); flashStatus(t.name + " ended", 2600); return; }
+    const stop = t.block(), down = t.down(), r = togUses(k), why = [];
+    if(stop) why.push(stop.why);
     if(down) why.push("The character cannot act: " + down + ".");
     if(r && r.used >= r.max) why.push("No use is left: " + r.max + " of " + r.max + " used in Limited Features.");
-    if(why.length){ askBladesong(why).then(ok => { if(ok) startBladesong(stop); }); return; }
-    startBladesong("");
+    if(why.length){ askToggle(t.name, why).then(ok => { if(ok) startToggle(k, stop ? stop.what : ""); }); return; }
+    startToggle(k, "");
   }
-  function startBladesong(allow){   // allow: the armor or shield that stays on by a ruling of the table. bladesongArmorWatch then leaves it
-    if(bladesongOn) return;
-    const r = bladesongUses(), u = undoPoint("Started Bladesong");
-    if(r && r.used < r.max) $("lfused-" + r.i).value = String(r.used + 1); else r && (r.used = r.max - 1);
-    bladesongAllow = allow || ""; bladesongOn = true; save(); compute(); offerUndo(u);
-    const b = sgn(bladesongBonus());
-    flashStatus("Bladesong: " + b + " AC, +10 ft speed, advantage on Acrobatics, " + b + " on concentration saves" + (hasSongOfVictory() ? ", " + b + " melee weapon damage" : "") + (r ? ". " + (r.max - r.used - 1) + " of " + r.max + " uses left" : ""), 7000);
+  function startToggle(k, allow){   // allow: the armor or shield that stays on by a ruling of the table
+    const t = TOGGLES[k]; if(togOn(k)) return;
+    const r = togUses(k), u = undoPoint("Started " + t.name), left = r ? Math.max(0, r.max - r.used - 1) : 0;
+    if(r && r.used < r.max) $("lfused-" + r.i).value = String(r.used + 1);
+    const conc = (t.endsConc && concSpell) ? concSpell : ""; if(conc) concSpell = "";   // "you can't cast them or concentrate on them while raging"
+    togState[k] = allow || true; _togDown[k] = !!t.down();
+    save(); compute(); offerUndo(u);
+    flashStatus(t.name + ": " + t.effects() + (conc ? ". Concentration on " + conc + " ended" : "") + (r ? ". " + left + " of " + r.max + " uses left" : ""), 7000);
   }
-  function bladesongArmorWatch(){   // compute calls this after each outer pass. Gives the line for the status bar, or ""
-    if(!bladesongOn) return "";
-    const stop = bladesongBlock(); if(!stop || stop === bladesongAllow) return "";
-    bladesongOn = false; bladesongAllow = "";
-    return "Bladesong ended: " + stop + " is equipped";
+  function toggleArmorWatch(){   // compute calls this after each outer pass. Gives the line for the status bar, or ""
+    let msg = "";
+    TOG_KEYS.forEach(k => { const t = TOGGLES[k]; if(!togState[k] || !t.armorEnds) return;
+      const stop = t.block(); if(!stop || stop.what === togState[k]) return;
+      delete togState[k]; msg = t.name + " ended: " + stop.what + " is equipped"; });
+    return msg;
+  }
+  function toggleDownEdges(){   // the running features that the step into "down" ends now: [{k, why}]. Nothing after a load (no last state)
+    const out = [];
+    TOG_KEYS.forEach(k => { const why = TOGGLES[k].down(), was = _togDown[k]; _togDown[k] = !!why;
+      if(was === false && why && togState[k]) out.push({k, why}); });
+    return out;
   }
   // A passive score: 10 + the check total. Observant adds 5 to Perception and to Investigation. Advantage or
   // disadvantage on the check from a condition moves the score by 5 (Blinded: Perception; Frightened, Poisoned and
@@ -11936,9 +11979,12 @@
   function concentrationWatch(){
     const why = downReason(), was = _concDown;
     _concDown = !!why;
-    if(was !== false || !why || !(concSpell || bladesongOn)) return null;   // the Bladesong "ends early if you are incapacitated"
-    const u = undoPoint((concSpell ? undoLabel(concSpell, "Ended concentration on") + (bladesongOn ? " and Bladesong" : "") : "Ended Bladesong") + " (" + why + ")");
-    concSpell = ""; bladesongOn = false; bladesongAllow = "";
+    const ends = toggleDownEdges(), conc = (was === false && why && concSpell) ? concSpell : "";
+    if(!conc && !ends.length) return null;
+    const names = ends.map(e => TOGGLES[e.k].name).join(" and ");
+    const u = undoPoint((conc ? undoLabel(conc, "Ended concentration on") + (names ? " and " + names : "") : "Ended " + names) + " (" + (conc ? why : ends[0].why) + ")");
+    if(conc) concSpell = "";
+    ends.forEach(e => { delete togState[e.k]; });
     return u;
   }
   // A cast of a concentration spell ends the one that runs. The sheet asks first, before the cast uses a slot or a scroll.
@@ -11976,9 +12022,9 @@
       CONDITIONS.forEach(c => { if(isCondActive(c.k)) h += '<span class="cond-chip">'+esc(c.name)+'<span class="x" data-condoff="'+c.k+'" title="Remove">✕</span></span>'; });
       const ex = exhaustionLevel();
       if(ex>0) h += '<span class="cond-chip">Exhaustion '+ex+'<span class="x" data-exhoff title="Clear exhaustion">✕</span></span>';
-      if(hasBladesong()){ const on = bladesongActive(), b = sgn(bladesongBonus());
-        h += on ? '<button type="button" class="cond-chip bs-chip on" data-bsong aria-pressed="true" title="Bladesong runs: ' + b + ' AC, +10 ft speed, advantage on Acrobatics, ' + b + ' on concentration saves. Click to end it">Bladesong<span class="x" aria-hidden="true">✕</span></button>'
-               : '<button type="button" class="cond-chip bs-chip noprint" data-bsong aria-pressed="false" title="Start the Bladesong: a bonus action and one use">Start Bladesong</button>'; }
+      TOG_KEYS.forEach(k => { if(!togHas(k)) return; const t = TOGGLES[k], n = esc(t.name);
+        h += togOn(k) ? '<button type="button" class="cond-chip bs-chip on" data-tog="' + k + '" aria-pressed="true" title="' + esc(togActive(k) ? n + " runs: " + t.effects() : n + " runs with no benefit: " + t.block().why) + '. Click to end it">' + n + '<span class="x" aria-hidden="true">✕</span></button>'
+                    : '<button type="button" class="cond-chip bs-chip noprint" data-tog="' + k + '" aria-pressed="false" title="Start ' + n + ': a bonus action and one use">Start ' + n + '</button>'; });
       if(concSpell) h += '<span class="cond-chip conc-chip noprint">Concentrating: '+esc(concSpell)+'<span class="x" data-concoff title="End concentration">✕</span></span>';
       wrap.innerHTML = h;
     }
@@ -12017,7 +12063,7 @@
     const cls = (($("classlevel")||{}).value || "").toLowerCase();
     const feats = (($("features")||{}).value || "").toLowerCase();
     const has = re => re.test(feats);
-    if(/barbarian/.test(cls)) out.push({kind:'adv', targets:['skill:athletics','save:str'], note:'while raging (not in heavy armor)'});   // Rage
+    if(rageActive()) out.push({kind:'adv', targets:['skill:athletics','save:str'], note:'Rage'});   // "advantage on Strength checks and Strength saving throws", while the Rage runs
     if(/gnome/.test(race) || /gnome cunning/.test(feats)) out.push({kind:'adv', targets:['save:int','save:wis','save:cha'], note:'vs magic (Gnome Cunning)'});
     if(bladesongActive()) out.push({kind:'adv', targets:['skill:acrobatics'], note:'Bladesong'});
     if(hasFeatureNamed("Actor")) out.push({kind:'adv', targets:['skill:deception','skill:performance'], note:'to pass as someone else (Actor)'});
@@ -12072,7 +12118,7 @@
       let out = computePass.apply(this, arguments);
       const u = _passDepth === 1 ? concentrationWatch() : null;
       if(u){ _pass = {}; out = computePass.apply(this, arguments); save(); offerUndo(u); }   // the chip and the badge go, and the Undo bar says why
-      const bs = _passDepth === 1 ? bladesongArmorWatch() : "";   /* no save() here: this can run while a character loads, and the next save holds the change */
+      const bs = _passDepth === 1 ? toggleArmorWatch() : "";   /* no save() here: this can run while a character loads, and the next save holds the change */
       if(bs){ _pass = {}; out = computePass.apply(this, arguments); flashStatus(bs, 6000); }
       return out;
     }
@@ -12536,7 +12582,7 @@
     if(simOf) data.simOf = simOf;   // keep the parent link so the Manager keeps nesting this Simulacrum under its source
     data.createdAt = createdAt || (createdAt = Date.now());   // stamp creation time on first save; preserved thereafter
     data.inspiration = inspState;
-    if(bladesongOn) data.bladesong = bladesongAllow || true;   // absent while the Bladesong does not run
+    TOG_KEYS.forEach(k => { if(togState[k]) data[k] = togState[k]; });   // data.bladesong, data.rage: absent while the feature does not run
     if(concSpell) data.concentration = concSpell;   // absent when the character holds no spell
     data.genMode = genMode;
     data.rolledArray = rolledArray;
@@ -12620,8 +12666,8 @@
   }
   function applyFields(data){                 // restores data-save fields + inspiration + concentration
     concSpell = (data && typeof data.concentration === "string") ? data.concentration : ""; _concDown = null;
-    bladesongOn = !!(data && (data.bladesong === true || (typeof data.bladesong === "string" && data.bladesong)));
-    bladesongAllow = (bladesongOn && typeof data.bladesong === "string") ? data.bladesong : "";
+    togState = {}; _togDown = {};
+    TOG_KEYS.forEach(k => { const v = data && data[k]; if(v === true || (typeof v === "string" && v)) togState[k] = v; });
     if(!data) return;
     document.querySelectorAll("[data-save]").forEach(el => {
       if(!(el.id in data)) return;
@@ -16822,7 +16868,7 @@
     const lvlRe = re => { const c = (charClasses||[]).find(x => re.test(x.name||"")); return c ? (c.level||0) : 0; };   // local regex lookup (the module's classLevelOf is the string-keyed one)
     const barb = lvlRe(/barbarian/i), pal = lvlRe(/paladin/i), rogue = lvlRe(/rogue/i);
     if(rogue && (!w.melee || finesse)) out.push("Sneak Attack " + Math.ceil(rogue/2) + "d6 (1/turn)");      // Sneak Attack: ranged or finesse weapon
-    if(barb && w.melee && !finesse) out.push("+" + (barb < 9 ? 2 : barb < 16 ? 3 : 4) + " raging");          // Rage: bonus melee Strength damage while raging
+    if(togHas("rage") && rageWeapon(w) && !rageActive()) out.push("+" + rageDamage() + " raging");            // Rage Damage: in the number itself while the Rage runs
     if(pal >= 11 && w.melee) out.push("+1d8 radiant (Improved Divine Smite)");
     if(w.melee && hasSongOfVictory() && !bladesongActive()) out.push("+" + bladesongBonus() + " in Bladesong");   // Song of Victory: in the number itself while the Bladesong runs
     if(w.melee && (twoH || versatile) && hasFightingStyle("Great Weapon Fighting")) out.push("reroll 1-2 on dmg dice");
@@ -16915,7 +16961,8 @@
     const mb = w.magicBonus || 0;                                                // magic weapon (+1/+2/+3) → attack & damage
     const om = off ? (hasFightingStyle("Two-Weapon Fighting") ? m : Math.min(m, 0)) : m;   // off hand: no ability modifier on damage unless it is negative (the Two-Weapon Fighting style adds it)
     const sov = (w.melee && hasSongOfVictory() && bladesongActive()) ? bladesongBonus() : 0;   // Song of Victory: melee weapon attacks, while the Bladesong runs (a throw is a ranged attack)
-    let atkB = m + pb + mb, flat = om + mb + sov;                                  // Fighting Style math (see FIGHTING_STYLES)
+    const rg = (rageActive() && rageWeapon(w)) ? rageDamage() : 0;                // Rage Damage: a melee weapon attack that uses Strength (a throw is a ranged attack)
+    let atkB = m + pb + mb, flat = om + mb + sov + rg;                                  // Fighting Style math (see FIGHTING_STYLES)
     if(!w.melee && hasFightingStyle("Archery")) atkB += 2;                        // Archery: +2 to ranged attack rolls
     if(w.melee && !twoH && hasFightingStyle("Dueling") && !effHands().off) flat += 2;   // Dueling: +2 damage with a one-handed melee weapon and no other weapon in hand
     const twf = thrown && hasFightingStyle("Thrown Weapon Fighting");            // Thrown Weapon Fighting: +2 damage when you THROW it
@@ -16923,7 +16970,7 @@
     const riders = attackRiders(w);                                                // class/feat riders (Sneak Attack, Improved Divine Smite, Rage, crit notes…)
     const build = (fl, withVers) => {
       let d = (w.dmg||"") + (fl ? md(fl) : "") + (w.dmgType ? " " + w.dmgType : "");
-      if(withVers && !off && w.versatile) d += ` (${w.versatile}${(m+mb+sov) ? md(m+mb+sov) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
+      if(withVers && !off && w.versatile) d += ` (${w.versatile}${(m+mb+sov+rg) ? md(m+mb+sov+rg) : ""} versatile)`;   // two-handed use forfeits Dueling → base mod (+ magic) only
       if(w.range)     d += `, range ${w.range}`;
       if(w.rider)     d += " " + w.rider;                                          // magic weapon damage rider (e.g. +2d6 radiant)
       if(riders.length) d += "; " + riders.join("; ");
@@ -19430,7 +19477,7 @@
       const coff = e.target.closest("[data-condoff]");
       if(coff){ const c = $("cond-" + coff.dataset.condoff); if(c){ c.checked = false; save(); compute(); } return; }   // remove an active-condition chip
       if(e.target.closest("[data-exhoff]")){ const ex = $("exhaustion"); if(ex){ ex.value = "0"; save(); compute(); } return; }   // clear exhaustion chip
-      if(e.target.closest("[data-bsong]")){ setBladesong(!bladesongOn); return; }   // the Bladesong chip, or the badge of the phone view
+      { const tg = e.target.closest("[data-tog]"); if(tg){ setToggle(tg.dataset.tog, !togOn(tg.dataset.tog)); return; } }   // the chip of Bladesong or Rage, or the badge of the phone view
       if(e.target.closest("[data-concoff]")){ endConcentration(); return; }   // end concentration: the chip, or the badge of the phone view
       const fire = e.target.closest(".atk-fire");
       if(fire && !fire.disabled){ fireAmmo(fire.dataset.kind); return; }
@@ -19679,7 +19726,7 @@
 
     function takeShortRest(){
       const feats = restGatherFeatures("short"), hp0 = restHp();
-      bladesongOn = false; bladesongAllow = "";   // a rest is longer than the 1 minute of a Bladesong
+      togState = {};   // a rest is longer than the 1 minute of a Bladesong or a Rage
       let pact = false;
       feats.reset.forEach(f => { const el = $("lfused-" + f.i); if(el) el.value = ""; });
       restState.log.push(feats.reset.length
@@ -19718,7 +19765,7 @@
 
     function takeLongRest(){
       const feats = restGatherFeatures("long"), hd = restHdInfo();
-      bladesongOn = false; bladesongAllow = "";
+      togState = {};
       // Reduce exhaustion by one level (RAW: a long rest with food/drink). Done FIRST so dropping below level 4 un-halves
       // Max HP before the heal-to-full reads it.
       let exhReducedTo = null;
@@ -25103,8 +25150,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     function badges(){   // what is on the character now, and what is left of each resource. A tap on a count goes to the Resources card
       var out = "", c = "";
       try{ c = concentrationOn(); }catch(e){}
-      try{ if(hasBladesong()){ var bo = bladesongActive();
-        out += '<button type="button" class="m-badge' + (bo ? ' m-bs-on' : '') + '" data-bsong aria-pressed="' + bo + '">' + (bo ? 'Bladesong<span class="m-x" aria-hidden="true">✕</span>' + srOnly(" runs. End it") : 'Start Bladesong') + '</button>'; } }catch(e){}
+      try{ TOG_KEYS.forEach(function(k){ if(!togHas(k)) return; var bo = togOn(k), nm = h(TOGGLES[k].name);
+        out += '<button type="button" class="m-badge' + (bo ? ' m-bs-on' : '') + '" data-tog="' + k + '" aria-pressed="' + bo + '">' + (bo ? nm + '<span class="m-x" aria-hidden="true">✕</span>' + srOnly(" runs. End it") : 'Start ' + nm) + '</button>'; }); }catch(e){}
       if(c) out += '<button type="button" class="m-badge" data-concoff><small>Concentration</small> ' + h(c) + '<span class="m-x" aria-hidden="true">✕</span>' + srOnly(". End it") + '</button>';
       try{ CONDITIONS.forEach(function(x){ if(isCondActive(x.k)) out += '<button type="button" class="m-badge" data-m="cond"><small>Condition</small> ' + h(x.name) + srOnly(". Show the conditions") + '</button>'; });
            var ex = exhaustionLevel(); if(ex > 0) out += '<button type="button" class="m-badge" data-m="cond"><small>Exhaustion</small> ' + ex + srOnly(". Show the conditions") + '</button>'; }catch(e){}
