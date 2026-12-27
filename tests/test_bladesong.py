@@ -192,7 +192,20 @@ async def main():
         st = await page.evaluate("""async () => { concSpell = 'Haste'; compute(); document.getElementById('hp-delta').value = '4'; applyHpDelta(false);
           const s = document.getElementById('status').textContent; concSpell = ''; compute(); return s; }""")
         check("damage line names the bonus on the concentration save", "DC 10" in st and f"Bladesong adds +{bonus}" in st, st)
+        chips = "[...document.querySelectorAll('#def-chips .def-chip')].map(c => [c.textContent.trim(), c.title])"
+        c_on = await page.evaluate(chips)
+        edge = await page.evaluate("getComputedStyle([...document.querySelectorAll('#def-chips .def-chip')].find(c => c.textContent.includes('concentration saves'))).borderTopColor")
+        check("on: the chip has the green outline of a benefit", edge == "rgb(46, 158, 79)", edge)
+        check("on: Defenses shows the bonus on concentration saves", [f"+{bonus} on concentration saves", "Bladesong"] in c_on, c_on)
+        # the outline and icon color of a disadvantage: green when the attacker has it, red when the character has it
+        col = await page.evaluate("""() => { const sp = DEF_ITEM_SPECIAL['cloak of displacement'];
+          document.getElementById('defmanual').value = sp + '\\nDisadv. on Str saves'; compute();
+          const g = w => { const c = [...document.querySelectorAll('#def-chips .def-chip')].find(c => c.textContent.includes(w)); return [getComputedStyle(c).borderTopColor, c.querySelector('polygon').getAttribute('fill')]; };
+          const r = [g('attacks against you'), g('Str saves')]; document.getElementById('defmanual').value = ''; compute(); return r; }""")
+        check("Cloak of Displacement line is green, the character's own disadvantage stays red", col == [["rgb(46, 158, 79)", "#2e9e4f"], ["rgb(192, 57, 43)", "#c0392b"]], col)
         await page.evaluate(CLICK); end = await page.evaluate(SNAP)
+        c_off = await page.evaluate(chips)
+        check("end: the concentration chip goes away", not any("concentration" in c[0] for c in c_off), c_off)
         check("end: AC, speed and the mark go back, the use stays spent", end["ac"] == off["ac"] and end["speed"] == off["speed"] and not end["adv"] and end["used"] == "1" and not end["saved"], end)
         # minimum of +1
         await page.evaluate("() => { manualScores.int = 8; compute(); }"); low0 = await page.evaluate(SNAP)
@@ -242,6 +255,8 @@ async def main():
         await page.evaluate("async () => { document.querySelector('#m-badges [data-tog=bladesong]').click(); await new Promise(r => setTimeout(r, 300)); }")
         t1 = await page.evaluate("[togOn('bladesong'), document.querySelector('#m-badges [data-tog=bladesong]').getAttribute('aria-pressed'), (window.__mplayTest && window.__mplayTest.err && window.__mplayTest.err()) || '']")
         check("phone: the badge starts the Bladesong", t0.strip() == "Start Bladesong" and t1[0] is True and t1[1] == "true" and not t1[2], (t0, t1))
+        hp = await page.evaluate("async () => { document.querySelector('#m-stats [data-m=hp]').click(); await new Promise(r => setTimeout(r, 200)); return document.getElementById('m-hp').textContent; }")
+        check("phone: the hit point panel shows the concentration bonus", "on concentration saves" in hp, hp)
         check("no page error (phone)", not errs, errs)
         await rage(br)
         await br.close()
