@@ -76,7 +76,7 @@ async def main():
         await page.wait_for_function("() => companions[0].portrait", timeout=10000); c = await ev("() => [companions[0].portrait.slice(0, 22), companions[0].autoPortrait, companions[0]._autoImgFor, companions[0].name]")
         want = "/img/" + "/".join(__import__("urllib.parse").parse.quote(s, safe="") for s in names[0][1].split("/"))
         check("companion art: a stat block with art gets its picture from the server, at the path of the data with each part encoded", c == ["data:image/png;base64,", True, names[0][0], names[0][0]] and want in asked, [c, want, asked[-2:]])
-        await ev("([b]) => applyMonsterToCompanion(companions[0], b)", [names[1][0]]); first = await ev("() => companions[0].portrait"); await page.wait_for_function("(n) => companions[0]._autoImgFor === n && !!companions[0].portrait", arg=names[1][0], timeout=10000)
+        first = await ev("([b]) => { applyMonsterToCompanion(companions[0], b); return companions[0].portrait; }", [names[1][0]]); await page.wait_for_function("(n) => companions[0]._autoImgFor === n && !!companions[0].portrait", arg=names[1][0], timeout=10000)
         check("companion art: a new stat block drops the old automatic picture and gets its own", first is None and await ev("() => companions[0].autoPortrait") is True, first and first[:30])
         await ev("([a]) => { companions[0].portrait = 'data:image/png;base64,MINE'; companions[0].autoPortrait = false; applyMonsterToCompanion(companions[0], a); }", [names[0][0]]); await page.wait_for_timeout(400)
         check("companion art: a picture that the player added stays", await ev("() => companions[0].portrait") == "data:image/png;base64,MINE")

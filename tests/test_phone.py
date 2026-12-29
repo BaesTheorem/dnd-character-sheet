@@ -147,7 +147,7 @@ REACH = r"""() => { const frame = document.body.classList.contains('mplay'), q =
     if (pg && pg.dataset.page !== 'core') showPage('core'); }
   window.scrollTo(0, 0); return out; }"""
 FEATURE = r"""() => { const b = document.querySelector('#feat-cards .feat-card-body, #feat-cards .feat-card-title'); if (!b) return null; const r = b.getBoundingClientRect();
-  return {px: Math.round(r.top), screens: Math.round(r.top / innerHeight * 100) / 100, text: b.textContent.trim().slice(0, 40), page: (document.querySelector('.sheet > .page.active') || {dataset: {}}).dataset.page}; }"""
+  return {px: Math.round(r.top), screens: Math.round(r.top / innerHeight * 100) / 100, text: b.textContent.trim().slice(0, 40), page: (document.querySelector('.sheet .page.active') || {dataset: {}}).dataset.page}; }"""
 
 ROLLS = r"""() => { window.__rolls = []; document.addEventListener('dnd-sheet:roll', e => { const r = (e.detail && e.detail.res) || {};
   window.__rolls.push({label: r.label, rt: r.rt, mod: r.mod, kind: r.kind, note: r.note, sub: r.sub, damage: r.damage ? (r.damage.label || true) : null, adv: r.adv ? r.adv.kind : null, d20: (r.dice || []).filter(d => d.d === 20).length}); }); }"""
@@ -185,7 +185,7 @@ ACTIONS = r"""() => { const out = {}, t = e => e ? e.textContent.replace(/\s+/g,
     else if (cur && e.classList.contains('m-atk')) out[cur].push([t(e.querySelector('.m-nm > span')), [...e.querySelectorAll('.m-roll')].map(vt).join(' | '), t(e.querySelector('.m-note'))]); }
   return out; }"""
 # Is the element in the part of the screen between the top bar and the tab bar?
-SEEN = r"""(sel) => { const e = document.querySelector(sel), top = $('m-top').getBoundingClientRect().bottom, nav = $('m-nav').getBoundingClientRect().top, pg = document.querySelector('.sheet > .page.active');
+SEEN = r"""(sel) => { const e = document.querySelector(sel), top = $('m-top').getBoundingClientRect().bottom, nav = $('m-nav').getBoundingClientRect().top, pg = document.querySelector('.sheet .page.active');
   const base = {mfull: document.body.classList.contains('mfull'), page: pg ? pg.dataset.page : null, modal: [...document.querySelectorAll('.modal.open')].map(m => m.id)};
   if (!e) return Object.assign(base, {found: false}); const r = e.getBoundingClientRect();
   return Object.assign(base, {found: true, shown: r.height > 0, inBand: r.height > 0 && r.top >= top - 1 && r.bottom <= nav + 1, inTop: r.height > 0 && r.bottom <= top + 1, top: Math.round(r.top), bottom: Math.round(r.bottom), band: [Math.round(top), Math.round(nav)]}); }"""
@@ -774,7 +774,7 @@ async def t_sheets(pw):
     check("sheets: Tab stays in the open panel, Escape shuts it, and the focus goes back to the More button", inside and after == {"hidden": True, "focus": "more", "dim": True, "body": False}, (inside, after))
     await tap(page, '#m-nav [data-m="more"]')
     await tap(page, '#m-more [data-p="notes"]')
-    s = await page.evaluate("({page: document.querySelector('.sheet > .page.active').dataset.page, more: document.querySelector('#m-nav [data-m=\"more\"]').classList.contains('m-on'), play: document.querySelector('#m-nav [data-p=\"core\"]').classList.contains('m-on'), top: getComputedStyle(document.getElementById('m-top')).display, shut: document.getElementById('m-more').hidden})")
+    s = await page.evaluate("({page: document.querySelector('.sheet .page.active').dataset.page, more: document.querySelector('#m-nav [data-m=\"more\"]').classList.contains('m-on'), play: document.querySelector('#m-nav [data-p=\"core\"]').classList.contains('m-on'), top: getComputedStyle(document.getElementById('m-top')).display, shut: document.getElementById('m-more').hidden})")
     check("sheets: a page from More opens under the same top bar, and the More tab is lit", s == {"page": "notes", "more": True, "play": False, "top": "block", "shut": True}, s)
     await tap(page, '#m-nav [data-m="more"]')
     await tap(page, '#m-more [data-t="btn-longrest"]')
@@ -945,7 +945,7 @@ async def other_engine(pw, name, **how):
     await tap(page, '#m-nav [data-m="more"]')
     more = await page.evaluate("!document.getElementById('m-more').hidden")
     await page.keyboard.press("Escape")
-    check(f"{name}: the Spells tab and More open", more and await page.evaluate("document.querySelector('.sheet > .page.active').dataset.page") == "spells", more)
+    check(f"{name}: the Spells tab and More open", more and await page.evaluate("document.querySelector('.sheet .page.active').dataset.page") == "spells", more)
     await clean(page, errs, name)
     await b.close()
 

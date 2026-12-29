@@ -1098,6 +1098,12 @@
   .ptab.muted{opacity:.45}
   .page{display:none}
   .page.active{display:block}
+  /* All spell sheets are ONE Spells page (2.221.0, Alex's request): showPage makes each of them active, and they stack in
+     #spell-pages. The wrapper is display:contents, so on paper and in each layout but Universal a spell page lays out as
+     a child of .sheet, as before. Universal puts each page in one grid cell, so there the wrapper is the block in that cell. */
+  #spell-pages{display:contents}
+  #pagetabs .spell-tab{display:none !important}   /* no tab of its own for a second spell sheet */
+  @media screen{ .page.spell-extra.active{margin-top:22px; padding-top:16px; border-top:2px solid var(--line2)} }
 
   /* ---- inventory ---- */
   .coins{display:grid; grid-template-columns:repeat(6,1fr); gap:10px}
@@ -2431,7 +2437,8 @@
     body.ucs-layout #ucs-main{ grid-area:main; display:flex; flex-direction:column; gap:14px; }
     body.ucs-layout #ucs-main > .card{ margin:0; }
     body.ucs-layout .sheet > .page{ grid-area:main; }   /* the active tab page renders in the centre cell */
-    body.ucs-layout .sheet > .page > .card{ margin:0 0 14px; }
+    body.ucs-layout #spell-pages{ display:block; grid-area:main; min-width:0; }   /* the spell sheets stack in that cell */
+    body.ucs-layout .sheet > .page > .card, body.ucs-layout #spell-pages > .page > .card{ margin:0 0 14px; }
 
     /* rail/skills/main get a touch of inset so the wrap-around reads as a framed dashboard */
     body.ucs-layout #ucs-rail > .card, body.ucs-layout #ucs-skills > .card{ background:var(--card); }
@@ -2587,7 +2594,7 @@
     body.mplay.mfull #m-play{display:none !important}
     html.mobile body.mplay{padding-bottom:calc(16px + var(--m-navh) + var(--rail-bottom, 0px) + env(safe-area-inset-bottom, 0px))}
     html.mobile body.mplay .sheet{margin-top:0}
-    body.mplay .sheet > .page:not(#page-core){padding-top:8px}
+    body.mplay .sheet > .page:not(#page-core), body.mplay #spell-pages > .page{padding-top:8px}
     :where(#m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp) button{font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; cursor:pointer; text-align:inherit}
     :where(#m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp) svg{display:block}
     #m-top, #m-nav, #m-play, #m-fullbar, .m-sheet, #m-hp, #m-toast{font:14px/1.35 var(--font); color:var(--ink); -webkit-text-size-adjust:100%}
@@ -2960,7 +2967,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.220.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.221.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3724,7 +3731,7 @@
     </section>
 
     <!-- SPELL SHEET -->
-    <section class="page" id="page-spells" data-page="spells">
+    <div id="spell-pages"><section class="page" id="page-spells" data-page="spells">
       <div id="spellbody">
         <div class="card"><h2>Spellcasting</h2>
           <div class="spellhead">
@@ -3791,7 +3798,7 @@
         </div>
         <button class="btn noprint" data-addspellsheet="" type="button" style="margin-top:8px; font-size:11px; padding:4px 10px" title="Add a second, independent spell sheet for another class">+ Add spell sheet</button>
       </div>
-    </section>
+    </section></div>
 
     <!-- COMPANIONS & FORMS -->
     <section class="page excluded" id="page-aw" data-page="aw">
@@ -4271,11 +4278,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v725 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v726 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.220.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.221.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4283,6 +4290,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v726", semver:"2.221.0", items:[
+      "All spell sheets of a character are now on the one Spells page, one below the other, each with its class at the top. A character with two or more spellcasting classes no longer has a Spells 2 tab (2.220.0 added that tab to the Universal layout; this change replaces it). The printed pages are as before."]},
     {v:"v725", semver:"2.220.0", items:[
       "Fixed: in the Universal layout, a character with two or more spellcasting classes had no tab for the second spell sheet (and each sheet after it), so those spells were out of reach on a computer. The tab bar now has a tab for each spell sheet, with the class in the name: Spells · Wizard, Spells 2 · Sorcerer.",
       "Multiclass spell lists in the builder: the lock of 2.219.0 is gone. A spell that another class of the character has now only gets a mark (known via Wizard, prepared via Cleric), and it stays a free pick."]},
@@ -6929,9 +6938,12 @@
 
   // ---- pages + spell-sheet visibility ----
   function showPage(name){
-    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.dataset.page === name));
+    const sm = /^spells(?:__(\d+))?$/.exec(name), goto = sm && sm[1] ? name : "";   // each spell sheet is part of the one Spells page: a second sheet opens that page and scrolls to the sheet
+    if(sm) name = "spells";
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.dataset.page === name || (!!sm && /^spells__\d+$/.test(p.dataset.page || ""))));
     document.querySelectorAll(".ptab").forEach(t => t.classList.toggle("active", t.dataset.page === name));
-    document.querySelectorAll("#page-"+name+" textarea").forEach(autoGrow);   // re-fit now that it's visible
+    document.querySelectorAll(".page.active textarea").forEach(autoGrow);   // re-fit now that it's visible
+    if(goto){ const pg = $("page-"+goto); if(pg && pg.scrollIntoView) pg.scrollIntoView({block:"start"}); }
     if(typeof updatePrepFloat === "function") updatePrepFloat();
     if(name === "aw" && typeof renderAwPage === "function") renderAwPage();
     // Classic overlay: re-sync on every navigation so the page you land on (esp. Background, which carries the
@@ -11536,8 +11548,9 @@
   // The spell sheet shown on the active page (0, 1, …), or -1 if a non-spell page is active.
   function activeSpellInst(){
     const ap = document.querySelector(".page.active"); if(!ap) return -1;
-    const m = String(ap.dataset.page||"").match(/^spells(?:__(\d+))?$/);
-    return m ? (m[1] ? +m[1] : 0) : -1;
+    if(!/^spells(?:__\d+)?$/.test(String(ap.dataset.page||""))) return -1;
+    for(let i=spellSheets-1;i>=1;i--){ const pg = $("page-"+sx(i,"spells")); if(pg && pg.classList.contains("active") && pg.getBoundingClientRect().top <= 140) return i; }   // the sheets stack on one page: the one at the top of the window is the active one
+    return 0;
   }
   // The header "Can Prepare" box (#prep-stat) itself detaches into the upper-right corner once it scrolls off the
   // top of the viewport, and re-attaches into the spell-header grid when it scrolls back into view. No separate chip.
@@ -11944,7 +11957,8 @@
     const inst = spellSheets;
     kind = kind || spellSheetKind[inst] || "manual";   // restore uses the saved kind; the + button passes 'manual'
     spellSheetKind[inst] = kind;
-    $("page-companion").insertAdjacentHTML("beforebegin", spellSheetPageHTML(inst, kind));
+    $("spell-pages").insertAdjacentHTML("beforeend", spellSheetPageHTML(inst, kind));   // below the sheets before it, on the one Spells page
+    if($("page-spells").classList.contains("active")) $("page-"+sx(inst,"spells")).classList.add("active");
     document.querySelector('#pagetabs .ptab[data-page="companion"]')
       .insertAdjacentHTML("beforebegin", `<button class="ptab spell-tab" data-page="${sx(inst,'spells')}" type="button">Spells ${inst+1}</button>`);
     sEl(inst,"slots").innerHTML = slotsHTML(inst);
@@ -22713,24 +22727,12 @@
         b.style.display = (pt.style.display==='none') ? 'none' : '';
         b.classList.toggle('muted', pt.classList.contains('muted'));
       });
-      // A tab for each extra spell sheet (2.220.0). The list above is fixed, so before this the Universal layout had no
-      // way to the second spell sheet of a multiclass caster: its tab was only in the hidden #pagetabs bar.
-      Array.prototype.forEach.call(bar.querySelectorAll('.ucs-tab-sheet'), function(n){ n.parentNode.removeChild(n); });
-      var first=bar.querySelector('.ucs-tab[data-tab="spells"]'), after=first, extra=document.querySelectorAll('#pagetabs .ptab.spell-tab');
-      var cls=function(i){ var c=(typeof sEl==='function') ? sEl(i,'spellclass') : null; return c && c.value ? ' \u00b7 '+c.value : ''; };
-      if(first) first.textContent = 'Spells' + (extra.length ? cls(0) : '');
-      Array.prototype.forEach.call(extra, function(pt){ if(!after) return;
-        var pg=pt.getAttribute('data-page'), i=+(pg.split('__')[1]||0), b=document.createElement('button');
-        b.type='button'; b.className='ucs-tab ucs-tab-sheet'; b.setAttribute('data-tab', pg); b.textContent='Spells '+(i+1)+cls(i);
-        b.style.display = (pt.style.display==='none') ? 'none' : ''; b.classList.toggle('muted', pt.classList.contains('muted'));
-        b.addEventListener('click', function(){ if(typeof window.showPage==='function') window.showPage(pg); });
-        after.parentNode.insertBefore(b, after.nextSibling); after=b; });
       if(active()) syncFromActive();
     }
     // reflect the current .page.active in the tab bar + Actions-host visibility
     function syncFromActive(){
       if(!active()) return;
-      var ap=(document.querySelector('.sheet > .page.active')||{}).id || 'page-core';
+      var ap=(document.querySelector('.sheet .page.active')||{}).id || 'page-core';
       var pg=ap.replace(/^page-/,''); var isCore=(pg==='core');
       var main=el('ucs-main'); if(main) main.style.display = isCore ? '' : 'none';
       var bar=el('ucs-tabbar');
@@ -22772,7 +22774,7 @@
       if(!active() && !document.querySelector('template.ucs-ph')) return;
       document.body.classList.remove('ucs-layout');
       restoreCanonical();
-      if(typeof window.showPage==='function' && !document.querySelector('.sheet > .page.active')) window.showPage('core');
+      if(typeof window.showPage==='function' && !document.querySelector('.sheet .page.active')) window.showPage('core');
     }
 
     if(typeof window.applyThemeSetting==='function'){
@@ -22839,7 +22841,6 @@
     function wantUcs(){ return isUcs() && !document.documentElement.classList.contains('mobile'); }
     window._ucsSync = function(){ try{ if(window.__ucsPaper) return; if(wantUcs()) activate(); else deactivate(); }catch(e){} };
     window._ucsTabsSync = syncTabs;
-    document.addEventListener('change', function(e){ if(e.target && /^spellclass/.test(e.target.id || '')) syncTabs(); });   // the class in the name of a spell sheet tab
     function boot(){ try{ if(wantUcs()) activate(); }catch(e){} }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot,0);
   })();
@@ -25565,7 +25566,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     function sid(inst, base){ return inst ? base + "__" + inst : base; }
     function printing(){ try{ return !!(W.matchMedia && W.matchMedia("print").matches); }catch(e){ return false; } }
     function coreActive(){ var c = $("page-core"); return !!(c && c.classList.contains("active")); }
-    function activePage(){ var p = D.querySelector(".sheet > .page.active"); return p ? (p.getAttribute("data-page") || "") : ""; }
+    function activePage(){ var p = D.querySelector(".sheet .page.active"); return p ? (p.getAttribute("data-page") || "") : ""; }
     function fire(e){ e.dispatchEvent(new Event("input", {bubbles:true})); }
     function feet(s){ return String(s || "").replace(/\bfeet\b/i, "ft").replace(/^./, function(c){ return c.toUpperCase(); }); }
 
