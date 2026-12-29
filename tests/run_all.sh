@@ -10,13 +10,13 @@
 # Exit code 1 when a file fails.
 # usage: tests/run_all.sh [-j lanes] [name ...]
 #   names: races choices features weights tags textfix brew switch purge savefile saveas landing blankprint landscape
-#          mobile items hands bladesong defenses basehb itemnotes portraitview limited named halfprof phone ux gate core pdf
+#          mobile items hands bladesong defenses basehb itemnotes portraitview limited named halfprof phone ux gate core table manage content pdf
 cd "${0:A:h}/.." || exit 1
 out=tmp/test-out/run
 mkdir -p $out
 lanes=3
 if [[ ${1:-} == -j ]]; then lanes=$2; shift 2; fi
-all=(races choices features weights tags textfix brew switch purge savefile saveas landing blankprint landscape mobile items hands bladesong defenses basehb itemnotes portraitview limited named halfprof phone ux gate core pdf)
+all=(races choices features weights tags textfix brew switch purge savefile saveas landing blankprint landscape mobile items hands bladesong defenses basehb itemnotes portraitview limited named halfprof phone ux gate core table manage content pdf)
 names=("$@")
 (( $#names )) || names=($all)
 for t in $names; do

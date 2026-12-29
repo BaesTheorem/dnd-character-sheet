@@ -9,6 +9,7 @@ import zlib
 import test_choices as tc
 from playwright.async_api import async_playwright
 
+
 def png(w, h):
     ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     rows = b"".join(b"\0" + bytes(v for x in range(w) for v in (40 + x * 180 // w, 60 + y * 150 // h, 130)) for y in range(h))
@@ -62,6 +63,19 @@ async def main():
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True); ph = await ctx.new_page()
         await ph.goto((tc.ROOT / "index.html").as_uri(), wait_until="load", timeout=180000); await ph.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
         await ph.evaluate("dismissIntro()"); await ph.evaluate(SET, url(700, 1024)); await ph.wait_for_timeout(300)
+        MP = """() => { const b = $('m-port'), r = b.getBoundingClientRect(), i = b.firstChild.getBoundingClientRect(), w = $('m-who').getBoundingClientRect(); return {shown: !b.hidden && b.getClientRects().length > 0, w: r.width, h: r.height, pic: Math.round(i.width), nat: b.firstChild.naturalWidth, inside: r.left >= 0 && r.right < w.left + 1 && r.top >= 0, name: Math.round(w.width), err: String(window.__mplayTest.err() || '')}; }"""
+        await ph.evaluate("() => { $('charname').value = 'Vex'; characterCreated = true; compute(); }"); play = await ph.evaluate("() => document.body.classList.contains('mplay') && !document.body.classList.contains('mfull')"); m = await ph.evaluate(MP)
+        check("phone play view (2.213.0): the picture is in the top bar, left of the name, in a 44 px target", play and m["shown"] and m["w"] >= 44 and m["h"] >= 44 and m["pic"] == 36 and m["nat"] == 700 and m["inside"] and m["name"] > 150 and not m["err"], [play, m])
+        await ph.screenshot(path=str(tc.OUT / "portrait-phone-play.png"), clip={"x": 0, "y": 0, "width": 390, "height": 160})
+        await ph.locator("#m-port").tap(); v = await ph.evaluate(VIEW); check("phone play view: a tap opens the full picture", bool(v) and v["sameSrc"] and v["w"] <= 390, v); await ph.locator(".img-view-x").tap()
+        await ph.evaluate("() => { hidePortrait = true; applyPortraitSetting(); }"); off = (await ph.evaluate(MP))["shown"]; await ph.evaluate("() => { hidePortrait = false; applyPortraitSetting(); }")
+        check("phone play view: the Hide-portrait setting hides it, and it comes back", not off and (await ph.evaluate(MP))["shown"])
+        await ph.evaluate("async () => { save(); flushSave(); await persistPortrait(portraitData); }"); await ph.reload(wait_until="load", timeout=180000); await ph.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
+        await ph.wait_for_function("() => { const b = document.getElementById('m-port'); return b && !b.hidden && b.firstChild.naturalWidth > 0; }", timeout=15000); m = await ph.evaluate(MP)
+        check("phone play view: after a new start, the picture comes from the store and shows", m["shown"] and m["nat"] == 700, m)
+        await ph.evaluate("() => { portraitData = {data:'data:image/heic;base64,AAAA', name:'p.heic', type:'image/heic'}; renderPortrait(); }"); await ph.wait_for_timeout(300); heic = (await ph.evaluate(MP))["shown"]
+        await ph.evaluate("() => { portraitData = null; renderPortrait(); }"); gone = (await ph.evaluate(MP))["shown"]; await ph.evaluate("dismissIntro()"); await ph.evaluate(SET, url(700, 1024)); await ph.wait_for_timeout(300)
+        check("phone play view: no button for a picture that the browser cannot show, or for no picture", not heic and not gone and (await ph.evaluate(MP))["shown"], [heic, gone])
         shown = await ph.evaluate(VIS, "#portrait-img")
         if not shown: await ph.evaluate("() => { const e = document.querySelector('.m-editrow'); if(e) e.click(); }"); await ph.wait_for_timeout(400); shown = await ph.evaluate(VIS, "#portrait-img")
         await ph.locator("#portrait-gear").tap(); m = await ph.evaluate(VIS, "#portrait-menu"); await ph.screenshot(path=str(tc.OUT / "portrait-phone.png")); await ph.locator("#portrait-view").tap(position={"x": 12, "y": 12}); v = await ph.evaluate(VIEW)

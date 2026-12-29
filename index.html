@@ -2588,6 +2588,9 @@
     /* ---- one slim top row, the stats bar, the badge strip ---- */
     body.mplay #m-top{display:block; position:sticky; top:0; z-index:30; background:var(--card); border-bottom:1px solid var(--line); padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px)}   /* a phone on its side: clear of the notch */
     #m-top .m-row{display:flex; align-items:center; height:44px; padding:0 0 0 12px}
+    #m-top .m-port{flex:none; width:44px; height:44px; padding:4px; margin:0 6px 0 -4px; box-sizing:border-box}   /* the character's picture: a 44 px target around a 36 px picture */
+    #m-top .m-port[hidden]{display:none}
+    #m-top .m-port img{display:block; width:100%; height:100%; object-fit:cover; object-position:50% 20%; border:1px solid var(--line2); box-sizing:border-box; background:var(--field)}
     #m-top .m-who{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
     #m-top .m-who b{font-size:16px; font-weight:800; letter-spacing:.01em}
     #m-top .m-who span{color:var(--muted); font-size:12px; margin-left:8px}
@@ -2949,7 +2952,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.212.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.213.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4245,11 +4248,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v717 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v718 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.212.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.213.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4257,6 +4260,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v718", semver:"2.213.0", items:[
+      "Fixed: in the Homebrew Studio, the Save creature button did nothing, and a click in the Saving throws field saved the creature. The button now saves, and the field is a normal field.",
+      "Fixed: Escape in a value that you pin by hand (double-click on a calculated value) now drops what you typed. Before, it kept the typed value as the pinned value.",
+      "On a phone, the top bar of the play view now shows the character's picture beside the name. Tap it to open the full picture. To add or replace a picture, use Edit the Core fields."]},
     {v:"v716", semver:"2.212.0", items:[
       "Portraits keep more detail: the sheet now stores a picture at 2048 px on its long side (1024 px before), so the full view is sharper. A picture that you added before this version stays at its stored size. To get the larger copy, use the gear on the portrait and Replace image with the original file. A larger picture makes each Save file larger."]},
     {v:"v715", semver:"2.211.0", items:[
@@ -7033,7 +7040,7 @@
   }
   function sheetPrefsNow(){ return { dark: !!darkMode, noanim: !!noAnimations }; }   // the current sheet-wide prefs, for baking into a saved file
   let hidePortrait = false;                     // Settings → General: hide the character portrait box (screen + print)
-  function applyPortraitSetting(){ const s = document.querySelector(".sheet"); if(s) s.classList.toggle("hide-portrait", hidePortrait); }
+  function applyPortraitSetting(){ const s = document.querySelector(".sheet"); if(s) s.classList.toggle("hide-portrait", hidePortrait); if(typeof window._mplayRender === "function") window._mplayRender(); }
   // ── Themes (per-character) ───────────────────────────────────────────────────────────
   // A theme is a named CSS-variable palette. Its CSS lives in the stylesheet as
   //   body[data-theme="ID"]:not(.dark){ … }   (light)  and   body[data-theme="ID"].dark{ … }  (dark)
@@ -10452,7 +10459,7 @@
             `<label class="cspell-f cspell-full"><span>Traits</span><textarea id="hbc-traits" rows="4" placeholder="One per blank-line block — “Name. Description.”  e.g.\nUndead Nature. The creature doesn't require air, food, drink, or sleep."></textarea></label>`+
             `<label class="cspell-f cspell-full"><span>Actions</span><textarea id="hbc-actions" rows="4" placeholder="One per blank-line block — “Name. Description.”"></textarea></label>`+
             hbImgFieldHtml("creature")+
-          `</div><div class="hb-form-foot"><button class="btn ghost" id="hbc-cancel" type="button">Cancel</button><button class="btn primary" id="hbc-save" type="button">Save creature</button></div></div>`+
+          `</div><div class="hb-form-foot"><button class="btn ghost" id="hbc-cancel" type="button">Cancel</button><button class="btn primary" id="hbc-savebtn" type="button">Save creature</button></div></div>`+
         `</div>`+
       `</div>`+
       `<div class="modal-foot"><span class="wiz-hint" style="flex:1; margin:0">Saved as reusable sources; they show as togglable books and travel with sheets you share.</span><button class="btn primary" id="hb-done" type="button">Done</button></div></div>`;
@@ -10520,7 +10527,7 @@
     });
     $("hb-new-creature").addEventListener("click", () => hbOpenCreatureForm(null));
     $("hbc-cancel").addEventListener("click", hbCloseCreatureForm);
-    $("hbc-save").addEventListener("click", hbSaveCreatureForm);
+    $("hbc-savebtn").addEventListener("click", hbSaveCreatureForm);   // not "hbc-save": that id is the Saving throws field, and the two shared it until 2.213.0
     $("hb-creature-list").addEventListener("click", e => {
       const ed = e.target.closest(".hb-edit"); if(ed){ hbOpenCreatureForm(String(ed.dataset.name||"").toLowerCase()); return; }
       const del = e.target.closest(".hb-del"); if(del){ hbDeleteCreature(del.dataset.name); return; }
@@ -12745,7 +12752,7 @@
       el.contentEditable = "true"; el.focus();
       const selAll = () => { try{ const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} };
       selAll(); setTimeout(selAll, 0);   // deferred pass wins over the browser's native double-click word-selection, so the first keystroke replaces the whole value
-      const done = save => { _ovEditing = null; el.contentEditable = "false"; el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey);
+      const done = save => { _ovEditing = null; el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey); el.contentEditable = "false";   // the listeners go first: the browser sends blur when the element stops being editable, and that blur committed the value that Escape was to drop
         if(save) commitOverride(id, el.textContent, el); else { el.textContent = prev; compute(); } };
       const onBlur = () => done(true);
       const onKey = e => { if(e.key === "Enter"){ e.preventDefault(); el.blur(); } else if(e.key === "Escape"){ e.preventDefault(); done(false); } };
@@ -14194,6 +14201,7 @@
       main.textContent="Portrait"; sub.textContent="(click to upload)";
       empty.hidden=false; box.classList.remove("has-img","menu-open");
     }
+    if(typeof window._mplayRender === "function") window._mplayRender();   // the picture in the top bar of the phone play view
     renderMini();
   }
   // ---- paper minis: a fold-over standee for the character and each companion with a portrait ----
@@ -25420,7 +25428,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       if(built) return true;
       var sh = D.querySelector(".sheet"), core = $("page-core"); if(!sh || !core) return false;
       el.top = mk("header", "m-top");
-      el.top.innerHTML = '<div class="m-row"><div class="m-who" id="m-who" data-for="charname classlevel"></div>' +
+      el.top.innerHTML = '<div class="m-row"><button type="button" class="m-port" id="m-port" data-m="portrait" aria-label="Open the character portrait" hidden><img alt=""></button><div class="m-who" id="m-who" data-for="charname classlevel"></div>' +
         '<button type="button" class="m-icon" data-m="search" aria-label="Search">' + ICON.search + '</button>' +
         '<button type="button" class="m-icon" data-m="menu" aria-label="Menu" aria-haspopup="dialog">' + ICON.menu + '</button></div>' +
         '<div id="m-stats"></div><div id="m-badges" hidden></div>';
@@ -25463,9 +25471,17 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     function put(key, node, html){ if(last[key] === html) return false; last[key] = html; node.innerHTML = html; return true; }
     function stat(m, forIds, k, v, more){ return '<button type="button" class="m-stat" data-m="' + m + '" data-for="' + forIds + '"><span class="m-k">' + k + '</span> ' + v + srOnly(more) + '</button>'; }
     function spellDc(){ for(var i = 0; i < sheets(); i++){ var t = tx(sid(i, "spelldc")); if(t) return t; } return ""; }
+    function renderPort(){   // the picture of the character, left of the name. The play view hides the Core header that holds the portrait box
+      var b = $("m-port"), src = ""; if(!b) return;
+      try{ if(!hidePortrait && portraitData && portraitData.data) src = portraitData.data; }catch(e){}
+      if(last.port === src) return; last.port = src;
+      var im = b.firstChild; im.onerror = function(){ b.hidden = true; };   // a format that this browser cannot show (HEIC in Chrome)
+      if(src){ im.src = src; b.hidden = false; } else { im.removeAttribute("src"); b.hidden = true; }
+    }
     function renderTop(){
       var name = val("charname") || "Unnamed character", sub = [val("race"), val("classlevel")].filter(Boolean).join(" · ");
       put("who", $("m-who"), '<b>' + h(name) + '</b><span>' + h(sub) + '</span>');
+      renderPort();
       var cur = val("hpcur"), max = val("hpmax"), tmp = int(val("hptmp")), ac = tx("ac-calc"), ini = tx("init"), sp = val("speed"), dc = spellDc(), pb = tx("pb");
       var sm = /^(\d+)\s*(?:ft\.?|feet)?$/i.exec(sp), v = function(s, mark){ return '<span class="m-v">' + h(s || "--") + (mark ? " " + mark : "") + '</span>'; };
       var ibox = $("init") && $("init").closest(".stat");   // the sheet marks advantage on the box of Initiative
@@ -25834,6 +25850,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       if(m === "x" || m === "cast" || m === "conc" || m === "cast0" || m === "sdmg") it = xitems[+at("data-x")];
       switch(m){
         case "search": hideSheet(); if(typeof openSearch === "function") openSearch(); break;
+        case "portrait": hideSheet(); if(typeof openPortraitView === "function") openPortraitView(); break;
         case "menu": case "more": case "hp": if(sheet === m) hideSheet(); else showSheet(m, t); break;
         case "close": hideSheet(); break;
         case "ac": full("ac-calc"); break;
@@ -25909,6 +25926,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       if(!el[sheet].contains(at) || (!e.shiftKey && at === z)){ e.preventDefault(); a.focus(); }
       else if(e.shiftKey && at === a){ e.preventDefault(); z.focus(); }
     });
+    W._mplayRender = render;   // renderPortrait and the Hide-portrait setting call this: a picture comes from the store after the first render
     W.__mplayTest = { err: function(){ return lastErr; }, active: function(){ return active; }, render: render };
     sync();
     var boot = setInterval(function(){ var ok = true; try{ ok = _initDone === true; }catch(e){} if(ok){ clearInterval(boot); sync(); render(); } }, 80);
