@@ -332,6 +332,7 @@
   .pc-mech{font-size:12px; line-height:1.5; margin:0 0 4px}
   .pc-mech + .pc-body{margin-top:6px; padding-top:6px; border-top:1px solid var(--line)}
   .pc-mk{color:var(--muted); font-weight:600}
+  .pc-note{font-size:12px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; max-height:30vh; overflow:hidden; margin:6px 0; padding:4px 0 4px 8px; border-left:3px solid var(--accent)}   /* the player's note on an inventory row, above the item's own text so a long text never cuts it off */
   [data-card]{cursor:help}
 
   /* ASI / Feat attention flag (pulses until every improvement is chosen) */
@@ -1094,6 +1095,15 @@
   #inv-ac{position:fixed; z-index:60; max-height:260px; overflow:auto}   /* shared per-row item autocomplete popup (positioned under the focused row) */
   .inv-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}   /* delete ✕ on EVERY row. 24 px each way: the smallest target that a finger hits */
   .inv-del:hover{color:#b42318}
+  .inv-note{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:26px; min-height:26px; border:none; background:none; color:var(--muted); cursor:pointer; padding:0; opacity:.55}   /* note button on every inventory row */
+  .inv-note .np-lines{display:none}
+  .inv-note:hover, .inv-note:focus-visible, .inv-note[aria-expanded="true"]{opacity:1; color:var(--accent)}
+  .inv-note.has-note{opacity:1; color:var(--accent)}
+  .inv-note.has-note .np-lines{display:inline}
+  .inv-note-pop{position:fixed; z-index:60; width:min(320px, calc(100vw - 16px)); box-sizing:border-box; background:var(--bg); color:var(--ink); border:1px solid var(--ink); padding:10px 12px}
+  .inv-note-pop label{display:block; font-size:12px; font-weight:700; margin-bottom:6px; overflow-wrap:anywhere}
+  .inv-note-pop textarea{width:100%; box-sizing:border-box; min-height:84px; padding:6px 8px; border:1px solid var(--line); background:var(--field); color:inherit; font:inherit; font-size:13px; resize:vertical}
+  .inv-note-foot{display:flex; justify-content:flex-end; margin-top:8px}
   .xeq-del{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; line-height:1; padding:0}   /* delete ✕ on EVERY row */
   .xeq-del:hover{color:#b42318}
   .addrow-btn{margin-top:8px; font-size:12px; padding:5px 12px}   /* "+ Add row" under Inventory / Extra Equipment */
@@ -2929,7 +2939,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.209.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.210.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4223,11 +4233,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v713 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v714 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.209.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.210.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4235,6 +4245,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v714", semver:"2.210.0", items:[
+      "Inventory: every row has a note button. Write anything about the item. The button is filled in when there is a note, and the note shows at the top of the item's hover card. Notes move with the row, save with the character and come up in Search."]},
     {v:"v713", semver:"2.209.0", items:[
       "Homebrew Studio: an item can start from a base item. Pick Spear, for example, and a \"Silver-tipped Spear\" gets the damage, the versatile and thrown properties, the range and the weight of a spear, and an attack row when you equip it. Armor and shields work the same way.",
       "You can change every value that comes from the base: damage and damage type, versatile damage, range, category, properties, Armor Class, armor type, Strength requirement, Stealth and weight. A value that you leave alone keeps following the base. A weapon also has a Weapon bonus and an Extra damage field, which count only while you are attuned if the item needs attunement.",
@@ -5690,9 +5702,10 @@
   const INV_PRINT1 = 20, INV_PRINTN = 24, LIM_PRINT1 = 8, LIM_PRINTN = 8;   // primary sheet caps; per overflow sheet = 8 Limited + 24 Inventory (the original overflow-page format)
   const INV_LAND1 = 30, INV_LANDN = 30, ATK_LAND = 6, XEQ_LAND = 30;   // a Universal print (landscape, 2.194.0): the item list has the full height of its sheet, so 30 rows fit on the Inventory sheet and on each overflow sheet; Attacks and Extra Equipment pad to 6 and 30 write-in rows
   let NINV = INV_MAIN, NLIMITED = LIM_MAIN;
+  const NOTE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5h11v7l-4 4h-7z"/><path class="np-fold" d="M13.5 9.5h-4v4"/><path class="np-lines" d="M5 5.5h6M5 8h3"/></svg>`;
   const invRowHTML = i =>
     `<tr data-r="${i}"><td class="invdrag noprint" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</td>`+
-    `<td class="invitem"><button class="inv-del noprint" id="invdel-${i}" data-r="${i}" type="button" tabindex="-1" title="Delete item">✕</button><span class="cont-caret" id="contcaret-${i}" data-r="${i}"></span><input data-save id="invname-${i}" class="invname-ac" autocomplete="off" aria-label="Item ${i+1}: name"></td>`+
+    `<td class="invitem"><button class="inv-del noprint" id="invdel-${i}" data-r="${i}" type="button" tabindex="-1" title="Delete item">✕</button><span class="cont-caret" id="contcaret-${i}" data-r="${i}"></span><input data-save id="invname-${i}" class="invname-ac" autocomplete="off" aria-label="Item ${i+1}: name"><button class="inv-note noprint" id="invnote-${i}" data-r="${i}" type="button" title="Add a note" aria-label="Item ${i+1}: add a note">${NOTE_ICON}</button></td>`+
     `<td><input data-save type="number" id="invqty-${i}" min="0" aria-label="Item ${i+1}: quantity"></td>`+
     `<td><input type="number" id="invwt-${i}" min="0" step="0.1" aria-label="Item ${i+1}: weight in pounds" title="Total weight for this line (auto = per-item weight × quantity)"></td>`+
     `<td class="noprint" style="text-align:center"><input type="checkbox" class="invequip" id="invequip-${i}" data-r="${i}" aria-label="Item ${i+1}: equipped" title="Equipped — weapons are added to Attacks; equipped armor & attunement items become selectable in their pickers" style="display:none"></td></tr>`;
@@ -9656,9 +9669,12 @@
   }
   let _pcFor = null;   // the element the card is currently shown for (tap toggle)
   function showPreviewCard(name, anchor){
-    const html = previewCardHtml(name); if(!html){ hidePreviewCard(); return; }
+    const nr = /^inv(?:name|note)-(\d+)$/.exec(anchor.id || ""), note = nr ? rowNote(nr[1]).trim() : "";   // an inventory row: its note is part of the card, also for an item that no book has
+    const html = previewCardHtml(name) || (note ? `<div class="pc-card"><div class="pc-name">${esc(name)}</div></div>` : ""); if(!html){ hidePreviewCard(); return; }
     let p = $("preview-card-pop"); if(!p){ p = document.createElement("div"); p.id = "preview-card-pop"; p.className = "pc-pop"; p.dataset.transient = "1"; document.body.appendChild(p); }
-    p.innerHTML = html; p.style.visibility = "hidden"; p.style.display = "block";
+    p.innerHTML = html;
+    if(note){ const n = document.createElement("div"); n.className = "pc-note"; n.textContent = note; (p.querySelector(".pc-meta") || p.querySelector(".pc-name")).after(n); }
+    p.style.visibility = "hidden"; p.style.display = "block";
     const r = anchor.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
     let left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8));
     let top = r.bottom + 6; if(top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
@@ -9670,8 +9686,9 @@
   function setupPreviewCards(){
     if(document._pcWired) return; document._pcWired = true;
     document.addEventListener("mouseover", e => { const dc = e.target.closest && e.target.closest("[data-card]"); if(dc){ showPreviewCard(dc.getAttribute("data-card"), dc); return; }
+      const nb = e.target.closest && e.target.closest(".inv-note.has-note"); if(nb){ if(!$("inv-note-pop")) showPreviewCard($("invname-"+nb.dataset.r).value, nb); return; }
       if(e.target.matches && e.target.matches(PC_INPUT_SEL) && e.target.value) showPreviewCard(e.target.value, e.target); });
-    document.addEventListener("mouseout", e => { if((e.target.closest && e.target.closest("[data-card]")) || (e.target.matches && e.target.matches(PC_INPUT_SEL))) hidePreviewCard(); });
+    document.addEventListener("mouseout", e => { if(e.target.closest && e.target.closest(".inv-note")) hidePreviewCard(); if((e.target.closest && e.target.closest("[data-card]")) || (e.target.matches && e.target.matches(PC_INPUT_SEL))) hidePreviewCard(); });
     document.addEventListener("focusin", e => { if(e.target.matches && e.target.matches(PC_INPUT_SEL) && e.target.value) showPreviewCard(e.target.value, e.target); });   // mobile: tapping a name field shows its card
     document.addEventListener("focusout", e => { if(e.target.matches && e.target.matches(PC_INPUT_SEL)) hidePreviewCard(); });
     document.addEventListener("click", e => { const dc = e.target.closest && e.target.closest("[data-card]"); if(dc){ if(_pcFor === dc){ hidePreviewCard(); } else { showPreviewCard(dc.getAttribute("data-card"), dc); } } });   // mobile tap-toggle on list rows
@@ -12854,6 +12871,7 @@
     data.invUnits = []; for(let i=0;i<NINV;i++) data.invUnits.push($("invwt-"+i).dataset.unit || "");   // per-item inventory weights
     data.wtRev = WT_REV;   // the weight fill in applyAll has run for this character
     data.invConts = []; for(let i=0;i<NINV;i++) data.invConts.push(rowCont(i));   // per-row container assignment
+    { const notes = []; for(let i=0;i<NINV;i++) notes.push(rowNote(i)); if(notes.some(Boolean)) data.invNotes = notes; }   // per-row notes (absent when there are none)
     data.collapsed = [...collapsedContainers];   // collapsed container groups
     data.userContainers = [...userContainers];   // items the user turned into containers
     data.xeqConts = []; for(let i=0;i<NXEQ;i++) data.xeqConts.push(xeqRowCont(i));   // Extra Equipment: per-row container assignment
@@ -13023,6 +13041,7 @@
     }
     refreshAllWeights();
     for(let i=0;i<NINV;i++) setRowCont(i, (data && Array.isArray(data.invConts)) ? (data.invConts[i]||"") : "");   // restore container assignments
+    closeNotePop(); for(let i=0;i<NINV;i++) setRowNote(i, (data && Array.isArray(data.invNotes)) ? data.invNotes[i] : "");   // restore item notes
     collapsedContainers = new Set((data && Array.isArray(data.collapsed)) ? data.collapsed : []);
     userContainers = new Set((data && Array.isArray(data.userContainers) ? data.userContainers : []).map(n => String(n).toLowerCase()));
     renderContainers();
@@ -15448,6 +15467,7 @@
           val.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(line => items.push({text:line, page:pk, pageName:pageName(pk), ctx, el}));
         } else items.push({text:val, page:pk, pageName:pageName(pk), ctx, el});
     });
+    for(let i=0;i<NINV;i++){ const n = rowNote(i).trim(), el = $("invname-"+i); if(n && el && _fieldPageKey(el)) items.push({text:`${el.value.trim()}: ${n.replace(/\s+/g, " ")}`, page:"inv", pageName:pageName("inv"), ctx:"Item note", el}); }
     return items;
   }
   function _searchPageName(k){
@@ -16849,8 +16869,35 @@
     rest.splice(at, 0, ...block);
     setInvData(rest); save(); compute();
   }
-  function getInvData(){ const a = []; for(let i=0;i<NINV;i++){ const cb=$("invequip-"+i); a.push({name:$("invname-"+i).value, qty:$("invqty-"+i).value, unit:($("invwt-"+i).dataset.unit||""), cont:rowCont(i), equip:!!(cb&&cb.checked)}); } return a; }
-  function setInvData(a){ for(let i=0;i<NINV;i++){ $("invname-"+i).value = a[i].name||""; $("invname-"+i).dataset.wname = a[i].name||""; $("invqty-"+i).value = a[i].qty||""; setRowUnit(i, (a[i].unit===""||a[i].unit==null)?null:parseFloat(a[i].unit)); setRowCont(i, a[i].cont||""); const cb=$("invequip-"+i); if(cb) cb.checked = !!a[i].equip; refreshRowWeight(i); } renderContainers(); }
+  // ---- Item notes: free text on an inventory row (dataset.note on the name field, so it moves and goes with the row) ----
+  function rowNote(i){ const el = $("invname-"+i); return (el && el.dataset.note) || ""; }
+  function setRowNote(i, v){ const el = $("invname-"+i), b = $("invnote-"+i); if(!el) return; v = String(v == null ? "" : v); const has = !!v.trim();
+    if(has) el.dataset.note = v; else delete el.dataset.note;
+    if(b){ b.classList.toggle("has-note", has); b.title = has ? "" : "Add a note"; b.setAttribute("aria-label", `Item ${+i+1}: ${has ? "edit the" : "add a"} note`); } }   // no tooltip on a filled one: the hover card shows the note
+  function closeNotePop(refocus){ const p = $("inv-note-pop"); if(!p) return; const b = $("invnote-"+p.dataset.r); p.remove(); if(b){ b.removeAttribute("aria-expanded"); if(refocus) b.focus(); } }
+  function placeNotePop(){ const p = $("inv-note-pop"), b = p && $("invnote-"+p.dataset.r); if(!b) return; const r = b.getBoundingClientRect();
+    p.style.left = Math.max(8, Math.min(r.right - p.offsetWidth, window.innerWidth - p.offsetWidth - 8)) + "px";
+    p.style.top = Math.max(8, (r.bottom + 6 + p.offsetHeight > window.innerHeight - 8) ? r.top - p.offsetHeight - 6 : r.bottom + 6) + "px"; }
+  function openNotePop(i){
+    const open = $("inv-note-pop"), same = open && open.dataset.r === String(i); closeNotePop(); if(same) return;   // the same button again closes it
+    const name = ($("invname-"+i).value||"").trim(); if(!name){ flashStatus("Name the item first"); $("invname-"+i).focus(); return; }
+    hidePreviewCard();
+    const p = document.createElement("div"); p.id = "inv-note-pop"; p.className = "inv-note-pop noprint"; p.dataset.transient = "1"; p.dataset.r = i;
+    p.innerHTML = `<label for="inv-note-text">Note: ${esc(name)}</label><textarea id="inv-note-text" rows="4"></textarea><div class="inv-note-foot"><button type="button" class="btn primary" id="inv-note-done">Done</button></div>`;
+    document.body.appendChild(p); $("invnote-"+i).setAttribute("aria-expanded", "true");
+    const t = $("inv-note-text"); t.value = rowNote(i);
+    ["input","change"].forEach(ev => t.addEventListener(ev, e => { e.stopPropagation(); setRowNote(i, t.value); save(); }));
+    p.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); closeNotePop(true); } });
+    $("inv-note-done").addEventListener("click", () => closeNotePop(true));
+    placeNotePop(); t.focus({preventScroll:true}); t.setSelectionRange(t.value.length, t.value.length);
+  }
+  function setupInvNotes(){
+    document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".inv-note"); if(b) openNotePop(+b.dataset.r); });
+    document.addEventListener("pointerdown", e => { if($("inv-note-pop") && !e.target.closest("#inv-note-pop, .inv-note")) closeNotePop(); }, true);   // before a drag, a delete or a page change moves the row
+    window.addEventListener("scroll", placeNotePop, true); window.addEventListener("resize", placeNotePop);
+  }
+  function getInvData(){ const a = []; for(let i=0;i<NINV;i++){ const cb=$("invequip-"+i); a.push({name:$("invname-"+i).value, qty:$("invqty-"+i).value, unit:($("invwt-"+i).dataset.unit||""), cont:rowCont(i), equip:!!(cb&&cb.checked), note:rowNote(i)}); } return a; }
+  function setInvData(a){ for(let i=0;i<NINV;i++){ $("invname-"+i).value = a[i].name||""; $("invname-"+i).dataset.wname = a[i].name||""; $("invqty-"+i).value = a[i].qty||""; setRowUnit(i, (a[i].unit===""||a[i].unit==null)?null:parseFloat(a[i].unit)); setRowCont(i, a[i].cont||""); setRowNote(i, a[i].note); const cb=$("invequip-"+i); if(cb) cb.checked = !!a[i].equip; refreshRowWeight(i); } renderContainers(); }
   function moveInvRow(from, to){ if(from === to || from == null || to == null) return; const a = getInvData(); const [row] = a.splice(from,1); a.splice(to,0,row); setInvData(a); save(); compute(); }
   // ---- Extra Equipment: its own copy of the inventory container + drag engine (user-made containers only; no weight/equip/magical containers, so no compute) ----
   let xeqUserContainers = new Set();   // xeq item names (lowercased) the user turned into containers via right-click
@@ -20072,7 +20119,7 @@
       }
     });
     document.addEventListener("click", e => { if(e.target.closest("[data-addspellsheet]")){ appendSpellSheet("manual"); applyLayout(); showPage(sx(spellSheets-1,'spells')); save(); compute(); } });
-    setupUndo();
+    setupUndo(); setupInvNotes();
     document.addEventListener("click", e => { const b = e.target.closest(".inv-del"); if(b){ const u = undoPoint(undoLabel(($("invname-"+b.dataset.r)||{}).value)); deleteInvRow(b.dataset.r); offerUndo(u); } });   // ✕ delete an inventory item
     document.addEventListener("click", e => { const b = e.target.closest(".xeq-del"); if(b){ const u = undoPoint(undoLabel(($("xeqname-"+b.dataset.x)||{}).value)); deleteXeqRow(b.dataset.x); offerUndo(u); } });   // ✕ delete an Extra Equipment row
     document.addEventListener("click", e => { const b = e.target.closest(".atk-del"); if(b){ const u = undoPoint(undoLabel(($("atkname-"+b.dataset.a)||{}).value)); deleteAtkRow(b.dataset.a); offerUndo(u); } });   // ✕ delete an Attacks row
@@ -21864,6 +21911,7 @@
     ["armorsel","armor-custom","armormod","attune-0","attune-1","attune-2","equipment","pp","gp","ep","sp","cp"].forEach(k => { if(k in d) d[k] = ""; });
     if(Array.isArray(d.invUnits)) d.invUnits = d.invUnits.map(()=> "");
     if(Array.isArray(d.invConts)) d.invConts = d.invConts.map(()=> "");
+    delete d.invNotes;
     if(Array.isArray(d.invEquip)) d.invEquip = d.invEquip.map(()=> false);
     d.collapsed = [];
     d.hands = {main:"", off:""};
@@ -24490,7 +24538,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       rowsOf("invname-").forEach(function(r){
         var name = String(r.el.value || "").trim(); if(!name) return;
         out.push({ name: name, type: "loot",
-          system: { description:{ value:"" }, quantity: num(fv("invqty-" + r.i)) || 1,
+          system: { description:{ value: String(r.el.dataset.note || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>") }, quantity: num(fv("invqty-" + r.i)) || 1,
                     weight: { value: parseFloat(fv("invwt-" + r.i)) || 0, units:"lb" } } });
       });
       spellNames().forEach(function(s){
