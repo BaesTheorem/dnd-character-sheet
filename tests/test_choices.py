@@ -543,6 +543,9 @@ async def boot(browser, path):
     await page.goto(Path(path).as_uri(), wait_until="load", timeout=180000)
     await page.wait_for_function("typeof _initDone !== 'undefined' && _initDone === true", timeout=120000)
     await page.evaluate("dismissIntro()")
+    # 2.218.0: the builder disables Strixhaven for a new character. The files that use this boot test the content of each
+    # shipped book, so they empty the list of those defaults for the page. tests/test_sources.py puts the book back in the list and tests the default.
+    await page.evaluate("() => { if(typeof NEW_CHAR_OFF !== 'undefined') NEW_CHAR_OFF.length = 0; }")
     return page
 
 # every scenario also runs on the BASE build, so it reads only what both builds have and reports facts, not verdicts

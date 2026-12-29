@@ -451,8 +451,9 @@ async def t_update(pw, new, old):
         got = dict(r2["main"]); whole = lambda x: not (x.get("subraceOf") and not x.get("psrc"))   # the page adds the parent's fields to a subrace with no parent-book key (the four Wayfinder's Guide warforged)
         bad = [n for n, (_bk, x) in rule.items() if whole(x) and got.get(n) != norm(x)]
         moved = [n for n, (bk, _x) in rule.items() if bk != rebuilt(D).get(n, (None,))[0]]
-        check(f"update: a copy that hides {drop} keeps that choice. Each main race that a shown book prints is the entry of the last shown book ({len(moved)} races then come from another book: {name} from {rule.get(name, ('no book',))[0]}), and a race that only the hidden book prints stays",
-              drop in r2["disabled"] and r2["rev"] == REV and r2["carrier"] is False and r2["lists"] == want["lists"] and len(r2["main"]) == len(want["main"]) and not bad and len(moved) >= 5 and name in moved and not page2.errs,
+        gone = set(rebuilt(D)) - set(rule)   # the races that no shown book prints when the book is hidden
+        check(f"update: a copy that hides {drop} keeps that choice. Each main race that a shown book prints is the entry of the last shown book ({len(moved)} races then come from another book: {name} from {rule.get(name, ('no book',))[0]}), and a race that only the hidden book prints goes out of the main list ({len(gone)} races, 2.218.0; its per-book list stays)",
+              drop in r2["disabled"] and r2["rev"] == REV and r2["carrier"] is False and r2["lists"] == want["lists"] and gone and set(dict(want["main"])) - set(got) == gone and not set(got) - set(dict(want["main"])) and not bad and len(moved) >= 5 and name in moved and not page2.errs,
               (r2["disabled"][-3:], bad[:6], len(moved), page2.errs))
     finally:
         await b.close(); shutil.rmtree(work, ignore_errors=True)

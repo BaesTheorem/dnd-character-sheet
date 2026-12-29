@@ -2959,7 +2959,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.217.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.218.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3884,6 +3884,21 @@
         <button class="btn ghost" id="wiz-close" type="button">✕</button>
       </div>
       <div class="modal-body">
+        <div class="wiz-step" data-step="-1" hidden="">
+          <p class="wiz-hint" style="margin-top:0">Select the books and the optional rules of <strong>this character</strong> before you build it. The races, classes, feats, spells and items of the steps that follow come from the books that have a check mark. You can change each of these later in Settings, Character Settings.</p>
+          <label class="lbl" style="display:block; margin:10px 0 6px">Sourcebooks</label>
+          <div id="wiz-sources" class="char-sources" style="max-height:38vh; overflow:auto; border:1px solid var(--line); padding:0 10px 6px"></div>
+          <label class="lbl" style="display:block; margin:18px 0 6px; border-top:1px solid var(--line); padding-top:14px">Optional rules</label>
+          <div class="set-sub first">Encumbrance</div>
+          <label class="lay-row"><input type="checkbox" class="wiz-opt" data-for="set-variant-enc"> Use the variant Encumbrance rule</label>
+          <div class="set-sub">Item filters</div>
+          <label class="lay-row"><input type="checkbox" class="wiz-opt" data-for="set-renaissance"> Show Renaissance items</label>
+          <label class="lay-row"><input type="checkbox" class="wiz-opt" data-for="set-modern"> Show modern items</label>
+          <label class="lay-row"><input type="checkbox" class="wiz-opt" data-for="set-futuristic"> Show futuristic items</label>
+          <div class="set-sub">Tasha's Cauldron of Everything optional rules</div>
+          <div class="tce-allbtns" style="margin:6px 0 10px"><button class="btn tce-all-on" type="button" style="font-size:11px; padding:3px 9px">Enable all</button> <button class="btn tce-all-off" type="button" style="font-size:11px; padding:3px 9px">Disable all</button></div>
+          <div id="wiz-tce" class="tce-toggles"></div>
+        </div>
         <div class="wiz-step" data-step="0">
           <div class="wiz-build">
             <div class="wiz-build-list">
@@ -4255,11 +4270,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v722 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v723 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.217.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.218.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4267,6 +4282,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v723", semver:"2.218.0", items:[
+      "The builder has a new first step, 0 Sources. It holds the sourcebooks and the optional rules of the character (Encumbrance, the item filters, the optional rules of Tasha's Cauldron of Everything), so you set them before you select a race. A new character starts there. An Edit starts at Race as before, with the new step one click back. Settings, Character Settings keeps the same lists, and a change in one place shows in the other.",
+      "Strixhaven: A Curriculum of Chaos now starts disabled when the builder opens for a new character. A character that the builder already made keeps its books, and so does a blank sheet that does not use the builder. Put the check mark back in step 0 or in Settings to use the book.",
+      "A sourcebook that you disable now goes out of the lists immediately: its races, backgrounds, feats, spells, monsters and items. Before, in the shipped file the book kept its content in each list until a reload of all sources. An entry that an enabled book also has stays. Classes and subclasses stay."]},
     {v:"v722", semver:"2.217.0", items:[
       "Chest, Sack and Pouch are now containers with no setup, as Backpack is. The items in them keep their weight.",
       "Fixed: in the builder, the scores at the top of the Ability Score Improvements window lost the +1 of a half-feat from the race (Variant Human, Custom Lineage) after each change in that window. The window also left out the bonuses of the race when the Ability Scores step was not open before."]},
@@ -7280,7 +7299,6 @@
     el.innerHTML = html || `<p class="wiz-hint" style="margin:10px 0 0">No sources loaded yet.</p>`;
   }
   function renderCharSourceToggles(){   // Settings → Character Settings → Enabled sources: which loaded sources THIS character uses (checkboxes, per-character)
-    const el = $("char-sources"); if(!el) return;
     const off = disabledBooks();   // the live stores are the active character's projection (applyCharSources), so render straight from them
     const g = groupedSourceNames();
     const row = nm => `<div class="book-row"><label class="lay-row"><input type="checkbox" class="csrc-book" data-book="${esc(nm)}" ${off.has(nm)?"":"checked"}> ${esc(nm)}</label></div>`;
@@ -7289,7 +7307,7 @@
     let html = "";
     if(g.fiveE.length) html += srcListHdr("5etools sources", "uncheck to hide a book's content for this character") + g.fiveE.map(row).join("");
     html += srcListHdr("Other sources", "homebrew, imported files, and rules modules") + g.other.map(row).join("") + homebrewSources.map(hbrow).join("") + awRow;
-    el.innerHTML = html;
+    [$("char-sources"), $("wiz-sources")].forEach(el => { if(el) el.innerHTML = html; });   // Settings and step "0 Sources" of the builder
   }
   function refreshHomebrew(){ saveHomebrew(); if(typeof hbApplyToData === "function") hbApplyToData(); renderLoadedBookList(); renderCharSourceToggles(); if($("hb-studio")) renderHbStudio(); if(typeof populateWizard === "function") populateWizard(); if(typeof populateMonsterList === "function") populateMonsterList(); renderAllSpellSheets(false); populateItemList(); if(typeof refreshEquipToggles === "function") refreshEquipToggles(); if(typeof refreshEquippedPickers === "function") refreshEquippedPickers(); compute(); }   // persist + re-inject structured homebrew into DATA + re-render everything that reads homebrew (incl. the builder pickers + Companions monster list)
   function hbToggleSource(name, enabled){ const i = hbFindIdx(name); if(i < 0) return; srcOffRecord(homebrewSources[i].name, enabled); homebrewSources[i].enabled = enabled; refreshHomebrew(); flashStatus((homebrewSources[i].name) + (enabled ? " shown" : " hidden") + " for this character"); }
@@ -7301,6 +7319,44 @@
     if(_hbCurId >= homebrewSources.length) _hbCurId = Math.max(0, homebrewSources.length - 1);
     srcOffForget(src.name);   // drop it from this character's per-character record too
     refreshHomebrew(); flashStatus("“"+src.name+"” deleted");
+  }
+  // Take the content of each disabled book out of the merged lists (2.218.0). The shipped file has no per-book copy of
+  // six adventures, so a full rebuild is not possible there, and before this a disabled book kept its races, feats and
+  // spells in each list. An entry goes only when no enabled book has the same name in its per-book copy, so a reprint and
+  // the content of a book with no copy stay. Homebrew stays. The maps by name (item text, weights, attack spells) stay:
+  // they serve each copy. A book that is enabled again comes back from its copy (mergeBook). Safe to call again.
+  // The lists of the shipped file never held a book of SHIPPED_OFF, so such a book is cut only when this session turned
+  // it off (justOff): a blind cut there removes an entry that a book with no copy also has (Yeti Tyke of Icewind Dale).
+  // Classes and subclasses stay: the per-book copy of a class names each subclass of each book, so it does not say whose it is.
+  const SHIPPED_OFF = new Set(["Acquisitions Incorporated", "Adventure Atlas: The Mortuary", "Adventure with Muk", "Adventurers League", "Astral Adventurer's Guide", "Bigby Presents: Glory of the Giants", "Boo's Astral Menagerie", "Domains of Delight", "Dungeon Master's Screen", "Dungeon Master's Screen: Dungeon Kit", "Dungeon Master's Screen: Spelljammer", "Dungeon Master's Screen: Wilderness Kit", "Dungeons & Dragons vs. Rick and Morty: Basic Rules", "Heroes' Feast", "Heroes' Feast Flavors of the Multiverse", "Minsc and Boo's Journal of Villainy", "Monstrous Compendium Volume 4: Eldraine Creatures", "Morte's Planar Parade", "Muk's Guide to Everything He Learned From Tasha", "Mythic Odysseys of Theros", "One Grung Above", "Plane Shift: Amonkhet", "Plane Shift: Dominaria", "Plane Shift: Innistrad", "Plane Shift: Ixalan", "Plane Shift: Kaladesh", "Plane Shift: Zendikar", "Puncheons and Flagons", "Sage Advice Compendium (2014)", "Sigil and the Outlands", "Tarot Deck", "The Book of Many Things", "The Deck of Many Things: Card Reference Guide", "Thieves' Gallery"]);   // the books that start disabled in the shipped file (tests/test_manage.py compares this with the file)
+  const NEW_CHAR_OFF = ["Strixhaven: A Curriculum of Chaos"];   // also off for a new character (2.218.0, Alex's request). SRC_DEF_REV goes up when this list grows.
+  const SRC_DEF_REV = 1;
+  let charSrcDefRev = 0;
+  // The builder calls this when it opens for a character that it did not make yet: the books of NEW_CHAR_OFF go off, one
+  // time for each character (the mark is saved). A blank sheet that never opens the builder stays as the shipped file,
+  // so a file saved from it holds the shipped lists. A character that the builder made keeps its books.
+  function applyNewCharDefaults(){
+    if(characterCreated || charSrcDefRev >= SRC_DEF_REV) return;
+    charSrcDefRev = SRC_DEF_REV;
+    const o = charSrcOffSet(), n0 = o.size, loaded = new Set(loadedBooks().map(String)); NEW_CHAR_OFF.forEach(n => { if(loaded.has(n)) o.add(n); });
+    if(o.size !== n0){ charSrcOff = Array.from(o); if(applyCharSources()){ bakeSourceData(); refreshAfterData(); persistSources(); } }
+    save();
+  }
+  function pruneDisabledBooks(justOff){
+    const m = DATA && DATA._meta; if(!m || !m.raw || hasAllRaw()) return 0;
+    const off = disabledBooks(), raw = m.raw, books = m.books || [];
+    const offB = books.filter(b => off.has(b) && raw[b] && (!SHIPPED_OFF.has(b) || (justOff || []).includes(b))), onB = books.filter(b => !off.has(b) && raw[b]);
+    if(!offB.length) return 0;
+    const key = x => (x && typeof x === "object") ? (x.name != null ? x.name : x.n) : x;
+    const goneOf = pick => { const g = new Set(); offB.forEach(b => (pick(raw[b]) || []).forEach(x => g.add(key(x)))); if(g.size) onB.forEach(b => (pick(raw[b]) || []).forEach(x => g.delete(key(x)))); return g; };
+    const cut = (list, g) => (g.size && Array.isArray(list)) ? list.filter(x => (x && x._hb) || !g.has(key(x))) : list;
+    let n = 0;
+    ["races","backgrounds","feats","spells","weapons","armor","monsters","acItems","spellBonusItems","itemNames","magicItems","attuneItems","containers","languages","tools","futuristic","modern","renaissance"].forEach(cat => {
+      const was = DATA[cat], now = cut(was, goneOf(d => d[cat])); if(now !== was){ n += was.length - now.length; DATA[cat] = now; } });
+    offB.forEach(b => Object.keys(raw[b].classSpells || {}).forEach(cn => { if(!DATA.classSpells || !DATA.classSpells[cn]) return;
+      const was = DATA.classSpells[cn], now = cut(was, goneOf(d => (d.classSpells || {})[cn])); if(now !== was){ n += was.length - now.length; DATA.classSpells[cn] = now; } }));
+    if(n) _spellIndex = null;
+    return n;
   }
   async function toggleBook(name, enabled){
     if(!DATA || !DATA._meta) return;
@@ -7318,6 +7374,7 @@
     // flags it — everything reading disabledBooks() (tashaEnabled, the lists) follows now, and the book's
     // already-merged content fully filters out on the next "Reload all loaded sources".
     if(enabled && DATA._meta.raw && DATA._meta.raw[name]){ mergeBook(DATA, DATA._meta.raw[name], name); resolveSubraces(DATA); _spellIndex = null; }
+    if(!enabled) pruneDisabledBooks([name]);
     bakeSourceData(); refreshAfterData(); persistSources();
     flashStatus(enabled ? name+" shown" : name+" hidden");
   }
@@ -7345,7 +7402,7 @@
     const loaded = new Set(loadedBooks().map(String));
     const wantBooks = Array.from(loaded).filter(n => want.has(n)).sort();
     const curBooks = Array.from(disabledBooks()).map(String).filter(n => loaded.has(n)).sort();
-    let changed = false;
+    let changed = false; const justOff = wantBooks.filter(n => !curBooks.includes(n));
     if(wantBooks.join("\n") !== curBooks.join("\n")){
       DATA._meta.disabled = wantBooks;
       if(hasAllRaw()) rebuildFromSources();
@@ -7356,6 +7413,7 @@
       }
       changed = true;
     }
+    if(pruneDisabledBooks(justOff)) changed = true;   // each load: the data of the file or of this browser can hold a book that this character has off
     let hbChanged = false;
     homebrewSources.forEach(s => { const on = !want.has(String(s.name)); if((s.enabled !== false) !== on){ s.enabled = on; hbChanged = true; } });
     if(hbChanged) saveHomebrew();
@@ -12895,6 +12953,7 @@
     data.showRenaissance = showRenaissance;
     data.hitDieFaces = hitDieFaces;
     data.charClasses = charClasses;
+    data.srcDefRev = charSrcDefRev;
     data.charCustomBg = charCustomBg;
     data.charBgChoices = charBgChoices;
     data.skillPicks = charSkillPicks;
@@ -13059,6 +13118,7 @@
     if(window.DiceRoller && window.DiceRoller.adoptCharLog) window.DiceRoller.adoptCharLog(charRollLog, data && data.charname);
     charSrcOff = (data && Array.isArray(data.disabledSources)) ? data.disabledSources.map(String)
       : Array.from(new Set([ ...disabledBooks(), ...homebrewSources.filter(s => s.enabled === false).map(s => String(s.name)) ]));   // legacy character: adopt the current browser-wide choices as its starting per-character record
+    charSrcDefRev = (data && data.srcDefRev) || 0;   // openWizard applies the defaults of a new character one time (applyNewCharDefaults)
     const srcChanged = applyCharSources();   // project this character's source choices into the live stores (DATA rebuild if they differ)
     if(data){                                                       // migrate old per-page include checkboxes
       if(data["spell-include"] === false) hiddenPages.spells = true;
@@ -16411,16 +16471,17 @@
   let wizStep = 0, wizEquip = "equipment", characterCreated = false;
   let wizDraft = {};   // fresh-creation scratch: in-progress sub-choices (race picks, skills, equipment) so tabbing between steps doesn't wipe them. Reset each time the wizard opens.
   let wizLevelTarget = null;   // when leveling up: the total level to reach (drives the "assign N levels" banner); null on a normal Edit
-  const WIZ_LAST = 6;
+  const WIZ_LAST = 6, WIZ_FIRST = -1;   // step -1 = "0 Sources" (2.218.0): the books and optional rules, before Race. The other steps keep their numbers.
   // Step order: 0 Race · 1 Ability Scores · 2 Class · 3 Skills · 4 Equipment · 5 Background · 6 Name
   const WIZ_TITLES = ["Race", "Ability", "Class", "Skills", "Equipment", "Background", "Name"];
   function renderWizStep(){
     document.querySelectorAll(".wiz-step").forEach(s => s.hidden = (+s.dataset.step !== wizStep));
-    $("wiz-back").style.visibility = wizStep === 0 ? "hidden" : "visible";
+    $("wiz-back").style.visibility = wizStep === WIZ_FIRST ? "hidden" : "visible";
     $("wiz-next").textContent = wizStep === WIZ_LAST ? (characterCreated ? "Save" : "Create") : "Next";
     // Clickable stepper — jump straight to any section instead of paging through Back/Next.
-    $("wiz-dots").innerHTML = WIZ_TITLES.map((t, i) =>
+    $("wiz-dots").innerHTML = `<button type="button" class="wiz-dot${wizStep === WIZ_FIRST ? " active" : ""}" data-goto="${WIZ_FIRST}">0 Sources</button>` + WIZ_TITLES.map((t, i) =>
       `<button type="button" class="wiz-dot${i === wizStep ? " active" : ""}" data-goto="${i}">${i + 1} ${t}</button>`).join("");
+    if(wizStep === WIZ_FIRST) renderWizSources();
     if(wizStep === 0){ renderRaceList(); raceHint(); }   // build the race list + refresh the run-down / choice pickers on entry
     if(wizStep === 1){ wizBonusPreview(); renderHoodControls(); compute(); }   // Ability Scores: race bonuses pre-filled in Racial, half-feat bonuses in Feat (the Race step restores the player's picks on Edit, so this re-derives the columns faithfully)
     if(wizStep === 2){ syncBuildToSheet(); renderBuilder(); }   // multiclass builder (also re-validates prereqs against the abilities just set)
@@ -16428,6 +16489,10 @@
     if(wizStep === 4) renderWizEquip();
     if(wizStep === 5) updateCustomBgVisibility();
     wireLabels($("wizard"));   // associate any labels in the freshly-rendered step
+  }
+  function renderWizSources(){   // step "0 Sources": the same lists and switches as Settings, Character Settings. One set of handlers serves both places.
+    renderCharSourceToggles(); renderTceToggles();
+    document.querySelectorAll("#wizard .wiz-opt").forEach(cb => { const o = $(cb.dataset.for); if(o) cb.checked = o.checked; });
   }
   function markCharacterCreated(){ const b = $("btn-create"); if(b) b.textContent = characterCreated ? "Edit Character" : "Create Character"; }
   function wizClass(){ return (DATA && wizClasses[0]) ? findBy(DATA.classes, wizClasses[0].name) : null; }   // the initial class drives the Skills + Equipment steps
@@ -18268,7 +18333,8 @@
   function openWizard(){
     wizLevelTarget = null;   // normal open; levelUp() sets a target after calling this
     if(!DATA){ alert("Character creation needs sourcebook data. Open Settings → Source books and load a book from your 5etools server (or import a source-data.json)."); return; }
-    wizStep = 0; wizEquip = "equipment"; wizDraft = {};
+    applyNewCharDefaults();
+    wizStep = characterCreated ? 0 : WIZ_FIRST; wizEquip = "equipment"; wizDraft = {};   // a new character starts at the books and optional rules; an Edit starts at Race, with that step one click back
     wizSkillsFor = ""; wizSkillsExact = false; { const e = $("wiz-skills"); if(e) e.innerHTML = ""; }   // no boxes of the last builder session: they are the picks of another build
     wizClasses = (characterCreated && Array.isArray(charClasses) && charClasses.length)   // editing → reload the saved build; fresh → empty
       ? charClasses.map(c => ({name:c.name, level:c.level, sub:c.sub||"", subOpts:Object.assign({}, c.subOpts||{}),
@@ -18306,7 +18372,8 @@
     $("wiz-cbg-featpick").innerHTML = "";
     ["wiz-cbg-featname","wiz-cbg-feattext"].forEach(id => { const el=$(id); if(el) el.value=""; });
     const h = $("wizard").querySelector(".modal-head h2"); if(h) h.textContent = characterCreated ? "Edit Character" : "Create a Character";
-    renderWizStep(); $("wizard").classList.add("open"); focusModal($("wizard"));
+    renderWizStep(); if(wizStep === WIZ_FIRST){ renderRaceList(); raceHint(); }   // the Race step is ready under step "0 Sources", as it was when the builder opened on it
+    $("wizard").classList.add("open"); focusModal($("wizard"));
     scrollListToActive($("wiz-race-list"));   // now that the modal is laid out, reveal the current race (step 0 rendered before it was visible)
   }
   function closeWizard(){ $("wizard").classList.remove("open"); wizLevelTarget = null; restoreFocus(); }
@@ -19095,17 +19162,17 @@
     autoGrow(t);
   }
   function renderTceToggles(){   // Settings → Tasha's: one checkbox per optional rule, grouped (hidden when Tasha's is off)
-    const box = $("tce-toggles"); if(!box) return;
     const enabled = tashaEnabled();
-    const btns = $("tce-allbtns"); if(btns) btns.style.display = enabled ? "" : "none";
-    if(!enabled){ box.innerHTML = `<p class="wiz-hint" style="margin:6px 0">Tasha\u2019s Cauldron of Everything is turned off (or not loaded). Enable it under <strong>Settings \u2192 Source books</strong> to use its optional rules.</p>`; return; }
+    document.querySelectorAll("#tce-allbtns, .tce-allbtns").forEach(b => { b.style.display = enabled ? "" : "none"; });
+    const put = h => [$("tce-toggles"), $("wiz-tce")].forEach(b => { if(b) b.innerHTML = h; });   // Settings and step "0 Sources" of the builder
+    if(!enabled){ put(`<p class="wiz-hint" style="margin:6px 0">Tasha\u2019s Cauldron of Everything is turned off (or not loaded). Enable it under <strong>Settings \u2192 Source books</strong> to use its optional rules.</p>`); return; }
     let html = "", group = "";
     TCE_RULES.forEach(r => {
       if(r.group !== group){ group = r.group; html += `<div class="lbl" style="margin:14px 0 4px; border-top:1px solid var(--line); padding-top:10px">${esc(group)}</div>`; }
       html += `<label class="lay-row"><input type="checkbox" class="tce-cb" data-id="${r.id}"${tceOn(r.id)?" checked":""}> ${esc(r.label)}</label>`+
               `<p class="wiz-hint" style="margin:2px 0 6px; white-space:pre-line">${esc(tceText(r.id))}</p>`;
     });
-    box.innerHTML = html;
+    put(html);
   }
   function fillLimitedFeatures(cls, lvl, featMap){
     const list = LIMITED_RESOURCES[cls]; if(!list || lvl == null) return;
@@ -20616,9 +20683,13 @@
     $("set-futuristic").addEventListener("change", e => { showFuturistic = e.target.checked; save(); });   // item autocompletes read availableItemNames() live
     $("set-modern").addEventListener("change", e => { showModern = e.target.checked; save(); });
     $("set-renaissance").addEventListener("change", e => { showRenaissance = e.target.checked; save(); });
-    $("tce-toggles").addEventListener("change", e => { const cb = e.target.closest(".tce-cb"); if(!cb) return;
+    const tceChange = e => { const cb = e.target.closest(".tce-cb"); if(!cb) return;
       if(cb.checked) delete tceOff[cb.dataset.id]; else tceOff[cb.dataset.id] = true; save();
-      flashStatus(characterCreated ? "Saved — re-open Edit Character to apply" : "Saved"); });
+      document.querySelectorAll('.tce-cb[data-id="' + cb.dataset.id + '"]').forEach(o => { o.checked = cb.checked; });   // the copy of the other place
+      flashStatus((characterCreated && !wizOpen()) ? "Saved — re-open Edit Character to apply" : "Saved"); };
+    $("tce-toggles").addEventListener("change", tceChange); $("wiz-tce").addEventListener("change", tceChange);
+    $("wizard").addEventListener("click", e => { if(e.target.closest(".tce-all-on")){ tceOff = {}; save(); renderTceToggles(); flashStatus("All Tasha's rules on"); } else if(e.target.closest(".tce-all-off")){ TCE_RULES.forEach(r => tceOff[r.id] = true); save(); renderTceToggles(); flashStatus("All Tasha's rules off"); } });
+    $("wizard").addEventListener("change", e => { const cb = e.target.closest(".wiz-opt"); if(!cb) return; const o = $(cb.dataset.for); if(o){ o.checked = cb.checked; o.dispatchEvent(new Event("change", {bubbles:true})); } });   // the option of Settings holds the value: step "0 Sources" sets it there
     $("tce-all-on").addEventListener("click", ()=>{ tceOff = {}; save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules on — re-open Edit Character to apply" : "All Tasha's rules on"); });
     $("tce-all-off").addEventListener("click", ()=>{ TCE_RULES.forEach(r => tceOff[r.id] = true); save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules off — re-open Edit Character to apply" : "All Tasha's rules off"); });
     $("btn-loadbook").addEventListener("click", loadBookFromServer);
@@ -20635,7 +20706,8 @@
       const left = document.querySelector(".combat-left");
       if(left && typeof ResizeObserver === "function"){ new ResizeObserver(refit).observe(left); }
       requestAnimationFrame(() => requestAnimationFrame(fitDefenses)); }   // one settle pass after initial layout
-    $("char-sources").addEventListener("change", e => { const a = e.target.closest(".csrc-aw"); if(a){ setAwEnabled(a.checked); return; } const t = e.target.closest(".csrc-book"); if(t){ toggleBook(t.dataset.book, t.checked); return; } const h = e.target.closest(".csrc-hb"); if(h){ hbToggleSource(h.dataset.hb, h.checked); } });   // per-CHARACTER enabled-source checkboxes (Character Settings)
+    const srcChange = e => { const a = e.target.closest(".csrc-aw"); if(a){ setAwEnabled(a.checked); return; } const t = e.target.closest(".csrc-book"); if(t){ toggleBook(t.dataset.book, t.checked); return; } const h = e.target.closest(".csrc-hb"); if(h){ hbToggleSource(h.dataset.hb, h.checked); } };   // per-CHARACTER enabled-source checkboxes (Character Settings, and step "0 Sources" of the builder)
+    $("char-sources").addEventListener("change", srcChange); $("wiz-sources").addEventListener("change", srcChange);
     $("loaded-books").addEventListener("click", e => { const b = e.target.closest(".book-del"); if(b){ deleteBook(b.dataset.book); return; } const h = e.target.closest(".hbsrc-del"); if(h){ hbDeleteSource(h.dataset.hb); } });   // browser-wide loaded-source management (Advanced): delete only
     // (The Homebrew Studio entry lives in the ☰ menu; the old duplicate in Settings → Advanced is gone.)
     $("server-url").addEventListener("change", ()=>{ try{ localStorage.setItem(SERVER_KEY, $("server-url").value.trim()); }catch(e){} });
@@ -20940,7 +21012,7 @@
     $("wiz-levelmethod").addEventListener("change", e => { const r = e.target.closest('input[name="wiz-lvlmethod"]'); if(r){ levelMethod = r.value; save(); renderXpTracker(); } });
     $("wiz-close").addEventListener("click", commitAndCloseWizard);
     $("wizard").addEventListener("click", e=>{ if(e.target.id === "wizard") commitAndCloseWizard(); });
-    $("wiz-back").addEventListener("click", ()=>{ if(wizStep > 0){ wizStep--; renderWizStep(); } });
+    $("wiz-back").addEventListener("click", ()=>{ if(wizStep > WIZ_FIRST){ wizStep--; renderWizStep(); } });
     $("wiz-next").addEventListener("click", ()=>{ if(wizStep < WIZ_LAST){ wizStep++; renderWizStep(); } else createCharacter(); });
     $("wiz-dots").addEventListener("click", e=>{ const b = e.target.closest(".wiz-dot"); if(b){ wizStep = +b.dataset.goto; renderWizStep(); } });   // jump straight to any section
     $("wizard").addEventListener("change", e=>{

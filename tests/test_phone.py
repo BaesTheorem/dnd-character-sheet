@@ -905,6 +905,10 @@ async def t_desk(pw):
     # 2.214.0 gives the items of a pack the names of the item list ("backpack" is "Backpack" now). That is the one permitted difference.
     packed = [k for k in keys if k.startswith("invname-") and str(new["data"].get(k, "")).lower() == str(old["data"].get(k, "")).lower() and str(new["data"][k])[:1].isupper()]
     keys = [k for k in keys if k not in packed]
+    # 2.218.0: the builder disables Strixhaven for a new character and records that it applied the defaults. Those are the other permitted differences.
+    strix = "srcDefRev" in keys and sorted(new["data"].get("disabledSources") or []) == sorted((old["data"].get("disabledSources") or []) + ["Strixhaven: A Curriculum of Chaos"])
+    check("desk: the builder disables Strixhaven for the new character, and no other book differs from 2.200.0", strix, [new["data"].get("srcDefRev"), len(new["data"].get("disabledSources") or []), len(old["data"].get("disabledSources") or [])])
+    keys = [k for k in keys if k not in ("srcDefRev", "disabledSources")]
     check("desk: the character that the builder makes is the same as in 2.200.0, field for field (pack items differ only in capital letters)", len(new["data"]) > 100 and not keys and len(packed) >= 8, [keys[:12], [(old["data"].get(k), new["data"].get(k)) for k in keys[:4]], len(packed)])
     moved = sorted(k for k in set(new["rects"]) | set(old["rects"]) if new["rects"].get(k) != old["rects"].get(k))
     check(f"desk: each of the {len(new['rects'])} elements with an id on the Core tab is where 2.200.0 has it, and the page is as high ({new['h']} px)", len(new["rects"]) > 100 and not moved and new["h"] == old["h"],

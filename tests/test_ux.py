@@ -464,7 +464,7 @@ async def t_race(pw, build):
     for mobile in (False, True):
         where = "phone" if mobile else "desktop"
         b, page, errs = await fresh(pw, build, mobile)
-        await page.evaluate("openWizard()")
+        await page.evaluate("() => { openWizard(); wizStep = 0; renderWizStep(); }")   # 2.218.0: a new character opens at step 0 Sources; the layout check needs the Race step on the screen
         await page.wait_for_timeout(300)
         await page.evaluate(PICK_RACE, RACES[0])
         await page.wait_for_timeout(300)
