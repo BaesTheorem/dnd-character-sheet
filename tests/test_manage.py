@@ -10,8 +10,9 @@ import test_choices as tc
 from playwright.async_api import async_playwright
 
 NAMES = "() => getInvData().filter(r => r.name).map(r => [r.name, r.cont || ''])"
-DRAG = """async ([from, to]) => { const dt = new DataTransfer(), h = document.querySelector('.inv-cols tr[data-r="' + from + '"] .invdrag'), t = document.querySelector('.inv-cols tr[data-r="' + to + '"] td');
-  const f = (el, type) => el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:dt}));
+DRAG = """async ([from, to, frac, sel]) => { sel = sel || '.inv-cols'; const dt = new DataTransfer(), h = document.querySelector(sel + ' tr[data-r="' + from + '"] .invdrag'), t = document.querySelector(sel + ' tr[data-r="' + to + '"] td');
+  const b = t.closest("tr").getBoundingClientRect(), y = b.top + b.height * (frac == null ? 0.5 : frac);
+  const f = (el, type) => el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:dt, clientX:b.left + 20, clientY:y}));
   f(h, "dragstart"); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const src = h.closest("tr").classList.contains("dragging"); f(t, "dragover"); const mark = t.closest("tr").className + (src ? " SRC" : ""); f(t, "drop"); f(h, "dragend"); return mark; }"""
 SLOTS = "() => characterSlots().map(c => c.name).sort()"
 
@@ -56,8 +57,41 @@ async def main():
         check("packs (2.214.0): the items of an explorer's pack get the names of the item list, with capital letters", pk == ["Backpack x1", "Bedroll x1", "Mess Kit x1", "Tinderbox x1", "Torch x10", "Rations (1 day) x10", "Waterskin x1", "Hempen Rope (50 feet) x1"], pk)
         allp = await ev("""() => { const bad = [], none = []; for(const k in DATA.packs) DATA.packs[k].forEach(c => { const n = packItemName(c.name); if(!/^[A-Z0-9]/.test(n)) bad.push(n); if(!DATA.itemNames.includes(n)) none.push(n); }); return [bad, none.sort()]; }""")
         check("packs: each item of each pack starts with a capital letter, and an item that the list does not have gets capital letters too", allp[0] == [] and "Little Bag of Sand" in allp[1] and "10 Feet of String" in allp[1] and "Holy Symbol" in allp[1], allp)
-        mark = await ev(DRAG, [4, 0]); r = await ev(NAMES); check("rows: a drag onto a plain row takes the item out of the container", r[0] == ["Torch", ""] and "drop-target" in mark, [mark, r])
+        mark = await ev(DRAG, [4, 0, 0.2]); r = await ev(NAMES); check("rows: a drag onto a plain row takes the item out of the container", r[0] == ["Torch", ""] and "drop-target" in mark, [mark, r])
         check("rows: no row keeps a drag mark", await ev("() => document.querySelectorAll('.inv-cols tr.drop-target, .inv-cols tr.drop-into, .invtable tr.dragging').length") == 0)
+        # Drop zones (2.216.0): the pointer position on the target row decides the result.
+        keep = await ev("() => [getInvData(), [...userContainers]]")
+        await ev("""() => { growInvTo(8); const a = getInvData().map(() => ({name:"", qty:"", unit:"", cont:"", equip:false, note:""})); ["Dagger", "Backpack", "Torch", "Bedroll", "Pouch", "Crowbar", "Lamp"].forEach((n, i) => { a[i].name = n; a[i].qty = "1"; }); a[2].cont = a[3].cont = "Backpack"; userContainers = new Set(["pouch"]); setInvData(a); }""")
+        h = await ev("() => document.querySelector('.inv-cols tr[data-r=\"1\"]').getBoundingClientRect().height"); check("zones: the inventory rows have a height, so the pointer position counts", h > 10, h)
+        mark = await ev(DRAG, [5, 1, 0.15]); r = await ev(NAMES)
+        check("zones: the top of a container row puts the item above the container, not in it", r[:3] == [["Dagger", ""], ["Crowbar", ""], ["Backpack", ""]] and "drop-target" in mark and "drop-into" not in mark, [mark, r])
+        mark = await ev(DRAG, [1, 2, 0.7]); r = await ev(NAMES)
+        check("zones: the lower part of a container row puts the item in it, as the first item", r[:3] == [["Dagger", ""], ["Backpack", ""], ["Crowbar", "Backpack"]] and "drop-into" in mark, [mark, r])
+        mark = await ev(DRAG, [0, 3, 0.8]); r = await ev(NAMES)
+        check("zones: the bottom half of a plain row puts the item below it, with a line below, and the item goes into the container of that row", r[:5] == [["Backpack", ""], ["Crowbar", "Backpack"], ["Torch", "Backpack"], ["Dagger", "Backpack"], ["Bedroll", "Backpack"]] and "drop-after" in mark and "drop-target" not in mark, [mark, r])
+        mark = await ev(DRAG, [3, 5, 0.2]); r = await ev(NAMES)
+        check("zones: an item from a container that lands above a different container is in no container", r[3:6] == [["Bedroll", "Backpack"], ["Dagger", ""], ["Pouch", ""]] and "drop-target" in mark, [mark, r])
+        mark = await ev(DRAG, [5, 2, 0.2]); r = await ev(NAMES)
+        check("zones: a container that lands beside an item in a container goes into that container", r[:4] == [["Backpack", ""], ["Crowbar", "Backpack"], ["Pouch", "Backpack"], ["Torch", "Backpack"]], [mark, r])
+        await ev(DRAG, [5, 2, 0.7]); r0 = await ev(NAMES); check("zones: an item goes into the container that is in a container", r0[2:4] == [["Pouch", "Backpack"], ["Dagger", "Pouch"]], r0)
+        m1 = await ev(DRAG, [0, 3, 0.5]); m2 = await ev(DRAG, [0, 2, 0.7]); r = await ev(NAMES)
+        check("zones: a container cannot go into its own contents, at each depth, and the row shows no mark", r == r0 and "drop-" not in m1 and "drop-" not in m2, [m1, m2, r])
+        m1 = await ev(DRAG, [3, 3, 0.5]); check("zones: a drop on the same row changes nothing and shows no mark", await ev(NAMES) == r0 and "drop-" not in m1, m1)
+        mark = await ev(DRAG, [0, 6, 0.8]); r = await ev(NAMES)
+        check("zones: a moved container takes the contents of the container in it too", r == [["Lamp", ""], ["Backpack", ""], ["Crowbar", "Backpack"], ["Pouch", "Backpack"], ["Dagger", "Pouch"], ["Torch", "Backpack"], ["Bedroll", "Backpack"]] and "drop-after" in mark, [mark, r])
+        mark = await ev(DRAG, [0, 1, 0.1]); r = await ev(NAMES); check("zones: a drop above the row directly below changes nothing", r[0] == ["Lamp", ""] and r[1] == ["Backpack", ""], [mark, r])
+        await page.locator('.inv-cols tr[data-r="6"] .invdrag').drag_to(page.locator('.inv-cols tr[data-r="1"]'), target_position={"x": 80, "y": 3}); r = await ev(NAMES)
+        check("zones: a real pointer drag to the top edge of a container puts the item above it", r[:3] == [["Lamp", ""], ["Bedroll", ""], ["Backpack", ""]], r)
+        await page.locator('.inv-cols tr[data-r="1"] .invdrag').drag_to(page.locator('.inv-cols tr[data-r="2"]'), target_position={"x": 80, "y": 20}); r = await ev(NAMES)
+        check("zones: a real pointer drag to the lower part of a container puts the item in it", r[:3] == [["Lamp", ""], ["Backpack", ""], ["Bedroll", "Backpack"]], r)
+        check("zones: no row keeps a drag mark", await ev("() => document.querySelectorAll('.inv-cols tr.drop-target, .inv-cols tr.drop-after, .inv-cols tr.drop-into, .invtable tr.dragging').length") == 0)
+        xk = await ev("() => [getXeqData(), [...xeqUserContainers]]")
+        await ev("""() => { growXeqTo(5); const a = getXeqData().map(() => ({name:"", qty:"", loc:"", cont:""})); ["Tent", "Chest", "Saddle", "Anvil"].forEach((n, i) => { a[i].name = n; }); xeqUserContainers = new Set(["chest"]); setXeqData(a); const t = document.querySelector('.xeq-cols'); if(!t.getBoundingClientRect().height){ const pg = t.closest('.page'); if(pg && pg.id) showPage(pg.id.replace(/^page-/, '')); } }""")
+        XN = "() => getXeqData().filter(r => r.name).map(r => [r.name, r.cont || ''])"
+        h = await ev("() => document.querySelector('.xeq-cols tr[data-r=\"1\"]').getBoundingClientRect().height"); check("zones: the Extra Equipment rows have a height", h > 10, h)
+        m1 = await ev(DRAG, [3, 1, 0.15, ".xeq-cols"]); r1 = await ev(XN); m2 = await ev(DRAG, [3, 2, 0.7, ".xeq-cols"]); r2 = await ev(XN); m3 = await ev(DRAG, [0, 3, 0.8, ".xeq-cols"]); r3 = await ev(XN)
+        check("zones: Extra Equipment uses the same rules (above a container, into it, and below a row in it)", r1 == [["Tent", ""], ["Anvil", ""], ["Chest", ""], ["Saddle", ""]] and "drop-target" in m1 and r2 == [["Tent", ""], ["Anvil", ""], ["Chest", ""], ["Saddle", "Chest"]] and "drop-into" in m2 and r3 == [["Anvil", ""], ["Chest", ""], ["Saddle", "Chest"], ["Tent", "Chest"]] and "drop-after" in m3, [m1, r1, m2, r2, m3, r3])
+        await ev("([d, u, x, xu]) => { while(d.length < NINV) d.push({}); while(x.length < NXEQ) x.push({}); userContainers = new Set(u); setInvData(d); xeqUserContainers = new Set(xu); setXeqData(x); }", [keep[0], keep[1], xk[0], xk[1]])
         await ev("""() => { showPage("core"); growAtkTo(3); setAtkData([{name:"A", bonus:"+1", dmg:"1d4"}, {name:"B", bonus:"+2", dmg:"1d6"}, {name:"C", bonus:"+3", dmg:"1d8"}]); }""")
         AT = "() => { const o = []; for(let i=0;i<NATTACKS;i++) if($('atkname-'+i).value) o.push($('atkname-'+i).value + ' ' + $('atkbonus-'+i).value + ' ' + $('atkdmg-'+i).value); return o; }"
         a0 = await ev(AT); await ev("() => moveAtkRow(0, 2)"); a1 = await ev(AT)

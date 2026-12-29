@@ -1147,6 +1147,7 @@
   .ac-items-write{display:none}   /* print-only blank write-in box (see @media print) */
   .invdrag:active{cursor:grabbing}
   .invtable tr.drop-target::after{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--accent);pointer-events:none;z-index:2}   /* ONE continuous drop line drawn on the row, not per-cell — a per-td border-top steps/breaks at the display:flex .invitem cell (it drops out of border-collapse) */
+  .invtable tr.drop-after::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);pointer-events:none;z-index:2}   /* the same line at the bottom edge: the item lands below this row */
   .invtable tr.drop-into td{outline:2px solid var(--accent); outline-offset:-2px; background:var(--accent-soft)}   /* dropping onto a container */
   /* Attacks list: same drag/delete affordances as Inventory (its own rules, no container/weight coupling) */
   .attacks td.atkitem{display:flex; align-items:center; gap:1px}
@@ -2958,7 +2959,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.215.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.216.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4254,11 +4255,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v720 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v721 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.215.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.216.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4266,6 +4267,11 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v721", semver:"2.216.0", items:[
+      "A drag in the inventory now goes where the pointer is. On a plain row, the top half puts the item above the row and the bottom half puts it below. On a container, the top third puts the item above the container, and the rest of the row puts it in the container. A line above or below the row, or an outline around the container, shows the result before you release.",
+      "An item that you drop beside an item in a container goes into that container. Before, each move between rows took the item out of its container.",
+      "A container that is in a different container now moves together with the full contents of both. A container can no longer go into its own contents.",
+      "Extra Equipment uses the same drag rules."]},
     {v:"v720", semver:"2.215.0", items:[
       "The gear on the portrait now shows only while the pointer is on the picture. On a touch screen it stays visible, and the Tab key still reaches it."]},
     {v:"v719", semver:"2.214.0", items:[
@@ -16911,13 +16917,30 @@
       if(cont && collapsedContainers.has(cont)) tr.style.display = "none";   // hide when its parent container is collapsed (applies to nested containers too)
     }
   }
-  function moveInvBlock(contIdx, to){   // move a container together with its contents
+  // ---- Drop zones (2.216.0), shared by the inventory and Extra Equipment ----
+  // The pointer position on the target row decides the drop. A plain row: top half = before it, bottom half = after it.
+  // A container row: the top third = before it (outside), the rest = store inside. So an item can land directly above a container.
+  function rowDropZone(tr, e, canInto){ const r = tr.getBoundingClientRect(), f = r.height ? (e.clientY - r.top) / r.height : 0; return canInto ? (f < 0.35 ? "before" : "into") : (f < 0.5 ? "before" : "after"); }
+  function contDescends(a, i, lc){   // is row i stored, at any depth, in the container named lc?
+    let c = (a[i].cont||"").toLowerCase(), n = 0;
+    while(c && n++ < 20){ if(c === lc) return true; const p = a.find(r => (r.name||"").trim().toLowerCase() === c); c = p ? (p.cont||"").toLowerCase() : ""; }
+    return false;
+  }
+  function dropPlan(a, from, to, zone, fromIsCont){   // → null (no move) or {cont, after}. A row dropped beside another row goes into the container of that row.
+    if(from === to) return null;
+    const lc = (a[from].name||"").trim().toLowerCase();
+    if(fromIsCont && lc && contDescends(a, to, lc)) return null;                 // a container cannot go into its own contents
+    const p = zone === "into" ? {cont:(a[to].name||"").trim(), after:true} : {cont:a[to].cont||"", after:zone === "after"};
+    return (fromIsCont && lc && p.cont.toLowerCase() === lc) ? null : p;
+  }
+  const dropIndex = (from, to, after) => after ? (from < to ? to : to + 1) : (from < to ? to - 1 : to);   // index for moveInvRow / moveXeqRow
+  function moveInvBlock(contIdx, to, after){   // move a container together with its contents (after: true = below the target, false = above; not given = by drag direction)
     const a = getInvData(); const name = (a[contIdx].name||"").trim();
     if(!name){ moveInvRow(contIdx, to); return; }
-    const lc = name.toLowerCase(), inBlock = i => i === contIdx || (a[i].cont && a[i].cont.toLowerCase() === lc);
+    const lc = name.toLowerCase(), inBlock = i => i === contIdx || contDescends(a, i, lc);
     if(inBlock(to)) return;                                        // dropped onto its own block → no move
     const target = a[to], block = a.filter((_,i) => inBlock(i)), rest = a.filter((_,i) => !inBlock(i));
-    let at = rest.indexOf(target); if(at < 0) at = rest.length; else if(contIdx < to) at += 1;   // dragging down → land after the target
+    let at = rest.indexOf(target); if(at < 0) at = rest.length; else if(after == null ? contIdx < to : after) at += 1;
     rest.splice(at, 0, ...block);
     setInvData(rest); save(); compute();
   }
@@ -16975,13 +16998,13 @@
   function getXeqData(){ const a = []; for(let i=0;i<NXEQ;i++) a.push({name:$("xeqname-"+i).value, qty:$("xeqqty-"+i).value, loc:$("xeqloc-"+i).value, cont:xeqRowCont(i)}); return a; }
   function setXeqData(a){ for(let i=0;i<NXEQ;i++){ $("xeqname-"+i).value = a[i].name||""; $("xeqqty-"+i).value = a[i].qty||""; $("xeqloc-"+i).value = a[i].loc||""; setXeqRowCont(i, a[i].cont||""); } renderXeqContainers(); }
   function moveXeqRow(from, to){ if(from === to || from == null || to == null) return; const a = getXeqData(); const [row] = a.splice(from,1); a.splice(to,0,row); setXeqData(a); save(); }
-  function moveXeqBlock(contIdx, to){   // move a container together with its contents
+  function moveXeqBlock(contIdx, to, after){   // move a container together with its contents
     const a = getXeqData(); const name = (a[contIdx].name||"").trim();
     if(!name){ moveXeqRow(contIdx, to); return; }
-    const lc = name.toLowerCase(), inBlock = i => i === contIdx || (a[i].cont && a[i].cont.toLowerCase() === lc);
+    const lc = name.toLowerCase(), inBlock = i => i === contIdx || contDescends(a, i, lc);
     if(inBlock(to)) return;
     const target = a[to], block = a.filter((_,i) => inBlock(i)), rest = a.filter((_,i) => !inBlock(i));
-    let at = rest.indexOf(target); if(at < 0) at = rest.length; else if(contIdx < to) at += 1;
+    let at = rest.indexOf(target); if(at < 0) at = rest.length; else if(after == null ? contIdx < to : after) at += 1;
     rest.splice(at, 0, ...block); setXeqData(rest); save();
   }
   function closeCtxMenu(){ const m=$("ctx-menu"); if(m) m.remove(); }
@@ -20248,7 +20271,7 @@
 
     // --- inventory drag-to-reorder (across both columns) ---
     let invDrag = null;
-    const clearDrop = () => document.querySelectorAll(".inv-cols tr.drop-target, .inv-cols tr.drop-into").forEach(r => r.classList.remove("drop-target","drop-into"));
+    const clearDrop = () => document.querySelectorAll(".inv-cols tr.drop-target, .inv-cols tr.drop-after, .inv-cols tr.drop-into").forEach(r => r.classList.remove("drop-target","drop-after","drop-into"));
     document.querySelectorAll(".inv-cols").forEach(invCols => {   // main Inventory page + Overflow page share one drag system (invDrag is global)
     invCols.addEventListener("click", e => {   // click the ▸/▾ chevron to collapse/expand a container's contents
       const c = e.target.closest(".cont-caret.cont-toggle"); if(!c) return;
@@ -20264,21 +20287,21 @@
     invCols.addEventListener("dragover", e => {
       if(invDrag == null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move";
       const tr = e.target.closest("tr"); clearDrop();
-      if(tr){ const to = +tr.dataset.r;
-        tr.classList.add((to !== invDrag && isContainerRow(to)) ? "drop-into" : "drop-target"); }   // onto a container = store inside it
+      if(tr){ const to = +tr.dataset.r; if(to === invDrag) return;
+        const z = rowDropZone(tr, e, isContainerRow(to));
+        if(dropPlan(getInvData(), invDrag, to, z, isContainerRow(invDrag))) tr.classList.add(z === "into" ? "drop-into" : z === "after" ? "drop-after" : "drop-target"); }   // outline = store inside; a line above or below = land there
     });
     invCols.addEventListener("drop", e => {
       if(invDrag == null) return; e.preventDefault();
       const tr = e.target.closest("tr");
-      if(tr){ const to = +tr.dataset.r;
-        if(isContainerRow(invDrag)){                                             // dragging a container → it carries its contents with it
-          setRowCont(invDrag, (to !== invDrag && isContainerRow(to)) ? ($("invname-"+to).value||"").trim() : "");
-          moveInvBlock(invDrag, to);
-        } else if(to !== invDrag && isContainerRow(to)){                         // item onto a container → store inside + nest under it
-          setRowCont(invDrag, ($("invname-"+to).value||"").trim());
-          moveInvRow(invDrag, invDrag < to ? to : to+1);
-        } else { setRowCont(invDrag, ""); moveInvRow(invDrag, to); }             // plain reorder (and pull it out of any container)
-        save(); compute();                                                       // refresh even when moveInvRow/Block no-ops
+      if(tr){ const to = +tr.dataset.r, isC = isContainerRow(invDrag);
+        const p = dropPlan(getInvData(), invDrag, to, rowDropZone(tr, e, isContainerRow(to)), isC);
+        if(p){
+          setRowCont(invDrag, p.cont);                                           // inside the target container, or the container of the row beside it (none = out of all containers)
+          if(isC) moveInvBlock(invDrag, to, p.after);                            // a container carries its contents with it
+          else moveInvRow(invDrag, dropIndex(invDrag, to, p.after));
+          save(); compute();                                                     // refresh even when moveInvRow/Block no-ops
+        }
       }
       clearDrop(); invDrag = null;
     });
@@ -20287,7 +20310,7 @@
 
     // --- Extra Equipment drag-to-reorder + container nesting (parallel to inventory, scoped to .xeq-cols) ---
     let xeqDrag = null;
-    const clearXeqDrop = () => document.querySelectorAll(".xeq-cols tr.drop-target, .xeq-cols tr.drop-into").forEach(r => r.classList.remove("drop-target","drop-into"));
+    const clearXeqDrop = () => document.querySelectorAll(".xeq-cols tr.drop-target, .xeq-cols tr.drop-after, .xeq-cols tr.drop-into").forEach(r => r.classList.remove("drop-target","drop-after","drop-into"));
     document.querySelectorAll(".xeq-cols").forEach(cols => {
       cols.addEventListener("click", e => {   // collapse/expand a container's contents
         const c = e.target.closest(".cont-caret.cont-toggle"); if(!c) return;
@@ -20303,20 +20326,20 @@
       cols.addEventListener("dragover", e => {
         if(xeqDrag == null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move";
         const tr = e.target.closest("tr"); clearXeqDrop();
-        if(tr){ const to = +tr.dataset.r; tr.classList.add((to !== xeqDrag && isXeqContainerRow(to)) ? "drop-into" : "drop-target"); }
+        if(tr){ const to = +tr.dataset.r; if(to === xeqDrag) return;
+          const z = rowDropZone(tr, e, isXeqContainerRow(to));
+          if(dropPlan(getXeqData(), xeqDrag, to, z, isXeqContainerRow(xeqDrag))) tr.classList.add(z === "into" ? "drop-into" : z === "after" ? "drop-after" : "drop-target"); }
       });
       cols.addEventListener("drop", e => {
         if(xeqDrag == null) return; e.preventDefault();
         const tr = e.target.closest("tr");
-        if(tr){ const to = +tr.dataset.r;
-          if(isXeqContainerRow(xeqDrag)){
-            setXeqRowCont(xeqDrag, (to !== xeqDrag && isXeqContainerRow(to)) ? ($("xeqname-"+to).value||"").trim() : "");
-            moveXeqBlock(xeqDrag, to);
-          } else if(to !== xeqDrag && isXeqContainerRow(to)){
-            setXeqRowCont(xeqDrag, ($("xeqname-"+to).value||"").trim());
-            moveXeqRow(xeqDrag, xeqDrag < to ? to : to+1);
-          } else { setXeqRowCont(xeqDrag, ""); moveXeqRow(xeqDrag, to); }
-          save();
+        if(tr){ const to = +tr.dataset.r, isC = isXeqContainerRow(xeqDrag);
+          const p = dropPlan(getXeqData(), xeqDrag, to, rowDropZone(tr, e, isXeqContainerRow(to)), isC);
+          if(p){
+            setXeqRowCont(xeqDrag, p.cont);
+            if(isC) moveXeqBlock(xeqDrag, to, p.after); else moveXeqRow(xeqDrag, dropIndex(xeqDrag, to, p.after));
+            save();
+          }
         }
         clearXeqDrop(); xeqDrag = null;
       });
