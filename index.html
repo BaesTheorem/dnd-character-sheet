@@ -2959,7 +2959,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.216.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.217.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4255,11 +4255,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v721 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v722 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.216.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.217.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4267,6 +4267,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v722", semver:"2.217.0", items:[
+      "Chest, Sack and Pouch are now containers with no setup, as Backpack is. The items in them keep their weight.",
+      "Fixed: in the builder, the scores at the top of the Ability Score Improvements window lost the +1 of a half-feat from the race (Variant Human, Custom Lineage) after each change in that window. The window also left out the bonuses of the race when the Ability Scores step was not open before."]},
     {v:"v721", semver:"2.216.0", items:[
       "A drag in the inventory now goes where the pointer is. On a plain row, the top half puts the item above the row and the bottom half puts it below. On a container, the top third puts the item above the container, and the rest of the row puts it in the container. A line above or below the row, or an outline around the container, shows the result before you release.",
       "An item that you drop beside an item in a container goes into that container. Before, each move between rows took the item out of its container.",
@@ -6817,7 +6820,7 @@
       [...sel.options].forEach(o => { if(!o.value || !TS.has(o.value.toLowerCase())) return;
         const dis = o.value !== sel.value && known.has(o.value.toLowerCase()); o.disabled = dis; o.textContent = o.value + (dis ? " (already have)" : ""); }); });
   }
-  function openAsiModal(){ renderAsiList(); $("asimodal").classList.add("open"); focusModal($("asimodal")); }
+  function openAsiModal(){ if(wizOpen()){ wizBonusPreview(); compute(); } renderAsiList(); $("asimodal").classList.add("open"); focusModal($("asimodal")); }
 
   // ---- "Under the hood": generation method + base & bonus inputs ----
   function renderHoodControls(){
@@ -15152,6 +15155,10 @@
   // The Feat column on the Ability Scores step, derived for the BUILDER. During creation a race feat (Variant Human /
   // Custom Lineage) isn't an ASI slot yet, so its half-feat +1 is read live from the Race step's pickers; class ASI
   // feats already chosen come from asiChoices. (The finished sheet recomputes this in applyAsiBonuses.)
+  // The Racial and Feat columns while the builder is open, from the picks of the Race step. The ASI window calls this too (2.217.0):
+  // before, a change there ran applyAsiBonuses alone, and the +1 of a half-feat from the race went out of the scores it shows.
+  function wizBonusPreview(){ const race = $("wiz-race").value; if(race) applyRaceAbilityOnly(race); applyRaceFeatBonusOnly(); }
+  const wizOpen = () => $("wizard").classList.contains("open");
   function applyRaceFeatBonusOnly(){
     bonusVals.feat = zeroAb();
     const featOf = n => (DATA && DATA.feats) ? DATA.feats.find(x => x.name === n) : null;
@@ -16415,7 +16422,7 @@
     $("wiz-dots").innerHTML = WIZ_TITLES.map((t, i) =>
       `<button type="button" class="wiz-dot${i === wizStep ? " active" : ""}" data-goto="${i}">${i + 1} ${t}</button>`).join("");
     if(wizStep === 0){ renderRaceList(); raceHint(); }   // build the race list + refresh the run-down / choice pickers on entry
-    if(wizStep === 1){ const race = $("wiz-race").value; if(race) applyRaceAbilityOnly(race); applyRaceFeatBonusOnly(); renderHoodControls(); compute(); }   // Ability Scores: race bonuses pre-filled in Racial, half-feat bonuses in Feat (the Race step restores the player's picks on Edit, so this re-derives the columns faithfully)
+    if(wizStep === 1){ wizBonusPreview(); renderHoodControls(); compute(); }   // Ability Scores: race bonuses pre-filled in Racial, half-feat bonuses in Feat (the Race step restores the player's picks on Edit, so this re-derives the columns faithfully)
     if(wizStep === 2){ syncBuildToSheet(); renderBuilder(); }   // multiclass builder (also re-validates prereqs against the abilities just set)
     if(wizStep === 3){ renderWizSkills(); renderWizExpertise(); }
     if(wizStep === 4) renderWizEquip();
@@ -16879,7 +16886,7 @@
   let hands = {main:"", off:""};    // the inventory names of the weapons in the main hand and the off hand (per character, see effHands)
   let userContainers = new Set();   // item names (lowercased) the user turned into containers via right-click — they nest items but, unlike a Bag of Holding, their contents STILL count toward weight
   function weightlessContainerSet(){ const s = new Set(); ((DATA && DATA.containers)||[]).forEach(n => s.add(String(n).toLowerCase())); const hi = hbActiveItems(); for(const lc in hi){ if(hi[lc].container) s.add(lc); else if(hi[lc].base) s.delete(lc); } return s; }   // Bag of Holding / Handy Haversack — contents weigh nothing
-  const MUNDANE_CONTAINERS = new Set(["backpack"]);   // a container with no setup (2.214.0, Alex's request). Its contents keep their weight: it is not in weightlessContainerSet
+  const MUNDANE_CONTAINERS = new Set(["backpack", "chest", "sack", "pouch"]);   // containers with no setup (Backpack 2.214.0; Chest, Sack and Pouch 2.217.0, Alex's request). Its contents keep their weight: it is not in weightlessContainerSet
   function containerSet(){ const s = weightlessContainerSet(); MUNDANE_CONTAINERS.forEach(n => s.add(n)); userContainers.forEach(n => s.add(n)); return s; }   // everything that can hold items (nesting)
   function rowCont(i){ const el = $("invname-"+i); return (el && el.dataset.cont) || ""; }                    // which container this row is stored in
   function setRowCont(i, v){ const el = $("invname-"+i); if(el){ if(v) el.dataset.cont = v; else delete el.dataset.cont; } }
@@ -20233,7 +20240,7 @@
       const invEl = e.target.closest('input[id^="invname-"]');
       if(!invEl || !(invEl.value||"").trim()) return;
       const i = +invEl.id.split("-").pop(), lc = (invEl.value||"").trim().toLowerCase();
-      if(weightlessContainerSet().has(lc) || MUNDANE_CONTAINERS.has(lc)) return;   // magical containers and a backpack are already containers
+      if(weightlessContainerSet().has(lc) || MUNDANE_CONTAINERS.has(lc)) return;   // magical containers and the default ones (Backpack, Chest, Sack, Pouch) are already containers
       e.preventDefault();
       openCtxMenu(e.clientX, e.clientY, [{ label: userContainers.has(lc) ? "No longer a container" : "Make a container", fn: () => toggleUserContainer(i) }]);
     });
@@ -20444,7 +20451,7 @@
       else if(t.classList.contains("asi-featskill")){ asiChoices[i].featSkills = asiChoices[i].featSkills || []; asiChoices[i].featSkills[+t.dataset.j] = t.value; }
       else if(t.classList.contains("asi-featpick")){ const fld = FEAT_PICK_FIELDS[t.dataset.k];   // a language, tool, weapon or Expertise pick of the feat
         if(fld){ (asiChoices[i][fld] = asiChoices[i][fld] || [])[+t.dataset.j] = t.value; asiChoices[i].askPicks = 1; } }
-      applyAsiBonuses();
+      applyAsiBonuses(); if(wizOpen()) wizBonusPreview();   // in the builder a feat of the race is not a slot yet: keep its +1 in the scores
       renderAsiList(); renderHoodControls(); save(); compute();
       if($("wizard").classList.contains("open")){ renderWizPending(); renderSpellPicker(); }   // keep the builder's "N ASIs due" row and the spells a feat gives in sync as choices are made
     });

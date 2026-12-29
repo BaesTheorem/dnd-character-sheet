@@ -142,6 +142,22 @@ async def main():
         v = await ev("() => idbVersAll().then(l => l.map(x => [x.kind, JSON.parse(x.data).charname]))"); check("versions: the state that the restore replaced is a version too, so the restore can be reversed", ["restore", "After"] in v, v)
         check("versions: the other characters are still there", await ev(SLOTS) == sorted([n for n in s2 if n != "Home"] + ["Before"]), await ev(SLOTS))
         check("no page error", page.errs == [], page.errs)
+        # ---- default containers (2.217.0) and the scores of the ASI window in the builder
+        r = await ev("""() => { showPage("inv"); growInvTo(6); const a = getInvData().map(() => ({name:"", qty:"", unit:"", cont:"", equip:false, note:""})); ["Chest", "Sack", "Pouch", "Crowbar", "Torch"].forEach((n, i) => { a[i].name = n; a[i].qty = "1"; }); userContainers = new Set(); setInvData(a);
+          return [[0, 1, 2, 3].map(isContainerRow), ["Chest", "Sack", "Pouch"].map(n => DATA.itemNames.includes(n)), ["chest", "sack", "pouch"].some(n => weightlessContainerSet().has(n))]; }""")
+        check("containers (2.217.0): Chest, Sack and Pouch are containers with no setup, a Crowbar is not, and their contents keep their weight", r == [[True, True, True, False], [True, True, True], False], r)
+        mark = await ev(DRAG, [4, 2, 0.7]); r = await ev(NAMES); check("containers: a drag puts an item in a Pouch", ["Torch", "Pouch"] in r and "drop-into" in mark, [mark, r])
+        STRIP = "() => [...document.querySelectorAll('#asi-list .asi-score')].map(d => d.textContent).join(' ')"
+        await ev("() => { genMode = 'manual'; ABKEYS.forEach(k => { manualScores[k] = '10'; }); }")
+        await ev(tc.JS_FS_NEW, ["Fighter", 4, "Human (Variant)", "Fey Touched", None, None, None])
+        await ev("() => { const s = document.querySelector('.rc-featabil'); s.value = 'int'; s.dispatchEvent(new Event('change', {bubbles:true})); openAsiModal(); }"); s0 = await ev(STRIP)
+        check("ASI window in the builder (2.217.0): the scores have the +1 of the half-feat of the race, with no visit to the Ability Scores step", "Int11" in s0 and "Cha10" in s0, s0)
+        await ev("() => { const r = document.querySelector('.asi-type-r[value=asi]'); r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); const a = document.querySelector('.asi-ab[data-which=ab1]'); a.value = 'str'; a.dispatchEvent(new Event('change', {bubbles:true})); }"); s1 = await ev(STRIP)
+        check("ASI window in the builder: a change in the window keeps that +1 and adds its own", "Int11" in s1 and "Str11" in s1, s1)
+        await ev("() => { const r = document.querySelector('.asi-type-r[value=feat]'); r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); const f = [...document.querySelectorAll('.asi-feat-radio')].find(x => x.value === 'Actor'); f.checked = true; f.dispatchEvent(new Event('change', {bubbles:true})); }"); s2 = await ev(STRIP)
+        check("ASI window in the builder: a half-feat of a class slot and the half-feat of the race both count", "Int11" in s2 and "Cha11" in s2 and "Str10" in s2, s2)
+        await ev("() => { $('asimodal').classList.remove('open'); createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; openAsiModal(); }"); s3 = await ev(STRIP); sc = await ev("() => [finalScore('int'), finalScore('cha'), bonusVals.feat.int, bonusVals.feat.cha]")
+        check("ASI window: the finished character has the same scores, each +1 one time", "Int11" in s3 and "Cha11" in s3 and sc == [11, 11, 1, 1], [s3, sc])
         await b.close()
     print("\n" + ("ALL PASS" if not tc.fails else f"{len(tc.fails)} FAILED"))
     return 1 if tc.fails else 0
