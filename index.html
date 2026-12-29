@@ -226,6 +226,12 @@
   .port-gear:hover, .port-gear[aria-expanded="true"]{border-color:var(--accent); color:var(--accent)}
   .portrait.has-img .port-gear, .cl-slot.k-portrait.has-img .port-gear{display:flex}
   html.mobile .port-gear{width:36px; height:36px; top:0; right:0}
+  /* A pointer that can hover: the gear shows only while the pointer is on the picture, while the keyboard focus is in the box, or while its options are open (2.215.0). A touch screen has no hover, so the gear stays there. */
+  @media (hover:hover) and (pointer:fine){
+    .portrait.has-img .port-gear, .cl-slot.k-portrait.has-img .port-gear{opacity:0; transition:opacity .12s}
+    .portrait.has-img:hover .port-gear, .portrait.has-img:focus-within .port-gear, .portrait.menu-open .port-gear,
+    .cl-slot.k-portrait.has-img:hover .port-gear, .cl-slot.k-portrait.has-img:focus-within .port-gear, .cl-slot.k-portrait .menu-open .port-gear{opacity:1}
+  }
   .img-view{position:fixed; inset:0; z-index:90; display:flex; overflow:auto; background:rgba(12,14,18,.88); padding:16px; box-sizing:border-box}
   .img-view img{margin:auto; max-width:100%; max-height:100%; flex:none; cursor:default}   /* never larger than the picture itself */
   .img-view.can-zoom img{cursor:zoom-in}
@@ -2952,7 +2958,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.214.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.215.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4248,11 +4254,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v719 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v720 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.214.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.215.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4260,6 +4266,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v720", semver:"2.215.0", items:[
+      "The gear on the portrait now shows only while the pointer is on the picture. On a touch screen it stays visible, and the Tab key still reaches it."]},
     {v:"v719", semver:"2.214.0", items:[
       "The items of a pack (an explorer's pack and each other pack) now go into the inventory with capital letters and with the name that the item list has: Backpack, Bedroll, Rope, Hempen (50 feet). Before, they went in as lowercase text. Rows that an earlier version added stay as they are.",
       "A Backpack is now a container with no setup: drag an item onto it to put the item in it. Its contents keep their weight."]},
