@@ -1065,6 +1065,7 @@
   .wiz-pend-row.wiz-made-row, body.dark .wiz-pend-row.wiz-made-row{ background:transparent; border-color:var(--line) }
   #wiz-optfeats:not(:empty){ margin-top:14px }
   .pick-locked input{ opacity:.55 }
+  .pick-other summary{ color:var(--muted) }   /* a spell that another class of the build has */
   .pick-why{ font-weight:400; font-size:.82em; color:var(--muted); margin-left:4px }
   .wiz-pend-head{font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#9a3412; margin:0 0 6px}
   .wiz-pend-row{display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid #fed7aa; background:#fff7ed; margin:5px 0; font-size:13px}
@@ -2959,7 +2960,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.218.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.219.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4270,11 +4271,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v723 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v724 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.218.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.219.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4282,6 +4283,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v724", semver:"2.219.0", items:[
+      "Multiclass spell lists in the builder: a spell that one class of the character already has now shows as checked and greyed in the list of each other class that has the spell, with the text known via Wizard (or prepared via Cleric). It is not a pick of the second class and does not count toward its number. This includes the spells that a subclass gives outright. Remove the spell from the first class to make it a free pick again."]},
     {v:"v723", semver:"2.218.0", items:[
       "The builder has a new first step, 0 Sources. It holds the sourcebooks and the optional rules of the character (Encumbrance, the item filters, the optional rules of Tasha's Cauldron of Everything), so you set them before you select a race. A new character starts there. An Edit starts at Race as before, with the new step one click back. Settings, Character Settings keeps the same lists, and a change in one place shows in the other.",
       "Strixhaven: A Curriculum of Chaos now starts disabled when the builder opens for a new character. A character that the builder already made keeps its books, and so does a blank sheet that does not use the builder. Put the check mark back in step 0 or in Settings to use the book.",
@@ -14486,10 +14489,35 @@
       const head = `${esc(c.key)} <span class="wiz-hint" style="font-weight:400; display:inline">(${plan.ability.toUpperCase()}${idx===0?" · primary — shown first":""})</span>`;
       html += `<details class="sp-caster"${idx===0?" open":""}><summary class="sp-caster-head">${head}</summary><div class="sp-caster-body">${body}</div></details>`;   // collapsible per class so other classes don't clutter the view
     });
-    box.innerHTML = html;
+    box.innerHTML = html; crossPickPass(true);
+  }
+  // A spell that one class of the build already has (a pick, or a spell its subclass gives outright) shows as checked and
+  // locked in the list of each other class that has the spell (2.219.0, Alex's request). The row is no pick of that class
+  // and does not count: the character knows the spell one time, through the first class. A spell that two classes both
+  // hold as a pick (an older character) stays a pick in both, so an Edit removes nothing. lock = false: only release the
+  // rows whose first class dropped the spell, before the count pass sets the limit state of the open rows.
+  function crossPickOwners(){   // caster key -> Map(lowercase spell -> {key, mode}) of the spells that ANOTHER class has
+    const cs = wizCasters(), lc = s => String(s).toLowerCase(), has = {}, out = {};
+    cs.forEach(c => { const p = wizSpells[c.key] || {cantrips:[], spells:[]}, a = subAlwaysFor(c.key, wizClasses), m = new Set();
+      p.cantrips.concat(p.spells).forEach(n => m.add(lc(n))); a.cantrips.forEach(n => m.add(n)); a.spells.forEach(n => m.add(n)); has[c.key] = m; });
+    cs.forEach(c => { const m = new Map(); cs.forEach(o => { if(o.key === c.key) return; const plan = spellPlan(o.key, o.level);
+      has[o.key].forEach(n => { if(!m.has(n)) m.set(n, {key:o.key, mode:(plan && plan.mode) || ""}); }); }); out[c.key] = m; });
+    return {own:has, other:out};
+  }
+  function crossPickPass(lock){
+    const box = $("wiz-spells"); if(!box) return; const {own, other} = crossPickOwners();
+    box.querySelectorAll(".sp-pick-cb").forEach(el => { const key = el.dataset.caster, n = String(el.value).toLowerCase(), row = el.closest(".pick-item"); if(!row) return;
+      const o = (!own[key] || !own[key].has(n)) && other[key] ? other[key].get(n) : null, was = row.classList.contains("pick-other");
+      if(!o){ if(was){ row.classList.remove("pick-locked", "pick-other"); el.checked = false; el.disabled = false; el.title = ""; const w = row.querySelector(".pick-via"); if(w) w.remove(); } return; }
+      if(!lock) return;
+      const why = (o.mode === "prepare" ? "prepared via " : "known via ") + o.key;
+      row.classList.add("pick-locked", "pick-other"); row.classList.remove("maxed"); el.checked = true; el.disabled = true; el.title = why;
+      let w = row.querySelector(".pick-via"); if(!w){ w = document.createElement("span"); w.className = "pick-why pick-via"; const s = row.querySelector("summary"); if(s){ s.appendChild(document.createTextNode(" ")); s.appendChild(w); } }
+      w.textContent = why; });
   }
   function updateSpellPickCounts(){   // in-place per-caster count + maxed-state update (no full re-render)
     const box = $("wiz-spells"); if(!box) return;
+    crossPickPass(false);
     wizCasters().forEach(c => { const plan = spellPlan(c.key, c.level); if(!plan) return; const picks = wizSpells[c.key] || {cantrips:[], spells:[]};
       [["cantrip", picks.cantrips, plan.nCantrips], ["spell", picks.spells, spellCapFor(c.key, plan, wizClasses)]].forEach(([kind, arr, cap]) => {
         const sel = `[data-caster="${c.key}"][data-kind="${kind}"]`, open = cap === Infinity;
@@ -14498,6 +14526,7 @@
         box.querySelectorAll(`.sp-pick-cb${sel}`).forEach(el => { const on = el.checked; el.disabled = maxed && !on; const lab = el.closest(".pick-item"); if(lab) lab.classList.toggle("maxed", maxed && !on); });
       });
     });
+    crossPickPass(true);
   }
   function wizSpellCtx(){ return {classes:wizClasses, bg:(($("wiz-bg")||{}).value)||"", race:(($("wiz-race")||{}).value)||"", feats:wizFeatSlots()}; }   // the build as it stands in the builder
   function rcFeatPicks(){   // the feat picks of the Race step, by slot: the feat, its half-feat ability and its spells

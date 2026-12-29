@@ -158,6 +158,29 @@ async def main():
         check("ASI window in the builder: a half-feat of a class slot and the half-feat of the race both count", "Int11" in s2 and "Cha11" in s2 and "Str10" in s2, s2)
         await ev("() => { $('asimodal').classList.remove('open'); createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; openAsiModal(); }"); s3 = await ev(STRIP); sc = await ev("() => [finalScore('int'), finalScore('cha'), bonusVals.feat.int, bonusVals.feat.cha]")
         check("ASI window: the finished character has the same scores, each +1 one time", "Int11" in s3 and "Cha11" in s3 and sc == [11, 11, 1, 1], [s3, sc])
+        # ---- a spell that one class has is checked and locked in the list of the other class (2.219.0)
+        ROW = """([key, n]) => { const el = [...document.querySelectorAll('#wiz-spells .sp-pick-cb')].find(e => e.dataset.caster === key && e.value === n); if(!el) return null; const r = el.closest('.pick-item');
+          return {on: el.checked, off: el.disabled, other: r.classList.contains('pick-other'), locked: r.classList.contains('pick-locked'), why: (r.querySelector('.pick-via') || {}).textContent || '', grey: getComputedStyle(r.querySelector('summary')).color !== getComputedStyle(document.querySelector('#wiz-spells .pick-item:not(.pick-locked) summary')).color}; }"""
+        CLICK = "([key, n]) => { const el = [...document.querySelectorAll('#wiz-spells .sp-pick-cb')].find(e => e.dataset.caster === key && e.value === n); el.checked = !el.checked; el.dispatchEvent(new Event('change', {bubbles:true})); }"
+        CNT = "(key) => [...document.querySelectorAll('#wiz-spells .sp-pick-count')].filter(c => c.dataset.caster === key).map(c => c.textContent)"
+        await ev("() => { $('asimodal').classList.remove('open'); genMode = 'manual'; ABKEYS.forEach(k => { manualScores[k] = '14'; }); }"); await ev(tc.JS_FS_NEW, ["Wizard", 3, None, None, None, None, None])
+        await ev("() => { addClassToBuild('Sorcerer'); wizClasses[1].level = 3; syncBuildToSheet(); renderBuilder(); }")
+        r0 = await ev(ROW, ["Sorcerer", "Magic Missile"]); await ev(CLICK, ["Wizard", "Magic Missile"]); await ev(CLICK, ["Wizard", "Fire Bolt"])
+        r1 = await ev(ROW, ["Sorcerer", "Magic Missile"]); r2 = await ev(ROW, ["Sorcerer", "Fire Bolt"]); w = await ev(ROW, ["Wizard", "Magic Missile"]); cn = await ev(CNT, "Sorcerer"); pk = await ev("() => JSON.stringify(wizSpells.Sorcerer)")
+        check("multiclass spells (2.219.0): a spell and a cantrip picked as a wizard show checked, locked and grey in the sorcerer list, with the class named", r0 == {"on": False, "off": False, "other": False, "locked": False, "why": "", "grey": False}
+              and r1 == {"on": True, "off": True, "other": True, "locked": True, "why": "known via Wizard", "grey": True} and r2 == r1 and w["on"] and not w["off"] and not w["other"], [r0, r1, r2, w])
+        check("multiclass spells: the locked rows are no pick of the sorcerer and do not count", cn[0].startswith("0/") and cn[1].startswith("0/") and pk == '{"cantrips":[],"spells":[]}', [cn, pk])
+        await ev("() => renderBuilder()"); check("multiclass spells: a new draw of the step keeps the lock", await ev(ROW, ["Sorcerer", "Magic Missile"]) == r1)
+        await ev(CLICK, ["Wizard", "Magic Missile"]); r3 = await ev(ROW, ["Sorcerer", "Magic Missile"]); await ev(CLICK, ["Sorcerer", "Magic Missile"]); r4 = await ev(ROW, ["Wizard", "Magic Missile"]); cn = await ev(CNT, "Sorcerer")
+        check("multiclass spells: the spell removed from the wizard is a free pick again, and picked as a sorcerer it locks in the wizard list", r3 == r0 and r4["other"] and r4["why"] == "known via Sorcerer" and cn[1].startswith("1/"), [r3, r4, cn])
+        await ev("() => { wizSpells.Wizard.spells.push('Magic Missile'); renderBuilder(); }"); a1 = await ev(ROW, ["Wizard", "Magic Missile"]); a2 = await ev(ROW, ["Sorcerer", "Magic Missile"])
+        check("multiclass spells: a spell that both classes hold as a pick (an older character) stays a pick in both", a1["on"] and a2["on"] and not a1["other"] and not a2["other"] and not a1["off"], [a1, a2])
+        await ev(CLICK, ["Sorcerer", "Magic Missile"]); sp = await ev("""() => { createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; const on = i => { const o = []; Object.values(spellEntriesByInst[i] || {}).forEach(a => (a || []).forEach(r => { if(r.name) o.push(r.name); })); return o; };
+          return [on(0), on(findSheetForClass('Sorcerer'))]; }""")
+        check("multiclass spells: the finished character has the spell on the wizard sheet only", "Magic Missile" in sp[0] and "Fire Bolt" in sp[0] and "Magic Missile" not in sp[1] and "Fire Bolt" not in sp[1], sp)
+        await ev(tc.JS_FS_NEW, ["Cleric", 1, None, None, None, None, None]); sub = await ev("() => { const c = findBy(DATA.classes, 'Cleric'), s = (c.subclasses || []).find(x => /Life/.test(x.name)); wizClasses[0].sub = s.name; addClassToBuild('Paladin'); wizClasses[1].level = 2; syncBuildToSheet(); renderBuilder(); return [s.name, wizCasters().map(c => c.key)]; }")
+        key = next(k for k in sub[1] if k.startswith("Paladin")); r = await ev(ROW, [key, "Bless"]); r5 = await ev(ROW, [key, "Shield of Faith"])
+        check("multiclass spells: a spell that the subclass of one class gives outright is locked in the list of the other class (Bless of the Life domain, for a paladin)", bool(r) and r["other"] and r["on"] and r["off"] and r["why"].startswith("prepared via Cleric") and r5 == r0, [sub, r, r5])
         await b.close()
     print("\n" + ("ALL PASS" if not tc.fails else f"{len(tc.fails)} FAILED"))
     return 1 if tc.fails else 0
