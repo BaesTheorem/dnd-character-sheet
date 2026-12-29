@@ -2927,7 +2927,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.207.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.208.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4221,11 +4221,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v711 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v712 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.207.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.208.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4233,6 +4233,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v712", semver:"2.208.0", items:[
+      "Defenses: Evasion now shows as a chip, for a Monk, Rogue or Expert Sidekick from level 7 and for a Hunter who takes it at level 15. The chip says what it does to a Dexterity save for half damage."]},
     {v:"v711", semver:"2.207.0", items:[
       "Create or Edit Character: the spells that a feat gives (Fey Touched, Shadow Touched, Magic Initiate, Telekinetic and the others) now show as checked in the spell section of the Class step, with the name of the feat. Before, they were in the list as open picks, and Misty Step did not show at all for a level 1 or 2 wizard. They do not count against the number of spells you pick. This includes a feat that you choose on the Race step of a new character.",
       "Clerics, Druids and other classes that prepare from their full list: a spell from a feat is marked as prepared after a build and no longer counts against the prepared limit, and a cantrip from a feat has a row on the spell sheet. For an existing character, open Edit Character and save one time to correct the rows."]},
@@ -5974,6 +5976,9 @@
     }
     if(rageActive()) add("Resistance: bludgeoning, piercing, slashing", "Rage");
     if(bladesongActive()) add(sgn(bladesongBonus()) + " on concentration saves", "Bladesong");
+    { const src = ["Monk", "Rogue"].filter(c => classLevelNamed(c) >= 7);         // Evasion: by class level, or by the Features block (a Hunter's option has the title "Superior Hunter's Defense: Evasion")
+      featureBlocks().forEach(b => { if(!src.length && /^(?:.+: )?evasion[.:]*$/i.test((b.name||"").trim())) src.push(b.name); });
+      src.forEach(s => add("Evasion (Dex saves for half: no damage on a success, half on a failure)", s)); }
     featureBlocks().forEach(b => { if(/^integrated protection\b/i.test((b.name||"").trim())) return;   // its Stealth disadv is a mode option, applied live via featureAdvEntries
       { const tk = (b.name||"").trim().toLowerCase().replace(/[.:]+$/, "");   // the text of a started-and-ended feature says what it gives WHILE it runs: no chip while it is off (Rage has its own line above, and its marks are on the rolls)
         if(tk === "rage" && togHas("rage")) return; if(TOGGLES[tk] && togHas(tk) && !togActive(tk)) return; }
