@@ -2967,7 +2967,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.221.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.221.1", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4278,11 +4278,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v726 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v727 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.221.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.221.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4290,6 +4290,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v727", semver:"2.221.1", items:[
+      "The Infusions card on the Features tab now shows from artificer level 2, the level that gives Infuse Item. Before, a 1st-level artificer had the card with nothing to choose. If a character below that level already knows an infusion, the card stays, so that you can remove it.",
+      "Fixed: with a multiclass typed by hand in the Class & Level box (Wizard 5 / Artificer 1), the infusion limits used the total level. They now use the artificer level."]},
     {v:"v726", semver:"2.221.0", items:[
       "All spell sheets of a character are now on the one Spells page, one below the other, each with its class at the top. A character with two or more spellcasting classes no longer has a Spells 2 tab (2.220.0 added that tab to the Universal layout; this change replaces it). The printed pages are as before."]},
     {v:"v725", semver:"2.220.0", items:[
@@ -15963,10 +15966,10 @@
   }
   function updateInfusionMeta(){
     const card = $("infusions-inner"); if(!card) return;
-    const show = isArtificer() || infusions.length > 0;
+    const caps = infCaps();
+    const show = (isArtificer() && caps.known > 0) || infusions.some(x => x.known);   // Infuse Item starts at artificer level 2; an infusion already known keeps the card, so the player can remove it
     card.style.display = show ? "" : "none";
     if(!show) return;
-    const caps = infCaps();
     const known = infusions.filter(x => x.known).length;
     const active = infusions.filter(x => x.known && x.infused).length;
     const attunedInf = infusions.filter(x => x.known && x.infused && infNeedsAttune(x)).length;
@@ -16020,7 +16023,7 @@
   };
   function artificerClassLevel(){   // in the builder: the level of the build, not of the saved character
     if(wizardOpen()) return optfeatClassLevel("Artificer");
-    const w = (charClasses||[]).find(c => c.name === "Artificer"); return w ? w.level : (charLevel()||0); }
+    const w = (charClasses||[]).find(c => c.name === "Artificer"); return w ? w.level : (classLevelNamed("Artificer") || charLevel() || 0); }   // hand-typed "Wizard 5 / Artificer 1" is artificer level 1, not 6
   function rangerClassLevel(){ const w = (charClasses||[]).find(c => c.name === "Ranger"); return w ? w.level : (charLevel()||0); }
   function blankCompanion(){ return {name:"",monster:"",template:"",ac:"",hp:"",curhp:"",speed:"",str:"",dex:"",con:"",int:"",wis:"",cha:"",
     save:"",skill:"",senses:"",languages:"",resist:"",immune:"",vuln:"",condimmune:"",cr:"",pb:"",traits:"",actions:"",notes:"",portrait:null,autoPortrait:false}; }

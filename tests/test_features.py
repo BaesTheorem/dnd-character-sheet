@@ -543,6 +543,22 @@ async def run_infusions(page, get_prev):
     r = await page.evaluate("() => { openWizard(); wizStep = 2; renderWizStep(); wizClasses[0].level = 6; syncBuildToSheet(); renderBuilder(); const o = (" + JS_INF + ")(); closeWizard(); return o; }")
     check("a level-up to 6th level in the builder asks for two more and unlocks the 6th-level infusions", r["pend"] == ["Artificer: Infusions (2 to choose)"] and "4/6" in r["head"]
           and all(not d for name, d in r["btn"] if inf[name][0] == 6) and all(d for name, d in r["btn"] if inf[name][0] > 6), r)
+    # the card on the Features tab: hidden below artificer level 2, where the class table gives no infusions
+    cardjs = """(typed) => { const shown = () => $('infusions-inner').style.display !== 'none', out = {}; infusions = []; charClasses = [];
+      for (const t of typed) { $('classlevel').value = t; compute(); out[t] = [shown(), infCaps().known]; }
+      $('classlevel').value = 'Artificer 1'; infusions = [Object.assign(blankInfusion(), {known: 'Enhanced Defense'})]; renderInfusions(); compute(); out.kept = shown();
+      infusions = []; renderInfusions(); compute(); out.gone = shown(); return out; }"""
+    typed = {"Artificer 1": [False, 0], "Artificer 2": [True, 4], "Wizard 5 / Artificer 1": [False, 0], "Wizard 5 / Artificer 2": [True, 4], "Artificer (Alchemist) 6": [True, 6], "Wizard 5": [False, None]}
+    def card_bad(r): return [t for t, (vis, n) in typed.items() if r[t][0] != vis or (n is not None and r[t][1] != n)]
+    r = await page.evaluate(cardjs, list(typed)); o = await old.evaluate(cardjs, list(typed))
+    check("the Infusions card shows from artificer level 2 (hand-typed levels), with the limits of the artificer level", card_bad(r) == [], r)
+    check("a known infusion keeps the card below level 2, and the card goes when it is removed", r["kept"] and not r["gone"], r)
+    check("control: 2.177.0 shows the card at artificer level 1", o["Artificer 1"][0] and o["Wizard 5 / Artificer 1"][0], o)
+    built = {}
+    for lvl in (1, 2):
+        await fresh(page, lvl)
+        built[lvl] = await page.evaluate("() => { createCharacter(); return [$('infusions-inner').style.display !== 'none', featureBlocks().some(b => /^infus/i.test(b.title || b.name || ''))]; }")
+    check("a built artificer: no card and no infusion feature in Features at 1st level, both at 2nd", built == {1: [False, False], 2: [True, True]}, built)
     await page.evaluate("() => { infusions = []; renderInfusions(); }")
 
 # ---- proficiency picks (2.188.0) ---------------------------------------------------------------------------------------
