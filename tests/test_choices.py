@@ -14,7 +14,7 @@ The oracle is the 5eTools data itself (FIVETOOLS_DATA, default ~/My Drive/5etool
     (FEAT_CHOICES). The feat dialog asks for each one, and the sheet follows the picks.
 The "before" build is read from git (BASE, the release before the fix) and MUST fail the behavior checks.
 Needs `pip install playwright` and `playwright install chromium`.
-Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [equip] [traits] [emit]
+Usage: python3 tests/test_choices.py [registry] [genie] [groups] [optfeats] [languages] [migrate] [backgrounds] [feats] [oldtext] [origin] [equip] [traits] [featspells] [emit]
        `emit` prints the generated tables as the JS lines to paste into index.html."""
 import asyncio
 import glob
@@ -1476,6 +1476,81 @@ async def run_traits(page, get_prev, html):
     check("traits: the Score column of the Ability Scores step follows the base score and a bonus as they change, with the modifier (the older version has no column)",
           was["out"] == [None, None, None] and now["head"][-1] == "Score" and now["out"] == [f"{15 + r}{(15 + r - 10) // 2:+d}", f"{17 + r}{(17 + r - 10) // 2:+d}", f"{8 + r}{(8 + r - 10) // 2:+d}"], (was, now))
 
+PREV_FEATSPELL = "7e1a347"   # 2.206.1, the control for these checks
+# a new character with a race feat, chosen on the Race step (step 0); then the Class step
+JS_FS_NEW = r"""([cls, lvl, race, feat, spell, variant, spells]) => { characterCreated = false; charClasses = []; preparedByInst = [{}]; freeByInst = [{}]; spellEntriesByInst = [defaultSpellEntries()]; genSpells = {}; genFeatSpells = []; wizSpells = {}; asiChoices = [];
+  $("features").value = ""; $("proficiencies").value = ""; $("classlevel").value = ""; $("race").value = ""; $("asimodal").classList.remove("open"); $("wizard").classList.remove("open"); openWizard();
+  if(race){ $("wiz-race").value = race; $("wiz-race").dispatchEvent(new Event("change", {bubbles:true}));
+    const fire = (el, v) => { if(!el) throw new Error("no control for " + v); if(v === true) el.checked = true; else el.value = v; el.dispatchEvent(new Event("change", {bubbles:true})); };
+    fire([...document.querySelectorAll(".rc-feat-radio")].find(x => x.value === feat), true);
+    if(variant) fire(document.querySelector(".rc-featvariant"), variant);
+    if(spell) fire(document.querySelector(".rc-featspell:not([data-pick])"), spell);
+    (spells||[]).forEach((s, i) => fire(document.querySelector(`.rc-featspell[data-pick="${i}"]`), s)); }
+  wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild(cls); wizClasses[0].level = lvl; syncBuildToSheet(); renderBuilder(); }"""
+JS_FS_STATE = r"""() => ({locked: [...document.querySelectorAll("#wiz-spells .pick-locked")].map(x => [x.querySelector("summary").childNodes[0].textContent.trim(), x.querySelector(".pick-why").textContent, x.querySelector("input").checked && x.querySelector("input").disabled]),
+  open: [...document.querySelectorAll("#wiz-spells .sp-pick-cb")].map(c => c.value), counts: [...document.querySelectorAll("#wiz-spells .sp-pick-count")].map(c => c.textContent),
+  levels: [...document.querySelectorAll("#wiz-spells .sp-lvl")].map(x => x.textContent)})"""
+JS_FS_SHEET = r"""() => { const n = {}, add = x => { x = (x||"").trim(); if(x) n[x] = (n[x]||0) + 1; }; spellEntriesByInst.forEach(SE => Object.values(SE||{}).forEach(a => (a||[]).forEach(r => add(r.name)))); preparedByInst.forEach(P => Object.keys(P||{}).forEach(k => { if(P[k]) add(k); })); return n; }"""
+
+async def run_featspells(page, get_prev):
+    """2.207.0: the spells of a feat show as checked and locked in the spell section of the Class step"""
+    async def new(pg, *a): await pg.evaluate(JS_FS_NEW, list(a) + [None] * (7 - len(a))); return await pg.evaluate(JS_FS_STATE)
+    async def save(pg): await pg.evaluate("() => { createCharacter(); $('toolmodal').classList.remove('open'); toolPickMatches = []; }"); return await pg.evaluate(JS_FS_SHEET)
+    async def edit(pg): await pg.evaluate("() => { openWizard(); wizStep = 2; renderWizStep(); }"); return await pg.evaluate(JS_FS_STATE)
+    fey = [["Misty Step", "from Fey Touched", True], ["Bless", "from Fey Touched", True]]
+    has = lambda st, want: sorted(st["locked"]) == sorted(want) and not ({w[0] for w in want} & set(st["open"]))
+
+    st = await new(page, "Wizard", 1, "Human (Variant)", "Fey Touched", "Bless")
+    check("new level 1 wizard, Fey Touched on the Race step: Misty Step (level 2) and the chosen spell are checked, locked and named, and count for nothing",
+          has(st, fey) and st["counts"] == ["0/3", "0/6"] and st["levels"] == ["Level 1", "Level 2"], st)
+    picked = [await page.evaluate(JS_PICK, n) for n in ("Shield", "Sleep")]
+    sheet = await save(page)
+    check("...the build puts each of them on the sheet one time, beside the picks", all(picked) and all(sheet.get(n) == 1 for n in ("Misty Step", "Bless", "Shield", "Sleep")), sheet)
+    st = await edit(page)
+    check("...Edit Character shows them again, and the picks stay picks", has(st, fey) and {"Shield", "Sleep"} <= set(st["open"]) and st["counts"][1].startswith("2 "), st)
+    check("...and a second save changes nothing", await save(page) == sheet, sheet)
+
+    st = await new(page, "Sorcerer", 3, "Human (Variant)", "Shadow Touched", "False Life")
+    check("Shadow Touched on a sorcerer: Invisibility and False Life", has(st, [["Invisibility", "from Shadow Touched", True], ["False Life", "from Shadow Touched", True]]), st["locked"])
+    st = await new(page, "Paladin", 2, "Human (Variant)", "Telekinetic")
+    check("Telekinetic on a paladin: Mage Hand shows, and no other cantrip is offered", has(st, [["Mage Hand", "from Telekinetic", True]]) and "Light" not in st["open"] and "Bless" in st["open"], st["locked"])
+    st = await new(page, "Fighter", 1, "Human (Variant)", "Fey Touched", "Bless")
+    check("a class with no spells has no spell section", st["locked"] == [] and st["open"] == [], st)
+    st = await new(page, "Wizard", 3, "Human (Variant)", "Magic Initiate", None, "Cleric", ["Light", "Guidance", "Cure Wounds"])
+    check("Magic Initiate: the two cantrips and the spell of the other class", has(st, [[n, "from Magic Initiate", True] for n in ("Light", "Guidance", "Cure Wounds")]), st["locked"])
+
+    # a class feat, chosen in the ASI dialog while the builder is open, after its spell was picked by hand
+    for cls, count in (("Wizard", "0/12"), ("Cleric", None)):
+        st = await new(page, cls, 4); mine = st["locked"] == []
+        own = await page.evaluate(JS_PICK, "Misty Step") if cls == "Wizard" else True
+        await page.evaluate(JS_FEAT, [0, "Fey Touched"])
+        await page.evaluate("""() => { const s = document.querySelector('#asi-list .asi-featspell[data-i="0"]'); s.value = "Bless"; s.dispatchEvent(new Event("change", {bubbles:true})); $("asimodal").classList.remove("open"); }""")
+        st = await page.evaluate(JS_FS_STATE); sheet = await save(page)
+        check(f"{cls} 4, Fey Touched in the ASI dialog: the picker follows at once, the earlier pick of the spell is free again",
+              mine and own and has(st, fey) and (count is None or st["counts"][1] == count), [own, st["locked"], st["counts"]])
+        check(f"{cls} 4: both spells are on the sheet one time after the build", sheet.get("Misty Step") == 1 and sheet.get("Bless") == 1, sheet)
+        if cls == "Cleric":
+            got = await page.evaluate("() => { genMode = 'manual'; manualScores.wis = 14; compute(); return {prep: ['Misty Step','Bless'].map(n => !!preparedOf(0)[n]), count: $('prepcount').textContent}; }")
+            check("Cleric 4: Bless and Misty Step are prepared, and neither one counts against the limit", got["prep"] == [True, True] and got["count"].startswith("0 / 6") and "free" in got["count"], got)
+            await page.evaluate("() => { manualScores.wis = ''; compute(); }")
+        st = await edit(page); check(f"{cls} 4: Edit Character shows them", has(st, fey), st["locked"])
+        await page.evaluate(JS_FEAT, [0, "Alert"]); await page.evaluate("$('asimodal').classList.remove('open')"); st = await page.evaluate(JS_FS_STATE)
+        check(f"{cls} 4: another feat in the slot opens the spells of the class list again", st["locked"] == [] and ("Misty Step" if cls == "Wizard" else "Bless") in st["open"], st["locked"])
+        sheet = await save(page); check(f"{cls} 4: ...and takes them off the sheet", not sheet.get("Misty Step") and not sheet.get("Bless"), sheet)
+
+    await new(page, "Cleric", 1, "Human (Variant)", "Telekinetic"); sheet = await save(page); row = await page.evaluate("() => (spellEntriesOf(0)[0]||[]).filter(r => r.name === 'Mage Hand').length")
+    check("Telekinetic on a cleric: Mage Hand has a cantrip row on the sheet", row == 1 and sheet.get("Mage Hand") == 1, [row, sheet])
+
+    # a file of an older build: the player picked the feat's spell too, so the pick and the feat own one row
+    await new(page, "Wizard", 4); await page.evaluate(JS_PICK, "Shield"); await page.evaluate(JS_FEAT, [0, "Fey Touched"]); await page.evaluate("$('asimodal').classList.remove('open')"); await save(page)
+    await page.evaluate("() => { genSpells.Wizard.rows.push({l:2, name:'Misty Step'}); }"); await edit(page); sheet = await save(page)
+    check("a row that an older build recorded as a pick AND as the feat's spell stays on the sheet after an Edit", await page.evaluate("() => (spellEntriesOf(0)[2]||[]).filter(r => r.name === 'Misty Step').length") == 1 and sheet.get("Misty Step") == 1 and sheet.get("Shield") == 1, sheet)
+
+    prev = await get_prev(PREV_FEATSPELL); st = await new(prev, "Wizard", 1, "Human (Variant)", "Fey Touched", "Bless")
+    check("control: 2.206.1 shows neither spell for the new wizard", st["locked"] == [] and "Misty Step" not in st["open"], st["locked"])
+    await save(prev); st = await edit(prev)
+    check("control: 2.206.1 offers Bless as an open pick on Edit", st["locked"] == [] and "Bless" in st["open"], st["locked"])
+
 async def main(which):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     if "registry" in which:
@@ -1518,6 +1593,7 @@ async def main(which):
             if "origin" in which: await run_origin(page, get_prev, html)
             if "equip" in which: await run_equip(page, get_prev, html)
             if "traits" in which: await run_traits(page, get_prev, html)
+            if "featspells" in which: await run_featspells(page, get_prev)
             check("no page error in the new build", page.errs == [], page.errs)
             await b.close()
     print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
@@ -1525,5 +1601,5 @@ async def main(which):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["emit"]: emit(); sys.exit(0)
-    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin", "equip", "traits"]
+    ALL = ["registry", "genie", "groups", "optfeats", "languages", "migrate", "backgrounds", "feats", "oldtext", "origin", "equip", "traits", "featspells"]
     sys.exit(asyncio.run(main([a for a in sys.argv[1:] if a in ALL] or ALL)))

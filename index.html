@@ -2927,7 +2927,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.206.1", date:"2026-12-27", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.207.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4221,11 +4221,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v710 (2026-12-27)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v711 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.206.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.207.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4233,6 +4233,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v711", semver:"2.207.0", items:[
+      "Create or Edit Character: the spells that a feat gives (Fey Touched, Shadow Touched, Magic Initiate, Telekinetic and the others) now show as checked in the spell section of the Class step, with the name of the feat. Before, they were in the list as open picks, and Misty Step did not show at all for a level 1 or 2 wizard. They do not count against the number of spells you pick. This includes a feat that you choose on the Race step of a new character.",
+      "Clerics, Druids and other classes that prepare from their full list: a spell from a feat is marked as prepared after a build and no longer counts against the prepared limit, and a cantrip from a feat has a row on the spell sheet. For an existing character, open Edit Character and save one time to correct the rows."]},
     {v:"v710", semver:"2.206.1", items:[
       "Bladesong: while it runs, Defenses shows a chip with the bonus on concentration saves (\"+4 on concentration saves\", for example). On a phone it is in the hit point panel, with the other defenses. Before, the bonus showed only in the hover text of the Bladesong chip and in the line after you took damage.",
       "Defenses: each benefit now has a green outline. The disadvantage on attacks against you from a Cloak of Displacement was red."]},
@@ -9064,7 +9067,7 @@
       const gr = subSpellGrants(w, subOf(w)); gr.cantrips.forEach(n => out.cantrips.add(n.toLowerCase())); gr.prepared.forEach(sp => out.spells.add(sp.n.toLowerCase())); });
     return out;
   }
-  function characterExpandedSpells(forClass, ctx){   // ctx = the builder's state {classes, bg, race} while a character is still being built (the sheet holds none of it yet)
+  function characterExpandedSpells(forClass, ctx){   // ctx = the builder's state {classes, bg, race, feats} while a character is still being built (the sheet holds none of it yet)
     if(!DATA) return [];
     const out = [], seen = new Set(), add = sp => { const k = (sp.n||"").toLowerCase(); if(sp.n && !seen.has(k)){ seen.add(k); out.push({n:sp.n, l:sp.l||0}); } };
     ((ctx && ctx.classes) || charClasses || []).forEach(w => {     // a subclass's spell grants belong to THAT subclass's class
@@ -9082,7 +9085,7 @@
     if(bg && bg.expanded) bg.expanded.forEach(add);
     const rc = findBy(DATA.races, (ctx && ctx.race) || (($("race")||{}).value)||"");
     if(rc && rc.expanded) rc.expanded.forEach(add);
-    featGrantedSpells().forEach(n => { const d = spellData(n); add({n, l:(d && typeof d.level === "number") ? d.level : 1}); });   // "you learn ..." feats add their spells to your list
+    featGrantedSpells(ctx && ctx.feats).forEach(n => { const d = spellData(n); add({n, l:(d && typeof d.level === "number") ? d.level : 1}); });   // "you learn ..." feats add their spells to your list
     const isp = (DATA && DATA.itemSpells) || {};                  // equipped spellbook items add their list to the matching class
     for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = ($("invname-"+i).value||"").trim();
       if(!cb || !cb.checked || !nm) continue;
@@ -11184,8 +11187,8 @@
     const boxes = tbody.querySelectorAll(".sp-prep, .prep-spell");
     const max = preparedMax(inst);
     if(max == null){ boxes.forEach(cb => { cb.disabled = false; }); return; }   // known/blank casters never grey out
-    const cls = sEl(inst,"spellclass").value, info = CASTERS[cls], always = alwaysPreparedNames(cls), F = freeOf(inst);
-    const isFree = name => always.has((name||"").toLowerCase()) || !!F[name];   // granted/always-prepared → free of the cap
+    const cls = sEl(inst,"spellclass").value, info = CASTERS[cls], always = alwaysPreparedNames(cls), F = freeOf(inst), feat = new Set((genFeatSpells||[]).filter(g => g.inst === inst && g.mode === "prep" && preparedOf(inst)[g.name]).map(g => g.name));   // a feat's spell is not one of the class's prepared spells
+    const isFree = name => always.has((name||"").toLowerCase()) || !!F[name] || feat.has(name);   // granted/always-prepared → free of the cap
     let cur = 0, freeCount = 0;   // cur = prepared spells that COUNT; freeCount = prepared-but-granted
     if(info.fullList){ const P = preparedOf(inst), top = spellMaxByInst[inst];   // count the rows the table shows: a mark on a spell that is off the list, or above the top slot level, is not a prepared spell
       (classSpellList(cls)||[]).forEach(sp => { if(!((sp.l||0) > 0 && sp.l <= top)) return; if(isFree(sp.n)) freeCount++; else if(P[sp.n]) cur++; }); }
@@ -14103,9 +14106,9 @@
     const cb = (key, kind, n, l, on, maxed, tag) => {   // tag = where a spell off the class list comes from
       return `<div class="pick-item${(maxed&&!on)?' maxed':''}"><input type="checkbox" class="sp-pick-cb" data-caster="${esc(key)}" data-kind="${kind}" data-l="${l}" value="${esc(n)}" aria-label="${esc(n)}"${on?' checked':''}${(maxed&&!on)?' disabled':''}>`+
         `<details class="pick-det"><summary>${esc(n)}${classRitual(key) ? ritualBadge(spellData(n)) : ""}${tag ? ` <span class="pick-why">${esc(tag)}</span>` : ""}</summary>${spellPickInfo(n)}</details></div>`; };
-    const locked = (n, why) => `<div class="pick-item pick-locked"><input type="checkbox" checked disabled title="${why}">`+   // the subclass gives this spell: not a pick, not counted
-      `<details class="pick-det"><summary>${esc(n)} <span class="pick-why">${why}</span></summary>${spellPickInfo(n)}</details></div>`;
-    const ctx = wizSpellCtx(), lc = s => String(s).toLowerCase();
+    const locked = (n, why) => `<div class="pick-item pick-locked"><input type="checkbox" checked disabled title="${esc(why)}" aria-label="${esc(n)}">`+   // the subclass or a feat gives this spell: not a pick, not counted
+      `<details class="pick-det"><summary>${esc(n)} <span class="pick-why">${esc(why)}</span></summary>${spellPickInfo(n)}</details></div>`;
+    const ctx = wizSpellCtx(), lc = s => String(s).toLowerCase(), fromFeat = featSpellSources(ctx.feats);   // a feat's spells: on the sheet at the commit (syncFeatSpells), so never a pick
     let html = `<label class="lbl">Spells <span class="wiz-hint" style="font-weight:400; display:inline">— each class picks only from its own spell list; click a spell to read it. The first spellcasting class chosen is listed first.</span></label>`;
     casters.forEach((c, idx) => {
       const plan = spellPlan(c.key, c.level); if(!plan) return;
@@ -14113,7 +14116,10 @@
       const maxL = maxSpellLevel(c.key, c.level), cantripNames = classSpellNamesAt(c.key, 0, ctx) || [], leveled = [];
       for(let l=1;l<=maxL;l++){ const ns = classSpellNamesAt(c.key, l, ctx); if(ns && ns.length) leveled.push({l, names:alpha(ns)}); }   // one alphabetical list: the added spells sit among the class's own
       const always = subAlwaysFor(c.key, wizClasses), whyL = plan.mode === "prepare" ? "always prepared" : "always known";
-      picks.cantrips = picks.cantrips.filter(n => !always.cantrips.has(lc(n))); picks.spells = picks.spells.filter(n => !always.spells.has(lc(n)));
+      picks.cantrips = picks.cantrips.filter(n => !always.cantrips.has(lc(n)) && !fromFeat.has(lc(n))); picks.spells = picks.spells.filter(n => !always.spells.has(lc(n)) && !fromFeat.has(lc(n)));
+      fromFeat.forEach(x => { const l = featSpellLevel(x.n); if(l > maxL && !always.spells.has(lc(x.n))){ let g = leveled.find(y => y.l === l); if(!g){ g = {l, names:[]}; leveled.push(g); } g.names = alpha(g.names.concat(spellCanon(x.n))); } });   // also above the class's top spell level (Misty Step for a level 1 wizard)
+      leveled.sort((a, b) => a.l - b.l);
+      const whyFeat = n => "from " + fromFeat.get(lc(n)).feat;
       const baseSet = new Set((((DATA.classSpells||{})[plan.listFrom])||[]).map(sp => lc(sp.n))), wOf = wizClasses.find(w => casterKeyOf(w) === c.key);
       const subAdds = new Set(wOf ? subSpellGrants(wOf, subOf(wOf)).expanded.map(sp => lc(sp.n)) : []);
       const from = n => baseSet.has(lc(n)) ? "" : (subAdds.has(lc(n)) ? wOf.sub : "added to your list");
@@ -14122,10 +14128,11 @@
       let body = "";
       if(!cantripNames.length && !leveled.length){ body = `<p class="wiz-hint" style="margin:0">No spell list loaded for ${esc(c.key)} — load its spells sourcebook.</p>`; }
       else {
-        if(plan.nCantrips && cantripNames.length) body += `<p class="sp-pick-grp">Cantrips — <span class="sp-pick-count${cset.size>plan.nCantrips?' over':''}" data-caster="${esc(c.key)}" data-kind="cantrip">${cset.size}/${plan.nCantrips}</span></p>`+
-          `<div class="sp-pick-list">`+ cantripNames.map(n => always.cantrips.has(lc(n)) ? locked(n, "always known") : cb(c.key, "cantrip", n, 0, cset.has(n), cMax, from(n))).join("") +`</div>`;
-        if(plan.nSpells && leveled.length){ const verb = plan.mode==="prepare" ? "Prepare" : plan.mode==="spellbook" ? "Spellbook" : "Spells known"; let inner = "";
-          leveled.forEach(g => { inner += `<div class="sp-lvl">Level ${g.l}</div>` + g.names.map(n => always.spells.has(lc(n)) ? locked(n, whyL) : cb(c.key, "spell", n, g.l, sset.has(n), sMax, from(n))).join(""); });
+        const cShow = plan.nCantrips ? cantripNames : cantripNames.filter(n => fromFeat.has(lc(n)));   // a paladin has no cantrips of its own, but a feat can give one
+        if(cShow.length) body += `<p class="sp-pick-grp">Cantrips — <span class="sp-pick-count${cset.size>plan.nCantrips?' over':''}" data-caster="${esc(c.key)}" data-kind="cantrip">${cset.size}/${plan.nCantrips}</span></p>`+
+          `<div class="sp-pick-list">`+ cShow.map(n => always.cantrips.has(lc(n)) ? locked(n, "always known") : fromFeat.has(lc(n)) ? locked(n, whyFeat(n)) : cb(c.key, "cantrip", n, 0, cset.has(n), cMax, from(n))).join("") +`</div>`;
+        if((plan.nSpells || fromFeat.size) && leveled.length){ const verb = plan.mode==="prepare" ? "Prepare" : plan.mode==="spellbook" ? "Spellbook" : "Spells known"; let inner = "";
+          leveled.forEach(g => { inner += `<div class="sp-lvl">Level ${g.l}</div>` + g.names.map(n => always.spells.has(lc(n)) ? locked(n, whyL) : fromFeat.has(lc(n)) ? locked(n, whyFeat(n)) : cb(c.key, "spell", n, g.l, sset.has(n), sMax, from(n))).join(""); });
           const countTxt = openBook ? `${sset.size} <span style="font-weight:400; color:var(--muted)">in spellbook · +2/level</span>` : `${sset.size}/${sCap}`;
           const more = secrets.n ? ` <span class="wiz-hint" style="font-weight:400; display:inline">+ ${secrets.n} from ${esc(secrets.f.join(", "))} (in the class decisions)</span>` : "";
           body += `<p class="sp-pick-grp">${verb} — <span class="sp-pick-count${(!openBook && sset.size>sCap)?' over':''}" data-caster="${esc(c.key)}" data-kind="spell">${countTxt}</span>${more}</p>`+
@@ -14147,7 +14154,22 @@
       });
     });
   }
-  function wizSpellCtx(){ return {classes:wizClasses, bg:(($("wiz-bg")||{}).value)||"", race:(($("wiz-race")||{}).value)||""}; }   // the build as it stands in the builder
+  function wizSpellCtx(){ return {classes:wizClasses, bg:(($("wiz-bg")||{}).value)||"", race:(($("wiz-race")||{}).value)||"", feats:wizFeatSlots()}; }   // the build as it stands in the builder
+  function rcFeatPicks(){   // the feat picks of the Race step, by slot: the feat, its half-feat ability and its spells
+    const out = []; document.querySelectorAll(".rc-feat-abil").forEach(ab => { const i = +ab.dataset.i, sb = document.querySelector('.rc-feat-spell[data-i="'+i+'"]');
+      out[i] = { feat: (document.querySelector('input[name="rc-feat-'+i+'"]:checked')||{}).value || "",
+        featAbil: (document.querySelector('.rc-featabil[data-i="'+i+'"]')||{}).value || "",
+        featVariant: sb ? (sb.querySelector('.rc-featvariant')||{}).value || "" : "",
+        featSpell: sb ? (sb.querySelector('.rc-featspell:not([data-pick])')||{}).value || "" : "",
+        featSpells: sb ? [...sb.querySelectorAll('.rc-featspell[data-pick]')].reduce((x,s)=>{ x[+s.dataset.pick]=s.value; return x; }, []) : [] }; });
+    return out;
+  }
+  function wizFeatSlots(){   // the feats of the build in the builder: the ASI slots, and the race feats as the Race step shows them (they reach asiChoices at the commit)
+    const own = (asiChoices||[]).filter(s => s.source !== "race"), r = wizRace(), n = (r && r.featGrants) || 0; if(!n) return own;
+    const saved = (characterCreated && $("wiz-race").value === wizOrigRace) ? asiChoices.filter(s => s.source === "race") : [], now = rcFeatPicks();
+    for(let i=0;i<n;i++){ if(now[i] && now[i].feat) own.push(Object.assign({type:"feat", source:"race"}, now[i])); else if(saved[i]) own.push(saved[i]); }
+    return own;
+  }
   function pruneGroupedPicks(){   // a pick from a spell set the build no longer has (the Genie's kind changed) leaves the build
     wizClasses.forEach(w => { const key = casterKeyOf(w), picks = key && wizSpells[key]; if(!picks || !subSpellGroup(w)) return;
       const base = new Set((((DATA.classSpells||{})[SPELL_LIST_FROM[key] || key])||[]).map(sp => (sp.n||"").toLowerCase()));
@@ -14362,13 +14384,26 @@
     renderAllSpellSheets(false);
   }
   // ---- "you learn ..." feats: Fey Touched / Shadow Touched add their granted spells to the spell list ----
-  function featGrantedSpells(){   // every spell a chosen spell-feat grants you ("learn"): its fixed spell(s) + the chosen one
-    const out = [], seen = new Set();
-    (asiChoices||[]).forEach(s => { if(s.type !== "feat" && s.source !== "race") return;   // only an actually-taken feat grants spells (a slot switched back to ASI keeps its old feat string)
+  function featGrantedSpells(slots){ return [...featSpellSources(slots).values()].map(x => x.n); }   // every spell a chosen spell-feat grants you ("learn"): its fixed spell(s) + the chosen one
+  function featSpellSources(slots){   // → Map of lower-case spell name → {n, feat}. slots = the builder's feats (wizFeatSlots) while it is open; default: the feats on the sheet
+    const out = new Map();
+    (slots || asiChoices || []).forEach(s => { if(s.type !== "feat" && s.source !== "race") return;   // only an actually-taken feat grants spells (a slot switched back to ASI keeps its old feat string)
       const fsKey = s.feat && Object.keys(FEAT_SPELLS).find(k => k.toLowerCase() === s.feat.toLowerCase()); if(!fsKey) return;
-      featSpellGrants(s).forEach(g => { const k = (g.n||"").toLowerCase(); if(g.n && !seen.has(k)){ seen.add(k); out.push(g.n); } });
+      featSpellGrants(s).forEach(g => { const k = (g.n||"").toLowerCase(); if(g.n && !out.has(k)) out.set(k, {n:g.n, feat:fsKey}); });
     });
     return out;
+  }
+  // After a build: forget each recorded feat spell that is not on the main sheet in the form its class reads, so that
+  // syncFeatSpells() writes it again. Two causes: applyPicksToSheet cleared a pick of the same name, and a feat chosen
+  // before the class was on the sheet (or a class change) left a row where a full-list caster reads a prepared mark.
+  function featSpellLevel(n){ const d = spellData(n); return Math.min(9, Math.max(0, (d && typeof d.level === "number") ? d.level : 1)); }
+  function reseatFeatSpells(){
+    const info = CASTERS[sEl(0,"spellclass").value], full = !!(info && info.fullList), P = preparedOf(0), SE = spellEntriesOf(0);
+    genFeatSpells = genFeatSpells.filter(g => { if(g.inst) return true;
+      const lc = g.name.toLowerCase(), l = featSpellLevel(g.name), prep = full && l > 0;
+      if((g.mode === "prep") === prep && (prep ? P[g.name] : (SE[l]||[]).some(r => (r.name||"").toLowerCase() === lc))) return true;
+      if(g.mode === "prep") delete P[g.name]; else if(SE[l]) SE[l] = SE[l].filter(r => (r.name||"").toLowerCase() !== lc);
+      return false; });
   }
   function syncFeatSpells(){   // keep the feat-granted spells on the character's main sheet in step with the current feat picks
     const inst = 0, desired = featGrantedSpells(), desiredSet = new Set(desired.map(n => n.toLowerCase()));
@@ -14386,8 +14421,8 @@
       const lc = n.toLowerCase();
       if(genFeatSpells.some(g => g.inst===inst && g.name.toLowerCase()===lc)) return;   // already added by us
       if(hasSpellNamed(n)) return;                                                       // the player already knows it — share their row, never duplicate or claim it
-      if(fullList){ prepared[n] = true; genFeatSpells.push({name:n, inst, mode:"prep"}); changed = true; }   // full-list caster: always-prepared (feat spells don't count against your prepared count)
-      else { const d = spellData(n), l = Math.min(9, Math.max(0, (d && typeof d.level === "number") ? d.level : 1)), a = (ce[l] = ce[l] || []);
+      if(fullList && featSpellLevel(n) > 0){ prepared[n] = true; genFeatSpells.push({name:n, inst, mode:"prep"}); changed = true; }   // full-list caster: always-prepared (feat spells don't count against your prepared count). A cantrip is a row on every sheet
+      else { const l = featSpellLevel(n), a = (ce[l] = ce[l] || []);
         let slot = a.find(r => !(r.name||"").trim()); if(!slot){ slot = {name:"", prep:false}; a.push(slot); } slot.name = n;
         genFeatSpells.push({name:n, inst, mode:"row"}); changed = true; }
     });
@@ -19115,14 +19150,8 @@
         skill: opts.skill || "", ancestry, tools: opts.tools.slice() };
       _langAdded("race", () => applyRace(race, opts));   // after charRaceChoices is set, so the breath-weapon row can read the chosen ancestry
       syncAsiSlots();                                                              // race feats become ASI slots now that the race is on the sheet
-      const rcFeatPicks = []; document.querySelectorAll(".rc-feat-abil").forEach(ab => { const i = +ab.dataset.i;   // apply the Race step's feat picks (feat + any half-feat ability + chosen spell) to those slots
-        const sb = document.querySelector('.rc-feat-spell[data-i="'+i+'"]');
-        rcFeatPicks[i] = { feat: (document.querySelector('input[name="rc-feat-'+i+'"]:checked')||{}).value || "",
-          featAbil: (document.querySelector('.rc-featabil[data-i="'+i+'"]')||{}).value || "",
-          featVariant: sb ? (sb.querySelector('.rc-featvariant')||{}).value || "" : "",
-          featSpell: sb ? (sb.querySelector('.rc-featspell:not([data-pick])')||{}).value || "" : "",
-          featSpells: sb ? [...sb.querySelectorAll('.rc-featspell[data-pick]')].reduce((x,s)=>{ x[+s.dataset.pick]=s.value; return x; }, []) : [] }; });
-      let _rfi = 0; asiChoices.forEach(s => { if(s.source === "race"){ const p = rcFeatPicks[_rfi++]; if(p){ if(p.feat && p.feat !== s.feat){ s.featSkills = []; s.featLangs = []; s.featTools = []; s.featWeapons = []; s.featExp = []; s.askPicks = 1; }   // another feat: its picks start empty, and the dialog owes them
+      const rcPicks = rcFeatPicks();   // apply the Race step's feat picks (feat + any half-feat ability + chosen spell) to those slots
+      let _rfi = 0; asiChoices.forEach(s => { if(s.source === "race"){ const p = rcPicks[_rfi++]; if(p){ if(p.feat && p.feat !== s.feat){ s.featSkills = []; s.featLangs = []; s.featTools = []; s.featWeapons = []; s.featExp = []; s.askPicks = 1; }   // another feat: its picks start empty, and the dialog owes them
           if(p.feat) s.feat = p.feat; s.featAbil = p.featAbil; s.featSpell = p.featSpell; s.featSpells = p.featSpells; s.featVariant = p.featVariant; } } });
     }
     const _featBefore = new Set(_splitBlocks($("features").value));              // racial traits stay in the baseline (applyRace self-guards them); capture only class/subclass/bg feature blocks
@@ -19229,7 +19258,7 @@
       if(primary) applyWizSpells();
       writeSubSpells(list);   // after the picks: applyWizSpells clears its earlier rows first
       genFcSpells = list.flatMap(w => fcSpellPicks(w).filter(p => !p.r.arcanum).map(p => p.n.toLowerCase()));
-      if(primary){ syncFeatSpells(); renderSpellStyle(false, 0); } else renderSpellStyle(false, 0);   // write the builder's spell picks + always-prepared subclass spells + "you learn ..." feat spells
+      if(primary){ reseatFeatSpells(); syncFeatSpells(); renderSpellStyle(false, 0); } else renderSpellStyle(false, 0);   // write the builder's spell picks + always-prepared subclass spells + "you learn ..." feat spells
       if(!editing){                                                               // starting gear/gold is a one-time level-1 grant — never re-add on Edit
         const eq = (c0 && c0.equip) || {};                                        // comes from the INITIAL class only
         if(wizEquip === "gold"){ const g = goldAverage(eq.gold); if(g != null) $("gp").value = g; }
@@ -20073,7 +20102,7 @@
         if(fld){ (asiChoices[i][fld] = asiChoices[i][fld] || [])[+t.dataset.j] = t.value; asiChoices[i].askPicks = 1; } }
       applyAsiBonuses();
       renderAsiList(); renderHoodControls(); save(); compute();
-      if($("wizard").classList.contains("open")) renderWizPending();   // keep the builder's "N ASIs due" row in sync as choices are made
+      if($("wizard").classList.contains("open")){ renderWizPending(); renderSpellPicker(); }   // keep the builder's "N ASIs due" row and the spells a feat gives in sync as choices are made
     });
 
     $("btn-settings").addEventListener("click", ()=>{ renderThemeOptions(); renderLayoutToggles(); renderTceToggles(); updateSourcebookStatus(); populateBookSelect(); renderLoadedBookList(); renderCharSourceToggles(); $("set-addspell").checked = showAddSpell; $("set-hideportrait").checked = hidePortrait; $("set-noanim").checked = noAnimations; $("set-dark").checked = darkMode; refreshDarkAvail(); $("set-variant-enc").checked = variantEncumbrance; $("set-futuristic").checked = showFuturistic; $("set-modern").checked = showModern; $("set-renaissance").checked = showRenaissance; updateBlockMode(); $("settings").classList.add("open"); });
