@@ -3,7 +3,7 @@
 index     a file whose baked source index lacks a book still has that book after a rebuild of the sources
 save      the Save file has no copy of the derived index, the rest of its data block is what 2.198.1 wrote, and it opens
 portrait  the open character's picture is in a Save 2 times, and the saved file shows it (Universal and Classic)
-shrink    a large picture is stored at 1024 px on its long side (Chromium and WebKit), a small, animated or cut-out
+shrink    a large picture is stored at 2048 px on its long side (Chromium and WebKit), a small, animated or cut-out
           one keeps what it has, and a Save does that one time for the pictures an older build stored
 key       the storage key of a file is the value that the old hash loop gives
 memo      a recompute builds each lookup table one time, and gives the same sheet with the memo off
@@ -355,7 +355,7 @@ async def upload(page, name, mime, durl):
     await page.evaluate("async () => { portraitData = null; renderPortrait(); await clearStoredPortrait(KEY); }")
     await page.set_input_files("#portrait-input", {"name": name, "mimeType": mime, "buffer": raw})
     try:   # a build with no shrink never sets `fit`: the wait ends and the checks fail
-        await page.wait_for_function("(s) => !!portraitData && portraitData.fit === 1024 && String(portraitData.name || '').indexOf(s + '.') === 0 && !!slotThumb(KEY)",
+        await page.wait_for_function("(s) => !!portraitData && portraitData.fit === 2048 && String(portraitData.name || '').indexOf(s + '.') === 0 && !!slotThumb(KEY)",
                                      arg=name.rsplit(".", 1)[0], timeout=8000, polling=50)
     except PwTimeout:
         await page.wait_for_timeout(300)
@@ -368,8 +368,8 @@ async def t_shrink(pw, build):
         await page.evaluate("dismissIntro()")
         photo = await page.evaluate(NOISE, [2400, 3200, "image/jpeg", False])
         raw, r = await upload(page, "big.jpg", "image/jpeg", photo)
-        ok = r["fit"] == 1024 and (r["w"], r["h"]) == (768, 1024) and r["len"] * 10 < len(photo) and r["stored"] and r["shown"] and r["thumb"]
-        check(f"shrink: a 2400 by 3200 photo is stored at 768 by 1024, less than a tenth of the file ({engine})", ok, {**r, "data": None, "file": len(raw)})
+        ok = r["fit"] == 2048 and (r["w"], r["h"]) == (1536, 2048) and r["len"] * 2 < len(photo) and r["stored"] and r["shown"] and r["thumb"]
+        check(f"shrink: a 2400 by 3200 photo is stored at 1536 by 2048, less than half of the file ({engine})", ok, {**r, "data": None, "file": len(raw)})
         async with page.expect_download(timeout=20000) as di:
             await page.evaluate("document.getElementById('portrait-dl').click()")
         got = await (await di.value).path()
@@ -377,12 +377,15 @@ async def t_shrink(pw, build):
 
         small = await page.evaluate(NOISE, [240, 320, "image/png", False])
         raw, r = await upload(page, "small.png", "image/png", small)
-        check(f"shrink: a small picture keeps its bytes ({engine})", r["data"] == small and r["fit"] == 1024, {**r, "data": None})
+        check(f"shrink: a small picture keeps its bytes ({engine})", r["data"] == small and r["fit"] == 2048, {**r, "data": None})
         raw, r = await upload(page, "moves.gif", "image/gif", "data:image/gif;base64," + MOVES)
-        check(f"shrink: an animated GIF keeps its bytes ({engine})", base64.b64decode(r["data"][r["data"].index(",") + 1:]) == raw and r["fit"] == 1024, {**r, "data": None})
+        check(f"shrink: an animated GIF keeps its bytes ({engine})", base64.b64decode(r["data"][r["data"].index(",") + 1:]) == raw and r["fit"] == 2048, {**r, "data": None})
         cut = await page.evaluate(NOISE, [1600, 1600, "image/png", True])
         raw, r = await upload(page, "cut.png", "image/png", cut)
-        check(f"shrink: a cut-out picture keeps its clear corner at 1024 px ({engine})", r["fit"] == 1024 and (r["w"], r["h"]) == (1024, 1024) and r["corner"] == 0 and r["mid"] == 255 and r["len"] < len(cut), {**r, "data": None})
+        check(f"shrink: a cut-out picture of 1600 px keeps its size and its clear corner ({engine})", r["fit"] == 2048 and (r["w"], r["h"]) == (1600, 1600) and r["corner"] == 0 and r["mid"] == 255 and r["len"] <= len(cut), {**r, "data": None})
+
+        kept = await page.evaluate("async (d) => { const p = {data: d, name: 'old.png', type: 'image/png', fit: 1024}; return (await shrinkPortrait(p)) === p; }", cut)
+        check(f"shrink: a picture that an earlier build fitted to 1024 px is not encoded again ({engine})", kept)
 
         wide = await page.evaluate(NOISE, [1600, 1200, "image/png", False])
         k2 = await page.evaluate(OLD_PICS, [photo, wide])
@@ -391,11 +394,11 @@ async def t_shrink(pw, build):
             html = await save_to(page, dest)
             saves.append(await page.evaluate("window.__enc"))
         ps = [c.get("portrait") or {} for c in block(html, "embedded-roster")["chars"]]
-        ok = len(ps) == 2 and all(p.get("fit") == 1024 and len(p.get("data") or "") * 10 < len(photo) for p in ps) and (block(html, "embedded-data").get("portrait") or {}).get("data") == ps[0].get("data")
-        check(f"shrink: a Save stores the pictures of an older build at 1024 px, the open character and one more ({engine})", ok, [(p.get("fit"), len(p.get("data") or "")) for p in ps])
+        ok = len(ps) == 2 and all(p.get("fit") == 2048 and len(p.get("data") or "") * 2 < len(photo) for p in ps) and (block(html, "embedded-data").get("portrait") or {}).get("data") == ps[0].get("data")
+        check(f"shrink: a Save stores the pictures of an older build at 2048 px, the open character and one more ({engine})", ok, [(p.get("fit"), len(p.get("data") or "")) for p in ps])
         check(f"shrink: the second Save does no picture work ({engine})", saves[0] >= 2 and saves[1] == saves[0], saves)
-        st = await page.evaluate("""async (k2) => { const a = await idbPortraitGet(KEY), b = await idbPortraitGet(k2); return {open: portraitData.fit, a: !!a && a.fit === 1024 && a.data === portraitData.data, b: !!b && b.fit === 1024 && b.data.length}; }""", k2)
-        check(f"shrink: the browser's store holds the smaller pictures after that Save ({engine})", st["open"] == 1024 and st["a"] and st["b"] == len(ps[1]["data"]), st)
+        st = await page.evaluate("""async (k2) => { const a = await idbPortraitGet(KEY), b = await idbPortraitGet(k2); return {open: portraitData.fit, a: !!a && a.fit === 2048 && a.data === portraitData.data, b: !!b && b.fit === 2048 && b.data.length}; }""", k2)
+        check(f"shrink: the browser's store holds the smaller pictures after that Save ({engine})", st["open"] == 2048 and st["a"] and st["b"] == len(ps[1]["data"]), st)
 
         await page.evaluate("() => { companions.push(blankCompanion()); renderCompanions(); applyLayout(); }")
         async with page.expect_file_chooser(timeout=10000) as fc:
@@ -403,12 +406,12 @@ async def t_shrink(pw, build):
         await (await fc.value).set_files({"name": "pet.jpg", "mimeType": "image/jpeg", "buffer": base64.b64decode(photo[photo.index(",") + 1:])})
         await page.wait_for_function("!!companions[companions.length - 1].portrait", timeout=20000, polling=50)
         pet = await page.evaluate("""async () => { const d = companions[companions.length - 1].portrait, im = new Image(); await new Promise(r => { im.onload = r; im.onerror = r; im.src = d; }); return [im.naturalWidth, im.naturalHeight, d.length]; }""")
-        check(f"shrink: a companion's picture is stored at 768 by 1024 ({engine})", pet[:2] == [768, 1024] and pet[2] * 10 < len(photo), pet)
+        check(f"shrink: a companion's picture is stored at 1536 by 2048 ({engine})", pet[:2] == [1536, 2048] and pet[2] * 2 < len(photo), pet)
         await b.close()
 
         b2, p2, errs2 = await fresh(pw, dest.as_uri(), engine=engine)
         r = await p2.evaluate(PIC)
-        check(f"shrink: the saved file opens with the smaller picture ({engine})", r["fit"] == 1024 and r["data"] == ps[0]["data"] and r["shown"] and (r["w"], r["h"]) == (768, 1024), {**r, "data": None})
+        check(f"shrink: the saved file opens with the smaller picture ({engine})", r["fit"] == 2048 and r["data"] == ps[0]["data"] and r["shown"] and (r["w"], r["h"]) == (1536, 2048), {**r, "data": None})
         check(f"shrink: no page error ({engine})", not errs and not errs2, (errs + errs2)[:2])
         await b2.close()
 

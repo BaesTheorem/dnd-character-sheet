@@ -2949,7 +2949,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.211.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.212.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4245,11 +4245,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v715 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v716 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.211.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.212.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4257,6 +4257,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v716", semver:"2.212.0", items:[
+      "Portraits keep more detail: the sheet now stores a picture at 2048 px on its long side (1024 px before), so the full view is sharper. A picture that you added before this version stays at its stored size. To get the larger copy, use the gear on the portrait and Replace image with the original file. A larger picture makes each Save file larger."]},
     {v:"v715", semver:"2.211.0", items:[
       "Portrait: click the picture to see it in full. Click again to zoom when it is larger than the window; Escape, the \u2715 or a click beside it closes it. Replace, Download and Remove are now behind a gear in the corner of the picture and no longer cover it on hover."]},
     {v:"v714", semver:"2.210.0", items:[
@@ -13931,7 +13933,7 @@
     } finally { _savingAs = false; }
   }
 
-  // ---- Character portrait (at most 1024 px on its long side: shrinkPortrait) ----
+  // ---- Character portrait (at most 2048 px on its long side: shrinkPortrait) ----
   let portraitData = null;   // { data: dataURL, name, type } | null
   // Portraits live in IndexedDB, NOT localStorage: a multi-MB image overflows the ~5MB localStorage cap,
   // which silently dropped the save so the portrait vanished on the next reload/update. Only a small
@@ -14114,7 +14116,8 @@
   // A portrait is kept at PORTRAIT_MAX px on its long side at most. A picture as it comes from a phone is 2 to 12 MB, and
   // each character's picture goes into every Save: ten of them made a library file 17 MB larger than it had to be. A
   // record gets `fit` when it has been through this, so the next Save does no work for it.
-  const PORTRAIT_MAX = 1024, PORTRAIT_SMALL = 400000;   // px on the long side. Characters of a data URL (300 KB of picture) that count as small
+  const PORTRAIT_MAX = 2048, PORTRAIT_SMALL = 400000;   // px on the long side (1024 up to 2.211.0). Characters of a data URL (300 KB of picture) that count as small
+  const portraitFitted = p => !!(p && p.fit);   // examined at this limit or at an earlier one. A picture that an earlier build made smaller has no more detail to keep, and a second pass would only encode it again
   function pictureMoves(durl){   // an animated GIF, WebP or PNG. A canvas keeps only the first frame, so these stay as they are
     const m = /^data:image\/(gif|webp|png|apng)[;,]/i.exec(String(durl || "")); if(!m) return false;
     const kind = m[1].toLowerCase(); if(kind === "gif") return true;
@@ -14129,7 +14132,7 @@
   }
   function shrinkPortrait(p){   // -> a Promise of a portrait record: a smaller copy, or `p` when this browser cannot read the picture
     return new Promise(resolve => {
-      if(!p || !p.data || p.fit === PORTRAIT_MAX){ resolve(p); return; }
+      if(!p || !p.data || portraitFitted(p)){ resolve(p); return; }
       const asIs = () => resolve(Object.assign({}, p, {fit:PORTRAIT_MAX}));   // the bytes stay, and the record says that it was examined
       if(pictureMoves(p.data)){ asIs(); return; }
       const img = new Image();
@@ -14153,13 +14156,13 @@
     });
   }
   async function fitOpenPortrait(){   // the open character's picture, when an older build stored the file as it came
-    const p = portraitData; if(!p || !p.data || p.fit === PORTRAIT_MAX) return;
+    const p = portraitData; if(!p || !p.data || portraitFitted(p)) return;
     const q = await shrinkPortrait(p);
     if(portraitData !== p || q === p) return;         // changed or removed in the meantime, or a format this browser cannot read
     portraitData = q; renderPortrait(); await persistPortrait(q);
   }
   async function fitSlotPortrait(key, pt){   // the stored picture of a character that is not open: shrink it one time, keep the smaller copy
-    if(!pt || !pt.data || pt.fit === PORTRAIT_MAX) return pt;
+    if(!pt || !pt.data || portraitFitted(pt)) return pt;
     const q = await shrinkPortrait(pt);
     if(q !== pt) idbPortraitPut(key, q).catch(() => {});
     return q;
