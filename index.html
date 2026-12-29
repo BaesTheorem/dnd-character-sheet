@@ -1536,6 +1536,8 @@
   .aw-mundane{font-size:11px; color:var(--muted)}
   .cspell-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
   .cspell-f{display:flex; flex-direction:column; gap:4px; font-size:12px}
+  .cspell-f[hidden]{display:none}
+  .hbi-props{flex-wrap:wrap; gap:8px 16px}
   .cspell-f > span{font-weight:700; font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted)}
   .cspell-full{grid-column:1 / -1}
   .cspell-f input[type=text], .cspell-f select, .cspell-f textarea{width:100%; padding:6px 8px; border:1px solid var(--line); background:var(--field); font:inherit; font-size:13px}
@@ -2927,7 +2929,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.208.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.209.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4221,11 +4223,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v712 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v713 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.208.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.209.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4233,6 +4235,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v713", semver:"2.209.0", items:[
+      "Homebrew Studio: an item can start from a base item. Pick Spear, for example, and a \"Silver-tipped Spear\" gets the damage, the versatile and thrown properties, the range and the weight of a spear, and an attack row when you equip it. Armor and shields work the same way.",
+      "You can change every value that comes from the base: damage and damage type, versatile damage, range, category, properties, Armor Class, armor type, Strength requirement, Stealth and weight. A value that you leave alone keeps following the base. A weapon also has a Weapon bonus and an Extra damage field, which count only while you are attuned if the item needs attunement.",
+      "Any other sourcebook item can be a base too: its description, bonuses, spells, advantages and attunement fill the form. New fields for every homebrew item: weight, saving throw, ability check and proficiency bonuses, ability scores, advantages and resistances, and a container whose contents weigh nothing."]},
     {v:"v712", semver:"2.208.0", items:[
       "Defenses: Evasion now shows as a chip, for a Monk, Rogue or Expert Sidekick from level 7 and for a Hunter who takes it at level 15. The chip says what it does to a Dexterity save for half damage."]},
     {v:"v711", semver:"2.207.0", items:[
@@ -5988,12 +5994,14 @@
       if(runes.includes("storm rune")) add("Can't be surprised (while not incapacitated)", "Storm Rune"); }
     (charClasses||[]).forEach(w => { const pick = subSpellPick(w), sub = pick && subOf(w); if(!sub) return;   // a "choose one" subclass whose feature names a damage type per option (The Genie's Elemental Gift)
       subPickTypes(w, sub, pick).forEach(x => { if(/\bresistance to\b/i.test(x.feature.text||"")) add("Resistance: " + x.type, x.feature.name); }); });
-    const txt = (DATA && DATA.itemAdvText) || {}, aset = attuneSet(), attd = attunedNames();
+    const aset = attuneSet(), attd = attunedNames();
     for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = ($("invname-"+i).value||"").trim();
       if(!cb || !cb.checked || !nm) continue; const lc = nm.toLowerCase();
       if(aset.has(lc) && !attd.has(lc)) continue;                               // requires attunement but isn't attuned → grants nothing yet
-      if(txt[nm]) scanDefenses(txt[nm]).forEach(l => add(l, nm));
-      if(DEF_ITEM_SPECIAL[lc]) add(DEF_ITEM_SPECIAL[lc], nm);
+      const hb = hbEnabledItem(lc);
+      if(hb && hb.adv) hb.adv.split("\n").forEach(t => { const found = scanDefenses(t), c = found.length ? "" : _defCanon(t); found.forEach(l => add(l, nm)); if(c && _defParse(c).kind) add(c, nm); });   // a sentence of the rules, or a short line ("Resistance: fire")
+      else scanDefenses(itemAdvOf(nm)).forEach(l => add(l, nm));
+      if(DEF_ITEM_SPECIAL[lc] && !(hb && hb.base)) add(DEF_ITEM_SPECIAL[lc], nm);
     }
     const man = $("defmanual");   // free-form defenses the player typed into the notes box, promoted to chips (persisted here, keyed lc)
     if(man) man.value.split("\n").forEach(l => { if(l.trim()) add(l, "You", true); });
@@ -9634,7 +9642,9 @@
     if(t==="spells"){ const ov = (typeof scFor==="function") && scFor(o.name), oo = ov ? Object.assign({}, o, ov) : o;   // active spellChanges override reshapes the meta (e.g. Armor of Shadows → Mage Armor Range: Self, no M)
       meta = ((typeof spellMetaLine==="function") && spellMetaLine(oo)) || [((oo.level||0)===0?"Cantrip":"Level "+oo.level), oo.school].filter(Boolean).join(" · ");   // full data line: level/school · cast · range · components · duration · ritual/conc
       body = ((typeof spellTitle==="function") && spellTitle(o)) || (o.text||"") + (o.higher?"\n\n"+higherLine(o.higher):""); }
-    else if(t==="items"){ meta = [o.type, o.rarity, o.attune?"requires attunement":""].filter(Boolean).join(" · "); body = o.text||""; flav = o.flavor||""; }
+    else if(t==="items"){ meta = [o.type, o.rarity, o.attune?"requires attunement":""].filter(Boolean).join(" · "); body = o.text||""; flav = o.flavor||"";
+      if(o.base && !o.aw){ const l = hbBaseLine(o.base, o), plus = [o.weaponBonus ? sgn(o.weaponBonus) + " to attack and damage" : "", o.rider||"", o.acBonus ? sgn(o.acBonus) + " AC" : "", ...itemBonusText(o.bonuses||{})].filter(Boolean).join(", ");
+        body = [[l, plus, "Base item: " + o.base].filter(Boolean).join("\n"), body].filter(Boolean).join("\n\n"); } }
     else if(t==="feats"){ meta = o.prerequisite ? ("Prerequisite: "+o.prerequisite) : "Feat";
       const al = (typeof featAbilLine === "function") ? featAbilLine(o) : "";
       body = (al ? al + "\n\n" : "") + (o.text||""); }
@@ -10081,6 +10091,12 @@
     if(Array.isArray(it.senses)){ const ss = it.senses.map(s => String(s||"").trim()).filter(Boolean); if(ss.length) o.senses = ss; }   // flat sense lines → a Senses chip (like race/feat darkvision)
     const sm = hbNormSenseMods(it.senseMods); if(sm.length) o.senseMods = sm;    // conditional sense modifiers: grant-if-none / extend-if-present (e.g. Eye of Dendallen darkvision 60, +30 if you already have it)
     const acts = hbNormActions(it.actions); if(acts.length) o.actions = acts;     // precisely-labeled action-economy entries
+    if(it.base && String(it.base).trim()){ o.base = String(it.base).trim();       // the sourcebook item it is built on: weapon, armor or shield numbers come from it (hbBaseOf)
+      const wb = parseInt(it.weaponBonus,10)||0; if(wb) o.weaponBonus = wb; const rd = hbRiderNorm(it.rider); if(rd) o.rider = rd; const ov = hbNormOv(it.ov); if(ov) o.ov = ov; }
+    const wt = parseFloat(it.weight); if(wt >= 0) o.weight = wt;                  // lb; absent = the weight of the base
+    const bo = hbNormBonuses(it.bonuses); if(bo) o.bonuses = bo;                  // the shape of an ITEM_BONUSES entry
+    if(it.adv && String(it.adv).trim()) o.adv = String(it.adv).trim();            // what itemAdvText is for a sourcebook item
+    if(it.container) o.container = true;
     if(it.aw && typeof it.aw === "object") o.aw = it.aw;   // preserve an Ancestral Weapon build blob (re-editable)
     if(typeof it.img === "string" && it.img) o.img = it.img;
     return o;
@@ -10331,13 +10347,36 @@
           `<div id="hb-item-list" class="hb-spells"></div>`+
           `<div id="hb-item-form" class="hb-form" style="display:none"><div class="cspell-grid">`+
             `<label class="cspell-f cspell-full"><span>Name</span><input type="text" id="hbi-name"></label>`+
+            `<label class="cspell-f cspell-full" id="hbi-base-row"><span>Base item (optional)</span><input type="text" id="hbi-base" list="hbi-base-list" autocomplete="off" placeholder="Start from an existing item, e.g. Spear, Chain Mail, +1 Longsword"><datalist id="hbi-base-list"></datalist></label>`+
+            `<p class="wiz-hint cspell-full" id="hbi-base-info" style="margin:0" aria-live="polite" hidden></p>`+
             `<label class="cspell-f"><span>Type</span><select id="hbi-type">${typeOpts}</select></label>`+
             `<label class="cspell-f"><span>Rarity</span><select id="hbi-rarity">${rarityOpts}</select></label>`+
             `<div class="cspell-f cspell-full"><span>Attunement</span><div class="cspell-checks"><label><input type="checkbox" id="hbi-attune"> Requires attunement</label></div></div>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Damage</span><input type="text" id="hbi-dmg" placeholder="e.g. 1d6" autocomplete="off"></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Damage type</span><select id="hbi-dtype"><option value="">None</option>${Object.values(ET_DMG).sort().map(t => `<option value="${t}">${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Versatile damage</span><input type="text" id="hbi-vers" placeholder="none" autocomplete="off" title="Damage with two hands. A value here gives the weapon the versatile property."></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Range (ft)</span><input type="text" id="hbi-range" placeholder="none, or 20/60" autocomplete="off"></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Category</span><select id="hbi-wcat"><option value="simple">Simple</option><option value="martial">Martial</option></select></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Melee or ranged</span><select id="hbi-melee"><option value="melee">Melee</option><option value="ranged">Ranged</option></select></label>`+
+            `<div class="cspell-f cspell-full hbi-wpn" hidden><span>Properties</span><div class="cspell-checks hbi-props">${HB_WPROPS.map(([k, l], i) => `<label><input type="checkbox" id="hbi-p-${i}"> ${l}</label>`).join("")}</div></div>`+
+            `<label class="cspell-f hbi-arm" hidden><span>Armor Class</span><input type="number" id="hbi-aac" min="1" step="1"></label>`+
+            `<label class="cspell-f hbi-arm" hidden><span>Armor type</span><select id="hbi-atype"><option value="LA">Light (full Dex)</option><option value="MA">Medium (Dex, max 2)</option><option value="HA">Heavy (no Dex)</option></select></label>`+
+            `<label class="cspell-f hbi-arm" hidden><span>Strength requirement</span><input type="number" id="hbi-astr" min="0" step="1" placeholder="none"></label>`+
+            `<div class="cspell-f hbi-arm" hidden><span>Stealth</span><div class="cspell-checks"><label><input type="checkbox" id="hbi-astealth"> Disadvantage</label></div></div>`+
+            `<label class="cspell-f hbi-shd" hidden><span>Shield AC</span><input type="number" id="hbi-sac" min="1" step="1" placeholder="2"></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Weapon bonus</span><input type="number" id="hbi-wbonus" step="1" placeholder="0" title="Bonus to attack and damage rolls with this weapon (a +1 weapon has 1)"></label>`+
+            `<label class="cspell-f hbi-wpn" hidden><span>Extra damage</span><input type="text" id="hbi-rider" placeholder="e.g. 1d6 fire" title="Shown and rolled with the damage of this weapon"></label>`+
+            `<label class="cspell-f"><span>Weight (lb)</span><input type="number" id="hbi-wt" min="0" step="any" placeholder="not set"></label>`+
             `<label class="cspell-f"><span>AC bonus</span><input type="number" id="hbi-ac" step="1" placeholder="0"></label>`+
             `<label class="cspell-f"><span>Spell attack bonus</span><input type="number" id="hbi-spatk" step="1" placeholder="0"></label>`+
             `<label class="cspell-f"><span>Spell save DC bonus</span><input type="number" id="hbi-spdc" step="1" placeholder="0"></label>`+
             `<label class="cspell-f"><span>Unarmed strike bonus</span><input type="number" id="hbi-unarmed" step="1" placeholder="0" title="Bonus to attack AND damage rolls with unarmed strikes (e.g. brass-knuckle items). Applies when equipped + attuned."></label>`+
+            `<label class="cspell-f"><span>Saving throw bonus</span><input type="number" id="hbi-sv" step="1" placeholder="0"></label>`+
+            `<label class="cspell-f"><span>Ability check bonus</span><input type="number" id="hbi-ck" step="1" placeholder="0"></label>`+
+            `<label class="cspell-f"><span>Proficiency bonus increase</span><input type="number" id="hbi-pb" step="1" placeholder="0"></label>`+
+            `<label class="cspell-f cspell-full"><span>Ability scores</span><input type="text" id="hbi-abil" placeholder="e.g. STR 19, CON +2 (max 20)" autocomplete="off" title="STR 19 sets the score to 19 if it is lower. CON +2 (max 20) adds 2, up to 20."></label>`+
+            `<label class="cspell-f cspell-full"><span>Advantages and resistances</span><textarea id="hbi-adv" rows="2" placeholder="One per line, e.g. Resistance: fire, or You have advantage on Dexterity (Stealth) checks." title="Shown as chips under Defenses, and as a marker on the skill, while the item is equipped (and attuned, if required)."></textarea></label>`+
+            `<div class="cspell-f cspell-full"><span>Container</span><div class="cspell-checks"><label><input type="checkbox" id="hbi-cont"> Holds items, and its contents weigh nothing</label></div></div>`+
             `<label class="cspell-f cspell-full"><span>Granted spells</span><textarea id="hbi-grant" rows="2" placeholder="One per line — e.g. See Invisibility | at will  (use defaults to “at will”; try “1/Long Rest”)" title="Spells this item lets you cast. Each shows in the Granted Spells table when the item is equipped (and attuned, if it requires attunement)."></textarea></label>`+
             `<label class="cspell-f cspell-full"><span>Limited uses</span><textarea id="hbi-limited" rows="2" placeholder="One per line — Label | max | recharge  (e.g. See through magical darkness | 1 | Dusk; max defaults 1, recharge defaults LR)" title="Limited-use abilities. Each becomes a row in the Limited Features section when equipped (and attuned, if required). Recharge is free text: LR, SR, Dawn, Dusk, 1/Day, etc."></textarea></label>`+
             `<label class="cspell-f cspell-full"><span>Senses</span><textarea id="hbi-senses" rows="2" placeholder="One per line — e.g. Darkvision 60 ft." title="Flat sense lines shown as Senses chips when this item is equipped (and attuned, if required), the same way race/feat darkvision is."></textarea></label>`+
@@ -10441,6 +10480,7 @@
     $("hb-new-aw").addEventListener("click", () => openAwBuilder(_hbCurId));
     $("hbi-cancel").addEventListener("click", hbCloseItemForm);
     $("hbi-save").addEventListener("click", hbSaveItemForm);
+    $("hbi-base").addEventListener("change", () => hbApplyBase());
     $("hb-item-list").addEventListener("click", e => {
       const ed = e.target.closest(".hb-edit"); if(ed){ hbOpenItemForm(String(ed.dataset.name||"").toLowerCase()); return; }
       const del = e.target.closest(".hb-del"); if(del){ hbDeleteItem(del.dataset.name); return; }
@@ -10497,10 +10537,152 @@
     const cur = homebrewSources[_hbCurId] || {items:{}};
     const arr = Object.values(cur.items||{}).filter(it => !(it.aw && !awEnabled)).sort((a,b) => String(a.name).localeCompare(String(b.name)));
     if(!arr.length){ el.innerHTML = `<div class="hb-empty">No items in this source yet. Click \u201c+ New item\u201d to make one.</div>`; return; }
-    el.innerHTML = arr.map(it => { const tag = [it.type||"Item", it.rarity].filter(Boolean).join(" \u00b7 ") + (it.attune ? " \u00b7 attune" : "");
+    el.innerHTML = arr.map(it => { const tag = [it.type||"Item", it.base||"", it.rarity].filter(Boolean).join(" \u00b7 ") + (it.attune ? " \u00b7 attune" : "");
       return `<div class="hb-row"><span class="hb-name" data-card="${esc(it.name)}">${esc(it.name)}</span><span class="hb-lvl">${esc(tag)}</span><button type="button" class="hb-edit" data-name="${esc(it.name)}" title="Edit item">\u270e</button><button type="button" class="hb-del" data-name="${esc(it.name)}" title="Delete item">\u2715</button></div>`;
     }).join("");
   }
+  // ---- Base item of a homebrew item: "Silver-tipped Spear" built on Spear ----
+  // The item keeps the NAME of its base (it.base). A weapon, armor or shield takes its numbers from the base each time
+  // the sheet reads them (hbBaseOf's callers); everything else that the base has is copied into the form, where the
+  // player can change it. The base is always a sourcebook item, so one homebrew item never leads to another.
+  function hbRiderNorm(s){ s = String(s||"").trim(); return /^\d/.test(s) ? "+" + s : s; }   // "1d6 fire" → "+1d6 fire", the form that the damage cell and the dice read
+  function officialWeapon(name){   // {w, bonus, rider} of a sourcebook weapon, a named magic weapon or "+N <weapon>"; null when it is no weapon
+    const n = String(name||"").trim().toLowerCase(); let w = _baseWeapon(n); if(w) return {w, bonus:0, rider:""};
+    const mw = DATA && DATA.magicWeapons && DATA.magicWeapons[n]; if(mw && (w = _baseWeapon(String(mw.base||"").toLowerCase()))) return {w, bonus:mw.bonus||0, rider:mw.rider||""};
+    const m = n.match(/^\+(\d+)\s+(.+)$/); if(m && (w = _baseWeapon(m[2]))) return {w, bonus:parseInt(m[1],10), rider:""};
+    return null;
+  }
+  function officialArmor(name){ const n = String(name||"").trim().toLowerCase().replace(/^\+\d+\s+/, ""); return ((DATA && DATA.armor)||[]).find(a => (a.name||"").toLowerCase() === n && a.type !== "S") || null; }
+  function hbBaseInfo(name){   // {name, kind:"weapon"|"armor"|"shield"|"item", wpn, arm} of a base item; null when no loaded book has it
+    const lc = String(name||"").trim().toLowerCase(); if(!lc) return null;
+    const canon = ((DATA && DATA.itemNames)||[]).find(n => n.toLowerCase() === lc), wpn = officialWeapon(lc), arm = wpn ? null : officialArmor(lc);
+    const kind = wpn ? "weapon" : arm ? "armor" : (canon || /^\+\d+ shield$/.test(lc)) ? (shieldNameBonus(lc) > 0 ? "shield" : "item") : "";
+    return kind ? {name: canon || (arm && !/^\+/.test(lc) && arm.name) || String(name).trim(), kind, wpn, arm} : null;
+  }
+  // Weapon properties of the item form: [the word or code in w.props, label]. Versatile is not here: its damage field sets it.
+  const HB_WPROPS = [["ammunition","Ammunition"],["finesse","Finesse"],["heavy","Heavy"],["light","Light"],["loading","Loading"],["reach","Reach"],["special","Special"],["thrown","Thrown"],["two-handed","Two-handed"],["AF|DMG","Firearm ammunition"],["BF|DMG","Burst fire"],["RLD","Reload"]];
+  // The player's own numbers for a weapon, armor or shield (it.ov) hold only what differs from the base, so the rest still follows it.
+  const HB_OV = {weapon:["dmg","dmgType","versatile","range","cat","melee","props"], armor:["ac","type","strength","stealth"], shield:["ac"]};
+  function hbOvOf(it, kind){ const o = it && it.ov, out = {}; if(o) HB_OV[kind].forEach(k => { if(k in o) out[k] = o[k]; }); return out; }
+  function hbNormOv(ov){   // a checked copy of it.ov (an import can hold anything); null when nothing is left
+    if(!ov || typeof ov !== "object") return null; const o = {}, str = v => String(v == null ? "" : v).trim().slice(0, 40);
+    ["dmg","dmgType","versatile","range","strength"].forEach(k => { if(k in ov) o[k] = str(ov[k]); });
+    if(["simple","martial"].includes(ov.cat)) o.cat = ov.cat; if(["LA","MA","HA"].includes(ov.type)) o.type = ov.type;
+    if("melee" in ov) o.melee = !!ov.melee; if("stealth" in ov) o.stealth = !!ov.stealth;
+    if(parseInt(ov.ac, 10) > 0) o.ac = parseInt(ov.ac, 10);
+    if(Array.isArray(ov.props)) o.props = ov.props.map(str).filter(Boolean);
+    return Object.keys(o).length ? o : null;
+  }
+  function hbNormBonuses(b){   // {sv, ck, pb, st:{str:19}, ad:{con:[2,20]}}, as in ITEM_BONUSES; null when empty
+    if(!b || typeof b !== "object") return null; const o = {}, ab = ["str","dex","con","int","wis","cha"];
+    ["sv","ck","pb"].forEach(k => { const n = parseInt(b[k], 10); if(n) o[k] = n; });
+    ab.forEach(k => { const s = parseInt((b.st||{})[k], 10), a = (b.ad||{})[k]; if(s > 0) (o.st = o.st || {})[k] = s;
+      if(Array.isArray(a) && parseInt(a[0], 10)) (o.ad = o.ad || {})[k] = [parseInt(a[0], 10), parseInt(a[1], 10)||0]; });
+    return Object.keys(o).length ? o : null;
+  }
+  function hbAbilToText(b){ b = b || {}; return [...Object.entries(b.st||{}).map(([k, n]) => `${k.toUpperCase()} ${n}`), ...Object.entries(b.ad||{}).map(([k, a]) => `${k.toUpperCase()} ${sgn(a[0])}${a[1] ? ` (max ${a[1]})` : ""}`)].join(", "); }
+  function hbAbilFromText(t){   // {st, ad}; null when a part cannot be read
+    const r = {st:{}, ad:{}};
+    for(const p of String(t||"").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean)){
+      const m = p.match(/^(str|dex|con|int|wis|cha)[a-z]*\s*([+\u2212-])?\s*(\d+)\s*(?:\(?\s*max\.?\s*(\d+)\s*\)?)?$/i); if(!m) return null;
+      const k = m[1].toLowerCase(); if(m[2]) r.ad[k] = [(m[2] === "+" ? 1 : -1) * +m[3], +(m[4]||0)]; else r.st[k] = +m[3]; }
+    return r;
+  }
+  function hbMixWeapon(w, ov){   // a base weapon with the item's own numbers; the versatile property goes with the versatile damage
+    const o = {...w, ...ov}, props = (o.props||[]).filter(p => p !== "versatile"); if(!("versatile" in ov) && !("props" in ov)) return o;
+    return {...o, props: o.versatile ? [...props, "versatile"] : props}; }
+  function hbBaseLine(name, it){   // "1d6 piercing (1d8 versatile) \u00b7 thrown, versatile \u00b7 range 20/60 \u00b7 3 lb"; it = the homebrew item, for its own numbers
+    const b = hbBaseInfo(name); if(!b) return ""; const out = [], w = b.wpn && hbMixWeapon(b.wpn.w, hbOvOf(it, "weapon")), a = b.arm && {...b.arm, ...hbOvOf(it, "armor")};
+    if(w){ const lbl = p => (HB_WPROPS.find(x => x[0] === p) || [0, p])[1].toLowerCase();
+      out.push([w.dmg, w.dmgType].filter(Boolean).join(" ") + (w.versatile ? ` (${w.versatile} versatile)` : "")); if((w.props||[]).length) out.push(w.props.map(lbl).join(", ")); if(w.range) out.push("range " + w.range); }
+    if(a){ out.push("AC " + a.ac, (_ARMTYPE[a.type] || a.type).toLowerCase()); if(a.strength) out.push("Strength " + a.strength); if(a.stealth) out.push("disadvantage on Stealth"); }
+    if(b.kind === "shield") out.push(sgn(hbOvOf(it, "shield").ac || 2) + " AC");
+    const wt = (it && it.weight != null) ? it.weight : officialItemWeight(name); if(wt != null) out.push(wt + " lb");
+    return out.filter(Boolean).join(" \u00b7 ");
+  }
+  function itemBonusOf(lc){ const it = hbEnabledItem(lc); return (it && (it.base || it.bonuses)) ? it.bonuses : ITEM_BONUSES[lc]; }   // a homebrew item built on a base has only the bonuses in its own form
+  function itemBonusText(b){ const parts = []; if(b.sv) parts.push(`${sgn(b.sv)} saving throws`); if(b.ck) parts.push(`${sgn(b.ck)} ability checks`); if(b.pb) parts.push(`${sgn(b.pb)} proficiency bonus`);
+    for(const k in (b.st||{})) parts.push(`${ABBR[k] || k} ${b.st[k]}`);
+    for(const k in (b.ad||{})) parts.push(`${ABBR[k] || k} ${sgn(b.ad[k][0])}`); return parts; }
+  function itemAdvOf(name){ const lc = String(name||"").trim().toLowerCase(), it = hbEnabledItem(lc); if(it && (it.base || it.adv)) return it.adv || ""; return ((DATA && DATA.itemAdvText) || {})[name] || ""; }
+  let _hbiFilled = {};   // field id → the value that the last base put there. A field the player changed is not in step with it, and the next base leaves it alone
+  function hbBaseFields(b){   // what a base puts in the form's fields
+    const lc = b.name.toLowerCase(), D = DATA || {}, f = {}, by = (list) => (list||[]).find(x => String(x.n||"").toLowerCase() === lc) || {};
+    const key = m => { const k = Object.keys(m||{}).find(x => x.toLowerCase() === lc); return k ? m[k] : null; }, num0 = n => n ? String(n) : "";
+    const plus = +((lc.match(/^\+(\d+)\s/) || [])[1] || 0), sb = by(D.spellBonusItems);
+    f["hbi-type"] = ({weapon:"Weapon", armor:"Armor", shield:"Shield"})[b.kind] || (HB_ITEM_TYPES.find(t => new RegExp("\\b" + t + "\\b", "i").test(b.name)) || "Wondrous Item");
+    f["hbi-wbonus"] = num0(b.wpn && b.wpn.bonus); f["hbi-rider"] = (b.wpn && b.wpn.rider) || "";
+    f["hbi-ac"] = b.kind === "shield" ? num0(plus || (lc === "shield" ? 0 : by(D.acItems).b)) : num0(by(D.acItems).b || (b.kind === "armor" ? plus : 0));
+    f["hbi-spatk"] = num0(sb.atk); f["hbi-spdc"] = num0(sb.dc);
+    f["hbi-grant"] = hbGrantToText((key(D.itemSpells)||[]).map(g => ({name:g.n, use:g.u || "at will"})));
+    f["hbi-text"] = String(key(D.itemText) || "").trim();
+    const w = b.wpn && b.wpn.w, a = b.arm, wt = officialItemWeight(b.name), bo = ITEM_BONUSES[lc] || {}, flag = v => v ? "1" : "";
+    if(w){ Object.assign(f, {"hbi-dmg":w.dmg||"", "hbi-dtype":w.dmgType||"", "hbi-vers":w.versatile||"", "hbi-range":w.range||"", "hbi-wcat":w.cat||"simple", "hbi-melee":w.melee ? "melee" : "ranged"});
+      HB_WPROPS.forEach(([p], i) => { f["hbi-p-"+i] = flag((w.props||[]).includes(p)); }); }
+    if(a) Object.assign(f, {"hbi-aac":String(a.ac), "hbi-atype":a.type, "hbi-astr":String(a.strength||""), "hbi-astealth":flag(a.stealth)});
+    if(b.kind === "shield") f["hbi-sac"] = "2";
+    f["hbi-wt"] = wt == null ? "" : String(wt);
+    f["hbi-sv"] = num0(bo.sv); f["hbi-ck"] = num0(bo.ck); f["hbi-pb"] = num0(bo.pb); f["hbi-abil"] = hbAbilToText(bo);
+    f["hbi-adv"] = [String(key(D.itemAdvText) || "").trim(), DEF_ITEM_SPECIAL[lc]].filter(Boolean).join("\n");
+    f["hbi-cont"] = flag((D.containers||[]).some(n => n.toLowerCase() === lc));
+    f["hbi-attune"] = flag(ATTUNE_ALL_NAMES.has(lc) || (D.attuneItems||[]).some(n => n.toLowerCase() === lc));
+    return f;
+  }
+  const HBI_PRISTINE = {"hbi-type":"Wondrous Item", "hbi-wcat":"simple", "hbi-melee":"melee", "hbi-atype":"LA"};   // the fields whose empty state is not ""
+  const HBI_BASED = ["hbi-type","hbi-wbonus","hbi-rider","hbi-ac","hbi-spatk","hbi-spdc","hbi-grant","hbi-text","hbi-dmg","hbi-dtype","hbi-vers","hbi-range","hbi-wcat","hbi-melee",...HB_WPROPS.map((_, i) => "hbi-p-"+i),
+    "hbi-aac","hbi-atype","hbi-astr","hbi-astealth","hbi-sac","hbi-wt","hbi-sv","hbi-ck","hbi-pb","hbi-abil","hbi-adv","hbi-cont","hbi-attune"];   // every field that a base fills
+  function _hbiGet(id){ const e = $(id); return e.type === "checkbox" ? (e.checked ? "1" : "") : e.value; }
+  function _hbiSet(id, v){ const e = $(id); if(e.type === "checkbox"){ e.checked = !!v; return; }
+    if(e.tagName === "SELECT" && v && ![...e.options].some(o => o.value === v)) e.add(new Option(v, v));   // a value that only this base has
+    e.value = v; }
+  function hbFillOv(it, f){   // the weapon, armor and shield fields of a saved item: the base's numbers (f), then its own
+    HBI_BASED.forEach(id => { if(/^hbi-(dmg|dtype|vers|range|wcat|melee|p-\d+|aac|atype|astr|astealth|sac)$/.test(id)) _hbiSet(id, f[id] || HBI_PRISTINE[id] || ""); });
+    const o = it.ov || {}, b = it.base && hbBaseInfo(it.base); if(!b) return;
+    const put = (k, id, v) => { if(k in o) _hbiSet(id, v == null ? String(o[k]) : v); };
+    if(b.kind === "weapon"){ put("dmg","hbi-dmg"); put("dmgType","hbi-dtype"); put("versatile","hbi-vers"); put("range","hbi-range"); put("cat","hbi-wcat"); put("melee","hbi-melee", o.melee ? "melee" : "ranged");
+      if(o.props) HB_WPROPS.forEach(([p], i) => _hbiSet("hbi-p-"+i, o.props.includes(p))); }
+    else if(b.kind === "armor"){ put("ac","hbi-aac"); put("type","hbi-atype"); put("strength","hbi-astr"); put("stealth","hbi-astealth", !!o.stealth); }
+    else if(b.kind === "shield") put("ac","hbi-sac");
+  }
+  function hbReadOv(b){   // the form's numbers that differ from the base, for it.ov; {bad: id, msg} when one cannot be read
+    const v = id => _hbiGet(id).trim(), o = {}, dice = s => /^\d+(d\d+)?(\s*[+-]\s*\d+)?$/i.test(s);
+    if(b.kind === "weapon"){ const w = b.wpn.w;
+      for(const [id, l] of [["hbi-dmg","Damage"],["hbi-vers","Versatile damage"]]) if(v(id) && !dice(v(id))) return {bad:id, msg:`${l} must be dice, for example 1d8 or 2d6+1`};
+      if(v("hbi-range") && !/^\d+(\s*\/\s*\d+)?$/.test(v("hbi-range"))) return {bad:"hbi-range", msg:"Range must be one or two numbers, for example 20/60"};
+      const now = {dmg:v("hbi-dmg").toLowerCase().replace(/\s+/g, ""), dmgType:v("hbi-dtype"), versatile:v("hbi-vers").toLowerCase().replace(/\s+/g, ""), range:v("hbi-range").replace(/\s+/g, ""), cat:v("hbi-wcat"), melee:v("hbi-melee") === "melee"};
+      for(const k in now) if(now[k] !== (k === "melee" ? !!w.melee : (w[k]||""))) o[k] = now[k];
+      const was = (w.props||[]).filter(p => p !== "versatile"), known = new Map(HB_WPROPS.map(([p], i) => [p, !!v("hbi-p-"+i)]));
+      const props = was.filter(p => !known.has(p) || known.get(p)).concat([...known.keys()].filter(p => known.get(p) && !was.includes(p)));
+      if(props.join() !== was.join()) o.props = props;
+    } else if(b.kind === "armor"){ const a = b.arm, ac = parseInt(v("hbi-aac"), 10), st = String(parseInt(v("hbi-astr"), 10) || "");
+      if(ac > 0 && ac !== a.ac) o.ac = ac; if(v("hbi-atype") !== a.type) o.type = v("hbi-atype"); if(st !== String(a.strength||"")) o.strength = st; if(!!v("hbi-astealth") !== !!a.stealth) o.stealth = !!v("hbi-astealth");
+    } else if(b.kind === "shield"){ const ac = parseInt(v("hbi-sac"), 10); if(ac > 0 && ac !== 2) o.ac = ac; }
+    return {ov: Object.keys(o).length ? o : null};
+  }
+  function hbSyncBase(){   // the line under the field, and the fields of a weapon, armor or shield
+    const name = $("hbi-base").value.trim(), b = hbBaseInfo(name), info = $("hbi-base-info");
+    [["hbi-wpn","weapon"],["hbi-arm","armor"],["hbi-shd","shield"]].forEach(([c, k]) => document.querySelectorAll("#hb-item-form ." + c).forEach(e => { e.hidden = !(b && b.kind === k); }));
+    info.hidden = !name;
+    info.textContent = !name ? "" : !b ? `No loaded sourcebook has an item named \u201c${name}\u201d.`
+      : [hbBaseLine(name), "The fields below start from this item, and you can change all of them"].filter(Boolean).join(". ") + ".";
+    return b;
+  }
+  function hbApplyBase(){
+    const b = hbSyncBase(), typed = $("hbi-base").value.trim(); if(typed && !b) return;   // a name that no book has: say so, touch nothing
+    if(b) $("hbi-base").value = b.name;
+    const f = b ? hbBaseFields(b) : {};
+    HBI_BASED.forEach(id => { const now = _hbiGet(id), blank = HBI_PRISTINE[id] || ""; if(now !== blank && now !== _hbiFilled[id]) return;   // the player's own value
+      _hbiSet(id, f[id] || blank); _hbiFilled[id] = _hbiGet(id); });
+  }
+  function hbFillBaseList(){ const el = $("hbi-base-list"); if(!el) return;
+    const gear = new Set([...((DATA && DATA.weapons)||[]), ...((DATA && DATA.armor)||[])].map(x => (x.name||"").toLowerCase()));   // weapons and armor first, then every other item
+    const names = availableItemOptions().filter(o => o.kind === "official").map(o => o.name).sort((a, b) => (gear.has(b.toLowerCase()) - gear.has(a.toLowerCase())) || a.localeCompare(b));
+    el.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join(""); }
+  // The homebrew item behind an inventory name when it has a base; else null. on = its magic counts (no attunement needed, or attuned).
+  function hbBaseOf(name){ const lc = String(name||"").trim().toLowerCase(), it = lc && hbEnabledItem(lc); if(!it || !it.base || it.aw) return null;
+    return {it, on: !it.attune || attunedNames().has(lc)}; }
+  function hbBaseWeapon(name){ const h = hbBaseOf(name), o = h && officialWeapon(h.it.base); if(!o) return null;
+    return {...hbMixWeapon(o.w, hbOvOf(h.it, "weapon")), name:h.it.name, baseName:o.w.name, magicBonus:h.on ? (h.it.weaponBonus||0) : 0, rider:h.on ? (h.it.rider||"") : ""}; }
   function hbOpenItemForm(key, seed){   // key = lc name to edit in the current source (null = new); seed = item prefill
     const cur = hbEnsureSource();
     const lc = key ? String(key).toLowerCase() : null;
@@ -10508,6 +10690,14 @@
     const base = (lc && cur.items[lc]) || seed || {};
     $("hbi-name").value = base.name || "";
     $("hbi-type").value = base.type || "Wondrous Item";
+    hbFillBaseList(); _hbiFilled = {};
+    $("hbi-base").value = base.base || ""; $("hbi-wbonus").value = base.weaponBonus ? String(base.weaponBonus) : ""; $("hbi-rider").value = base.rider || "";
+    { const bi = base.base && hbBaseInfo(base.base), f = bi ? hbBaseFields(bi) : {}, bo = base.bonuses || {};
+      if(bi) HBI_BASED.forEach(id => { _hbiFilled[id] = f[id] || HBI_PRISTINE[id] || ""; });   // a field that still has the base's value changes with the base
+      hbFillOv(base, f); $("hbi-wt").value = base.weight != null ? String(base.weight) : (f["hbi-wt"] || "");
+      $("hbi-sv").value = bo.sv || ""; $("hbi-ck").value = bo.ck || ""; $("hbi-pb").value = bo.pb || ""; $("hbi-abil").value = hbAbilToText(bo);
+      $("hbi-adv").value = base.adv || ""; $("hbi-cont").checked = !!base.container; }
+    $("hbi-base-row").hidden = !!base.aw; hbSyncBase();                          // an Ancestral Weapon has its base in its own builder
     $("hbi-rarity").value = base.rarity || "Common";
     $("hbi-attune").checked = !!base.attune;
     $("hbi-ac").value = base.acBonus ? String(base.acBonus) : "";
@@ -10538,16 +10728,27 @@
       attune:$("hbi-attune").checked, acBonus:parseInt($("hbi-ac").value,10)||0,
       spellAtk:parseInt($("hbi-spatk").value,10)||0, spellDc:parseInt($("hbi-spdc").value,10)||0,
       unarmedBonus:parseInt($("hbi-unarmed").value,10)||0, text:$("hbi-text").value.trim(), flavor:$("hbi-flavor").value.trim() };
+    const bt = $("hbi-base").value.trim(), bi = bt && hbBaseInfo(bt);
+    if(bt && !bi && bt !== ((_hbEditItemKey && cur.items[_hbEditItemKey] || {}).base || "")){ hbSyncBase(); flashStatus(`No loaded sourcebook has an item named \u201c${bt}\u201d. Pick a base from the list, or clear the field.`); $("hbi-base").focus(); return; }   // a base whose book is off now stays as it was
+    if(bt){ obj.base = bi ? bi.name : bt; if(!bi || bi.kind === "weapon"){ const wb = parseInt($("hbi-wbonus").value,10)||0, rd = hbRiderNorm($("hbi-rider").value); if(wb) obj.weaponBonus = wb; if(rd) obj.rider = rd; } }
+    const prev = _hbEditItemKey && cur.items[_hbEditItemKey], stop = (id, msg) => { flashStatus(msg); $(id).focus(); };
+    if(bi){ const r = hbReadOv(bi); if(r.bad){ stop(r.bad, r.msg); return; } if(r.ov) obj.ov = r.ov; }
+    else if(bt && prev && prev.ov) obj.ov = prev.ov;                              // the book is off: its numbers are not in the form
+    const wt = parseFloat($("hbi-wt").value); if(wt >= 0 && !(bi && wt === officialItemWeight(bi.name))) obj.weight = wt;
+    const ab = hbAbilFromText($("hbi-abil").value); if(!ab){ stop("hbi-abil", "Write ability scores like this: STR 19, CON +2 (max 20)"); return; }
+    const bo = hbNormBonuses({sv:$("hbi-sv").value, ck:$("hbi-ck").value, pb:$("hbi-pb").value, ...ab}); if(bo) obj.bonuses = bo;
+    if($("hbi-adv").value.trim()) obj.adv = $("hbi-adv").value.trim();
+    if($("hbi-cont").checked) obj.container = true;
     const gs = hbGrantFromText($("hbi-grant").value); if(gs.length) obj.grantSpells = gs;
     const lim = hbLimitedFromText($("hbi-limited").value); if(lim.length) obj.limited = lim;
     const ss = $("hbi-senses").value.split(/\n+/).map(s => s.trim()).filter(Boolean); if(ss.length) obj.senses = ss;
     const smx = hbSenseModsFromText($("hbi-sensemods").value); if(smx.length) obj.senseMods = smx;
     const acts = hbActionsFromText($("hbi-actions").value); if(acts.length) obj.actions = acts;
     if(_hbImg.item) obj.img = _hbImg.item;
-    const prev = _hbEditItemKey && cur.items[_hbEditItemKey];
     if(prev && prev.aw) obj.aw = prev.aw;   // this form has no AW fields; saving here must never silently de-AW a weapon (it used to strip the build blob)
     if(_hbEditItemKey && _hbEditItemKey !== lc) delete cur.items[_hbEditItemKey];   // renamed → drop old key
-    cur.items[lc] = obj; cur.enabled = true;
+    const wtWas = itemWeight(name); cur.items[lc] = obj; cur.enabled = true;
+    { const wtNow = itemWeight(name); if(wtNow !== wtWas) for(let i=0;i<NINV;i++) if((($("invname-"+i)||{}).value||"").trim().toLowerCase() === lc && (rowUnit(i) == null || rowUnit(i) === wtWas)) setRowUnit(i, wtNow); }   // a carried copy takes the new weight, unless the player typed another one
     refreshHbItems();
     renderHbItemList(); hbCloseItemForm();
     flashStatus(`Saved \u201c${name}\u201d to ${cur.name}`);
@@ -12054,11 +12255,11 @@
   function itemSkillAdvEntries(){   // equipped (+ attuned when required) magic items granting advantage/disadvantage on a specific skill CHECK → live d20 markers on that skill line (Boots/Cloak of Elvenkind → Stealth, Eyes of the Eagle → Perception, etc.), read verbatim from itemAdvText so it's source-driven, not a hardcoded list
     const out = [];
     try{
-      const txt = (DATA && DATA.itemAdvText) || {}, aset = attuneSet(), attd = attunedNames();
+      const aset = attuneSet(), attd = attunedNames();
       for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = (($("invname-"+i)||{}).value||"").trim();
         if(!cb || !cb.checked || !nm) continue; const lc = nm.toLowerCase();
         if(aset.has(lc) && !attd.has(lc)) continue;                                // requires attunement but isn't attuned → grants nothing yet
-        const t = txt[nm]; if(!t) continue;
+        const t = itemAdvOf(nm); if(!t) continue;
         const re = /(advantage|disadvantage)\s+on\b([^.;]*?)\bchecks?\b([^.;]*)/gi; let m;
         while(m = re.exec(t)){
           const mid = m[1] + " " + (m[2]||""), cond = (m[3]||"").trim().replace(/[.,;]+$/, "");
@@ -16205,7 +16406,9 @@
   // base weapon; a magic-variant name = prefix + base item + suffix (itemVariantAffixes: "+1 Longsword", "Mithral
   // Breastplate", "Chain Mail Barding" ×2), longest affix first; then a plural or a count ("Darts", "10 darts").
   const WT_REV = 1;   // raise when shipped weight data grows, so saved rows without a weight are filled once more
-  function itemWeight(name){
+  function itemWeight(name){ const own = hbEnabledItem(String(name||"").trim().toLowerCase()); if(own && own.weight != null) return own.weight;
+    const h = hbBaseOf(name), w = h ? officialItemWeight(h.it.base) : null; return w != null ? w : officialItemWeight(name); }
+  function officialItemWeight(name){
     const w = DATA && DATA.itemWeights; if(!w || !name) return null;
     const lc = String(name).trim().toLowerCase(); if(!lc) return null;
     if(w[lc] != null) return w[lc];
@@ -16244,7 +16447,8 @@
   }
   function refreshAllWeights(){ for(let i=0;i<NINV;i++) refreshRowWeight(i); }
   function populateItemList(){ const dl = $("item-options"); if(!dl) return; const names = ((DATA && DATA.itemNames) || []).slice(); const hi = hbActiveItems(); for(const lc in hi) names.push(hi[lc].name); dl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join(""); }
-  function armorByName(name){ const n = String(name||"").trim().toLowerCase(); return ((DATA && DATA.armor)||[]).find(a => (a.name||"").toLowerCase() === n) || null; }
+  function armorByName(name){ const h = hbBaseOf(name), hb = h && officialArmor(h.it.base); if(hb) return {...hb, ...hbOvOf(h.it, "armor"), name:h.it.name};   // homebrew armor built on a sourcebook armor; its AC bonus counts as an item bonus
+    const n = String(name||"").trim().toLowerCase(); return ((DATA && DATA.armor)||[]).find(a => (a.name||"").toLowerCase() === n) || null; }
   function magicSet(){ const s = new Set(); ((DATA && DATA.magicItems)||[]).forEach(n => s.add(String(n).toLowerCase())); for(const lc in hbActiveItems()) s.add(lc); return s; }
   // Global cross-book registry of every attunement-requiring item NAME (lowercased) in the 5etools catalog. Names + the
   // attunement fact are mechanics, not copyrightable, so they live in app JS (survive a source rebake/reload). This lets a
@@ -16319,7 +16523,7 @@
     try{
       const aset = attuneSet(), attuned = attunedNames(), seen = new Set();
       for(let i=0;i<NINV;i++){ const cb = $("invequip-"+i), nm = $("invname-"+i); if(!cb || !cb.checked || !nm) continue;
-        const name = (nm.value||"").trim(), lc = name.toLowerCase(), b = ITEM_BONUSES[lc]; if(!b || seen.has(lc)) continue; seen.add(lc);
+        const name = (nm.value||"").trim(), lc = name.toLowerCase(), b = itemBonusOf(lc); if(!b || seen.has(lc)) continue; seen.add(lc);
         if(aset.has(lc) && !attuned.has(lc)) continue;   // needs attunement and has none: no bonus yet
         if(b.sv){ r.sv += b.sv; r.from.sv.push(`${name} (${sgn(b.sv)})`); }
         if(b.ck){ r.ck += b.ck; r.from.ck.push(`${name} (${sgn(b.ck)})`); }
@@ -16339,13 +16543,11 @@
   // What a carried item gives when it is active, as text for the hint. null = the sheet applies nothing for this item.
   // AC items count only when they need attunement: a plain shield left unequipped is a choice, not an oversight.
   function buffItemInfo(lc){
-    const parts = [], sp = spellBonusItemMap()[lc], b = ITEM_BONUSES[lc], ac = acItemMap()[lc];
+    const parts = [], sp = spellBonusItemMap()[lc], b = itemBonusOf(lc), ac = acItemMap()[lc];
     if(sp && sp.dc) parts.push(`${sgn(sp.dc)} spell save DC`);
     if(sp && sp.atk) parts.push(`${sgn(sp.atk)} spell attack`);
     if(ac && attuneSet().has(lc)) parts.push(`${sgn(ac)} AC`);
-    if(b){ if(b.sv) parts.push(`${sgn(b.sv)} saving throws`); if(b.ck) parts.push(`${sgn(b.ck)} ability checks`); if(b.pb) parts.push(`${sgn(b.pb)} proficiency bonus`);
-      for(const k in (b.st||{})) parts.push(`${ABBR[k] || k} ${b.st[k]}`);
-      for(const k in (b.ad||{})) parts.push(`${ABBR[k] || k} ${sgn(b.ad[k][0])}`); }
+    if(b) parts.push(...itemBonusText(b));
     return parts.length ? {text:parts.join(", "), spell:!!sp} : null;
   }
   function inactiveBuffItems(){   // carried items whose bonus does not apply now: [{name, text, spell, need}]
@@ -16460,7 +16662,7 @@
       if(!name || seen.has(lc)) continue;
       const sb = shieldBonus(name), b = sb || map[lc];   // a shield is +2(+N) by category (overrides a bonusAc-only map entry); otherwise a mapped AC-bonus item
       if(b == null) continue; seen.add(lc);
-      const needsAttune = aset.has(lc), active = !needsAttune || attuned.has(lc);
+      const needsAttune = aset.has(lc), active = !needsAttune || attuned.has(lc) || (sb > 0 && !!hbBaseOf(name));   // a homebrew shield with no attunement is still a plain shield (shieldBonus leaves its magic out)
       items.push({name, b, active, needsAttune}); if(active) bonus += b;
     }
     return {bonus, items};
@@ -16471,7 +16673,11 @@
       `<div class="aci${it.active?"":" pending"}"><span>${esc(it.name)}${(it.needsAttune && !it.active)?" (attune to activate)":""}</span><span class="b">+${it.b}</span></div>`).join("")
       : `<div class="none">None — equip a shield, ring/cloak of protection, etc.</div>`;
   }
-  function shieldBonus(name){   // any item that reads as a shield grants +2 AC (plus any magic "+N" in the name); 0 if not a shield. So "Wooden Shield", "Sentinel Shield", "+1 Shield" all equip, not just the literal "Shield".
+  function shieldBonus(name){   // a homebrew item with a base is a shield when its base is one, whatever its own name says
+    const h = hbBaseOf(name), b = h && hbBaseInfo(h.it.base); if(!b) return shieldNameBonus(name);
+    return b.kind === "shield" ? (hbOvOf(h.it, "shield").ac || 2) + (h.on ? (h.it.acBonus||0) : 0) : 0;
+  }
+  function shieldNameBonus(name){   // any item that reads as a shield grants +2 AC (plus any magic "+N" in the name); 0 if not a shield. So "Wooden Shield", "Sentinel Shield", "+1 Shield" all equip, not just the literal "Shield".
     const lc = String(name||"").trim().toLowerCase();
     if(/\bscroll\b/.test(lc)) return 0;   // "Scroll of Shield" casts the spell — it's not a physical shield
     if(/\b(?:amulet|brooch|periapt|pendant|necklace|talisman|medallion|ring|rod|wand|staff|cloak|mantle|robe|boots|gauntlets|gloves|bracers|helm|circlet|crown|belt|girdle|figurine|horn|tome|manual|potion|oil)\b/.test(lc)) return 0;   // an accessory/wondrous item that merely references a shield ("Shield Guardian Amulet") is not a physical shield. Every real shield in the data is type "S" and none carry these slot nouns; real shields like "Shield of Missile Attraction" are unaffected.
@@ -16595,7 +16801,7 @@
   }
   let hands = {main:"", off:""};    // the inventory names of the weapons in the main hand and the off hand (per character, see effHands)
   let userContainers = new Set();   // item names (lowercased) the user turned into containers via right-click — they nest items but, unlike a Bag of Holding, their contents STILL count toward weight
-  function weightlessContainerSet(){ const s = new Set(); ((DATA && DATA.containers)||[]).forEach(n => s.add(String(n).toLowerCase())); return s; }   // Bag of Holding / Handy Haversack — contents weigh nothing
+  function weightlessContainerSet(){ const s = new Set(); ((DATA && DATA.containers)||[]).forEach(n => s.add(String(n).toLowerCase())); const hi = hbActiveItems(); for(const lc in hi){ if(hi[lc].container) s.add(lc); else if(hi[lc].base) s.delete(lc); } return s; }   // Bag of Holding / Handy Haversack — contents weigh nothing
   function containerSet(){ const s = weightlessContainerSet(); userContainers.forEach(n => s.add(n)); return s; }   // everything that can hold items (nesting)
   function rowCont(i){ const el = $("invname-"+i); return (el && el.dataset.cont) || ""; }                    // which container this row is stored in
   function setRowCont(i, v){ const el = $("invname-"+i); if(el){ if(v) el.dataset.cont = v; else delete el.dataset.cont; } }
@@ -16833,6 +17039,7 @@
   function _baseWeapon(n){ return ((DATA && DATA.weapons) || []).find(w => (w.name||"").toLowerCase() === n) || null; }
   function weaponByName(name){
     const n = String(name||"").trim().toLowerCase();
+    const hb = hbBaseWeapon(n); if(hb) return {...hb, magicBonus:hb.magicBonus + infusionWeaponBonus(n)};   // a homebrew weapon built on a sourcebook weapon
     const base = _baseWeapon(n);
     if(base){ const ib = infusionWeaponBonus(n); return ib ? {...base, magicBonus:(base.magicBonus||0)+ib} : base; }
     // named magic weapon (Dagger of Venom, Mace of Disruption…): base weapon + magic bonus + any damage rider
@@ -16882,8 +17089,8 @@
   }
   function isMonkWeapon(w){                   // shortsword, or any simple melee weapon without two-handed/heavy
     if(!w) return false;
-    if(/shortsword/i.test(w.name||"")) return true;
-    { const n = String(w.name||"").toLowerCase(), isWord = p => { const i = n.indexOf(p); return i >= 0 && !/[a-z]/.test(n.charAt(i - 1)) && !/[a-rt-z]/.test(n.charAt(i + p.length)); };   // "+1 Longsword", "Darts": not "Greatclub" for a club
+    if(/shortsword/i.test(w.baseName||w.name||"")) return true;                  // baseName: the weapon that a homebrew weapon is built on
+    { const n = String(w.baseName||w.name||"").toLowerCase(), isWord = p => { const i = n.indexOf(p); return i >= 0 && !/[a-z]/.test(n.charAt(i - 1)) && !/[a-rt-z]/.test(n.charAt(i + p.length)); };   // "+1 Longsword", "Darts": not "Greatclub" for a club
       if([...monkWeaponPicks()].some(isWord)) return true; }                    // a weapon the character chose as a kensei weapon
     const heavy2h = (w.props||[]).some(p => /two-handed|heavy/i.test(p));
     return w.cat === "simple" && w.melee && !heavy2h;
@@ -17092,7 +17299,7 @@
   const AMMO_KEYWORDS = [["arrow","Arrows"],["bolt","Bolts"],["bullet","Bullets"],["needle","Needles"]];   // inventory-name keyword → display label
   // For an attack's weapon: the ammo keyword it spends ("arrow"/"bolt"/…), "thrown:<name>" (the weapon is its own ammo), or null.
   function ammoKindFor(name){
-    const lc = String(name||"").toLowerCase().trim(), w = weaponByName(name), props = (w && w.props) || [];
+    const w = weaponByName(name), lc = String((w && w.baseName) || name || "").toLowerCase().trim(), props = (w && w.props) || [];
     const usesAmmo = props.includes("ammunition") || props.some(p => /^AF/i.test(p));   // bows/crossbows/sling/blowgun + firearms
     if(usesAmmo){
       if(/crossbow/.test(lc)) return "bolt";
@@ -17131,7 +17338,7 @@
     throw:    `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12a6 6 0 0 1 10-4"/><path d="M12 8h-3M12 8V5"/><circle cx="12.5" cy="12.5" r="1.4" fill="currentColor" stroke="none"/></svg>`
   };
   function weaponFireIcon(name, kind){   // pick an icon key tailored to the weapon's class
-    const lc = String(name||"").toLowerCase();
+    const lc = String((weaponByName(name)||{}).baseName || name || "").toLowerCase();
     if(/crossbow/.test(lc)) return "crossbow";
     if(/\bbow\b|longbow|shortbow/.test(lc)) return "bow";
     if(/sling/.test(lc)) return "sling";
