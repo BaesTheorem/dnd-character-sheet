@@ -45,6 +45,7 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import test_choices as tc  # a character from the builder (JS_OLDNEW), the table reader
+PORT = 8768   # each test file has its own port, so the files can run at the same time
 import test_textfix as tf  # the update of an older copy (press_update), the page boot
 
 ET = Path(os.path.expanduser(os.environ.get("FIVETOOLS_ROOT", "~/My Drive/5etools")))
@@ -466,16 +467,16 @@ async def t_stored(pw, new, old):
     raw = {bk: {"races": P["_meta"]["raw"][bk]["races"]} for bk in held}
     payload = json.dumps(lean, ensure_ascii=False, separators=(",", ":")); server = None
     with socket.socket() as k:
-        k.settimeout(0.5); up = k.connect_ex(("127.0.0.1", tf.PORT)) == 0
+        k.settimeout(0.5); up = k.connect_ex(("127.0.0.1", PORT)) == 0
     if not up:
-        server = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / "tests" / "serve.py"), "--root", str(ROOT), "--port", str(tf.PORT)); await asyncio.sleep(1.5)
+        server = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / "tests" / "serve.py"), "--root", str(ROOT), "--port", str(PORT)); await asyncio.sleep(1.5)
     try:
         b = await pw.chromium.launch(headless=True); ctx = await b.new_context(service_workers="block")
-        page = await ctx.new_page(); await page.goto(f"http://127.0.0.1:{tf.PORT}/version.json")
+        page = await ctx.new_page(); await page.goto(f"http://127.0.0.1:{PORT}/version.json")
         fit = await page.evaluate("([p, r]) => { try { localStorage.setItem('dnd-sheet-sources', p); localStorage.setItem('dnd-sheet-sources-raw', r); return true; } catch (e) { return String(e.name); } }", [payload, json.dumps(raw)])
         if fit is not True:
             print(f"SKIP stored: the old library ({len(payload):,} chars) does not fit this browser's storage ({fit})"); await b.close(); return
-        page = await tf.boot(ctx, f"http://127.0.0.1:{tf.PORT}/?web")
+        page = await tf.boot(ctx, f"http://127.0.0.1:{PORT}/?web")
         s = await page.evaluate("""() => { const norm = r => JSON.stringify(Object.keys(r).filter(k => k.charAt(0) !== "_").sort().map(k => [k, r[k]]));
             const st = JSON.parse(localStorage.getItem('dnd-sheet-sources') || 'null'), sr = JSON.parse(localStorage.getItem('dnd-sheet-sources-raw') || 'null') || {}, raw = DATA._meta.raw || {};
             const tough = L => (L || []).filter(r => r.name === "Dwarf (Mountain)" && r.traits.some(t => t.name === "Dwarven Toughness")).length;

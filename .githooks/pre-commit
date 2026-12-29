@@ -10,7 +10,8 @@
 #
 # Bump the SemVer by editing the VERSION file: PATCH for fixes, MINOR for features, MAJOR for big changes.
 #
-# Best-effort: the stamps never block a commit. One check does: the data block of index.html must be in the
+# Best-effort: the stamps never block a commit. Two checks do: the test suite must have passed on a changed
+# index.html (see below), and the data block of index.html must be in the
 # plain form (see below). Activate in a fresh clone with:
 #   git config core.hooksPath .githooks
 set -u
@@ -25,6 +26,20 @@ if [ -f index.html ] && [ -f tests/plain_block.sh ]; then
   bash tests/plain_block.sh index.html
   if [ $? -eq 1 ]; then
     echo "pre-commit: refused. Put the plain data block back in index.html." >&2
+    exit 1
+  fi
+fi
+
+# A commit that changes index.html needs a pass of the whole test suite on that exact file. tests/run_all.sh
+# records the checksum of the file it passed in tmp/test-out/suite-pass. This runs before the stamps, because
+# the stamps change the file. SKIP_SUITE=1 permits a commit with no record (say why in the commit message).
+# A repository with no tests/run_all.sh has no suite, so the check does not apply there.
+if [ -f index.html ] && [ -f tests/run_all.sh ] && ! git diff --quiet HEAD -- index.html 2>/dev/null && [ "${SKIP_SUITE:-}" != "1" ]; then
+  have_sum="$(shasum index.html | cut -c1-40)"
+  pass_sum="$(cat tmp/test-out/suite-pass 2>/dev/null)"
+  if [ "$have_sum" != "$pass_sum" ]; then
+    echo "pre-commit: refused. index.html changed and the test suite has not passed on this file." >&2
+    echo "            Run tests/run_all.sh (approximately 9 minutes), then commit again." >&2
     exit 1
   fi
 fi

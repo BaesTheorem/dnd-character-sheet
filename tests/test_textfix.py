@@ -26,7 +26,7 @@ REV = 5            # the text revision of this build (TEXT_REV in index.html)
 ET_DATA = Path(os.path.expanduser(os.environ.get("FIVETOOLS_DATA", "~/My Drive/5etools/data")))
 SRC_2024 = {"XPHB", "XDMG", "XMM", "XSCREEN", "XSAC", "ABH", "FRAIF", "FRHOF", "NF", "LFL", "EFA"}   # the same list as tests/test_choices.py
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-PORT = 8765
+PORT = 8767   # each test file has its own port, so the files can run at the same time
 LIVE = "https://baestheorem.github.io/dnd-character-sheet/"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 WRONG = ("increases by 4d6 for each slot level above 1st", "ignore 3 and 3", "area into 3.", "roll an additional 5d8")

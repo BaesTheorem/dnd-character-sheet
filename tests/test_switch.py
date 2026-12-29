@@ -52,7 +52,7 @@ def run(engine, build):
         pg.evaluate(SEED); pg.wait_for_timeout(600)
         def check(label, got, slot, name):
             ok = got["slot"] == slot and got["name"] == name and got["hash"] == ("#slot=" + slot if slot else got["hash"] if got["hash"] in ("", "#") else "?")
-            out.append(ok); print(f"  {'ok  ' if ok else 'FAIL'} {engine} {label}: {got}")
+            out.append(ok); print(f"{'PASS' if ok else 'FAIL'} {engine} {label}: {got}")
         check("switch to Bravo", click_card(pg, "Bravo"), "bbb", "Bravo")
         check("switch to Charlie", click_card(pg, "Charlie"), "ccc", "Charlie")
         check("switch to the default", click_card(pg, "Alpha"), "", "Alpha")
@@ -75,10 +75,10 @@ def run(engine, build):
         check("other: a reload stays on Bravo", pg.evaluate(STATE), "bbb", "Bravo")
         got = pg.evaluate("""() => new Promise(res => idb().then(db => { const r = db.transaction('chars').objectStore('chars').get('dnd-sheet-file-zzzz::old');
             r.onsuccess = () => res({read: csKeys().filter(k => k.indexOf(BASE_KEY) !== 0).length, kept: !!r.result, mine: characterSlots().length}); }))""")
-        ok = got == {"read": 0, "kept": True, "mine": 3}; out.append(ok); print(f"  {'ok  ' if ok else 'FAIL'} {engine} other: keys of another file {got}")
+        ok = got == {"read": 0, "kept": True, "mine": 3}; out.append(ok); print(f"{'PASS' if ok else 'FAIL'} {engine} other: keys of another file {got}")
         tab = ctx.new_page(); tab.goto(build.as_uri() + "#slot=ccc"); ready(tab)   # a new tab follows its address
         check("other: a new tab at Charlie", tab.evaluate(STATE), "ccc", "Charlie"); tab.close()
-        if errs: out.append(False); print("  FAIL page errors", errs[:3])
+        if errs: out.append(False); print("FAIL page errors", errs[:3])
         ctx.close()
     shutil.rmtree(prof, ignore_errors=True)
     return out

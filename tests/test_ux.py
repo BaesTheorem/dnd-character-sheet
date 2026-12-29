@@ -170,7 +170,7 @@ def read(path):
 
 def prev_file():
     """2.198.2 from git, as a file."""
-    p = OUT / "prev.html"
+    p = OUT / f"ux-prev-{PREV}.html"   # its own name: test_savefile keeps another release
     if not p.exists():
         p.write_bytes(subprocess.run(["git", "show", f"{PREV}:index.html"], cwd=ROOT, capture_output=True, check=True).stdout)
     return p
