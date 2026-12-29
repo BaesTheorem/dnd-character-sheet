@@ -218,11 +218,21 @@
   .portrait-empty{display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; padding:0 6px}
   .pe-main{font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted)}
   .pe-sub{font-size:9px; color:var(--muted)}
+  .port-view{display:none; position:absolute; inset:0; z-index:5; width:100%; height:100%; min-height:0; padding:0; border:none; background:none; cursor:zoom-in}   /* a real button over the picture, so the keyboard can open it (a picture with the role of a button is not one) */
+  .portrait.has-img .port-view{display:block}
+  #portrait-img[hidden] ~ .port-view{display:none}   /* a format with no preview: the click goes to the box, which opens the options */
+  .port-view:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+  .port-gear{display:none; position:absolute; top:4px; right:4px; z-index:7; width:26px; height:26px; align-items:center; justify-content:center; padding:0; cursor:pointer; border:1px solid var(--line2); background:var(--card); color:var(--ink)}   /* the picture's options: Replace, Download, Remove. Only while there is a picture */
+  .port-gear:hover, .port-gear[aria-expanded="true"]{border-color:var(--accent); color:var(--accent)}
+  .portrait.has-img .port-gear, .cl-slot.k-portrait.has-img .port-gear{display:flex}
+  html.mobile .port-gear{width:36px; height:36px; top:0; right:0}
+  .img-view{position:fixed; inset:0; z-index:90; display:flex; overflow:auto; background:rgba(12,14,18,.88); padding:16px; box-sizing:border-box}
+  .img-view img{margin:auto; max-width:100%; max-height:100%; flex:none; cursor:default}   /* never larger than the picture itself */
+  .img-view.can-zoom img{cursor:zoom-in}
+  .img-view.full img{max-width:none; max-height:none; cursor:zoom-out}
+  .img-view-x{position:fixed; top:12px; right:12px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; font-size:18px; cursor:pointer; border:1px solid var(--line2); background:var(--card); color:var(--ink)}
   .portrait-menu{display:none; position:absolute; left:6px; right:6px; bottom:6px; flex-direction:column; gap:3px; z-index:6}
   .portrait.menu-open .portrait-menu{display:flex}
-  /* Reveal the Replace/Download/Remove menu on HOVER too (desktop pointers), not just click, so it's discoverable.
-     Only when a portrait exists, and only on hover-capable devices (touch keeps the click-to-toggle behaviour). */
-  @media (hover:hover){ .portrait.has-img:hover .portrait-menu{display:flex} }
   .portrait-menu button{font:inherit; font-size:11px; font-weight:600; text-align:center; cursor:pointer;
     border:1px solid var(--line2); background:var(--card); color:var(--ink); padding:6px 8px}   /* var(--card), not #fff, so the buttons go dark (with readable ink) in dark mode instead of white-on-washed-out */
   .portrait-menu button:hover{background:var(--accent-soft); border-color:var(--accent)}
@@ -2181,10 +2191,10 @@
   .cl-slot.k-portrait .cl-port-img[hidden]{ display:none; }
   .cl-slot.k-portrait .cl-port-hint{ font-size:11px; color:#6b6252; text-align:center; pointer-events:none; padding:4px; }
   .cl-slot.k-portrait.has-img .cl-port-hint{ display:none; }
-  /* Replace / Download / Remove menu — same as the UCS portrait box, shown when a portrait is present and the box is clicked. */
+  /* Replace / Download / Remove menu — same as the UCS portrait box, opened by the gear (.port-gear) that shows with a picture. */
   .cl-slot.k-portrait .cl-port-menu{ display:none; position:absolute; left:6px; right:6px; bottom:6px; flex-direction:column; gap:3px; z-index:6; }
   .cl-slot.k-portrait .cl-port.menu-open .cl-port-menu{ display:flex; }
-  @media (hover:hover){ .cl-slot.k-portrait.has-img .cl-port:hover .cl-port-menu{ display:flex; } }   /* reveal on hover (desktop), matching the UCS portrait box */
+  .cl-slot.k-portrait.has-img .cl-port-img{ cursor:zoom-in; }
   .cl-slot.k-portrait .cl-port-menu button{ font:inherit; font-size:11px; font-weight:600; text-align:center; cursor:pointer; border:1px solid var(--line2); background:var(--card); color:var(--ink); padding:6px 8px; }
   .cl-slot.k-portrait .cl-port-menu button:hover{ background:var(--accent-soft); border-color:var(--accent); }
   /* Classic-ONLY page order: the official sheet is page 1 Core, page 2 Background, page 3 Spells, but the app's DOM
@@ -2939,7 +2949,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.210.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.211.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3220,10 +3230,12 @@
       <div class="header-grid">
         <div class="portrait" id="portrait" title="Portrait">
           <img id="portrait-img" alt="portrait" hidden="">
+          <button type="button" class="port-view noprint" id="portrait-view" aria-label="Open the full picture"></button>
           <span class="portrait-empty" id="portrait-empty">
             <span class="pe-main" id="portrait-empty-main">Portrait</span>
             <span class="pe-sub" id="portrait-empty-sub">(click to upload)</span>
           </span>
+          <button type="button" class="port-gear noprint" id="portrait-gear" title="Portrait options" aria-label="Portrait options" aria-haspopup="true" aria-expanded="false" aria-controls="portrait-menu"><svg viewBox="0 -960 960 960" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z"/></svg></button>
           <div class="portrait-menu noprint" id="portrait-menu">
             <button type="button" id="portrait-replace">Replace image</button>
             <button type="button" id="portrait-dl">Download image</button>
@@ -4233,11 +4245,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v714 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v715 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.210.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.211.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4245,6 +4257,8 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v715", semver:"2.211.0", items:[
+      "Portrait: click the picture to see it in full. Click again to zoom when it is larger than the window; Escape, the \u2715 or a click beside it closes it. Replace, Download and Remove are now behind a gear in the corner of the picture and no longer cover it on hover."]},
     {v:"v714", semver:"2.210.0", items:[
       "Inventory: every row has a note button. Write anything about the item. The button is filled in when there is a note, and the note shows at the top of the item's hover card. Notes move with the row, save with the character and come up in Search."]},
     {v:"v713", semver:"2.209.0", items:[
@@ -14150,12 +14164,27 @@
     if(q !== pt) idbPortraitPut(key, q).catch(() => {});
     return q;
   }
+  // The stored picture over the page, at its own size or as large as the window permits. A click on a picture that had
+  // to shrink shows each pixel, with scroll. False when there is no picture that this browser can show.
+  function openPortraitView(){
+    const src = $("portrait-img"); if(!portraitData || !portraitData.data || src.hidden || !src.naturalWidth) return false;
+    const old = $("img-view"); if(old) old.remove(); const back = document.activeElement;
+    const v = document.createElement("div"); v.id = "img-view"; v.className = "img-view noprint"; v.dataset.transient = "1"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true"); v.setAttribute("aria-label", "Character portrait");
+    v.innerHTML = `<img alt="Character portrait"><button type="button" class="img-view-x" title="Close" aria-label="Close">\u2715</button>`;
+    const im = v.firstChild, x = v.lastChild; im.src = portraitData.data; document.body.appendChild(v);
+    const fit = () => { if(!v.classList.contains("full")) v.classList.toggle("can-zoom", im.naturalWidth > im.clientWidth + 1); };
+    const close = () => { v.remove(); document.removeEventListener("keydown", onKey, true); window.removeEventListener("resize", fit); if(back && back.focus) back.focus({preventScroll:true}); };
+    const onKey = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); close(); } else if(e.key === "Tab"){ e.preventDefault(); x.focus(); } };
+    v.addEventListener("click", e => { if(e.target !== im) close(); else if(v.classList.contains("full")){ v.classList.remove("full"); fit(); } else if(v.classList.contains("can-zoom")) v.classList.add("full"); });
+    document.addEventListener("keydown", onKey, true); window.addEventListener("resize", fit); im.onload = fit; fit(); x.focus({preventScroll:true});
+    return true;
+  }
   function renderPortrait(){
     const img=$("portrait-img"), empty=$("portrait-empty"), box=$("portrait"),
           main=$("portrait-empty-main"), sub=$("portrait-empty-sub");
     if(portraitData && portraitData.data){
       img.onerror = ()=>{ img.hidden=true; empty.hidden=false;          // e.g. HEIC can't preview in most browsers
-        main.textContent = (extFromType(portraitData.type)||"img").toUpperCase(); sub.textContent = "(click for options)"; };
+        main.textContent = (extFromType(portraitData.type)||"img").toUpperCase(); sub.textContent = "(no preview)"; };
       img.src = portraitData.data; img.hidden=false; empty.hidden=true; box.classList.add("has-img");
     } else {
       img.hidden=true; img.removeAttribute("src");
@@ -20558,12 +20587,14 @@
 
     $("inspiration").addEventListener("click", ()=>{ inspState = !inspState; renderInsp(); save(); });
 
-    const closeMenu = ()=> $("portrait").classList.remove("menu-open");
+    const setMenu = on => { $("portrait").classList.toggle("menu-open", on); $("portrait-gear").setAttribute("aria-expanded", String(on)); }, closeMenu = ()=> setMenu(false);
     $("portrait").addEventListener("click", e=>{
       if(e.target.closest(".portrait-menu")) return;                 // menu buttons handle themselves
-      if(portraitData) $("portrait").classList.toggle("menu-open");  // uploaded → show options
-      else $("portrait-input").click();                              // empty → upload
+      if(e.target.closest("#portrait-gear")) setMenu(!$("portrait").classList.contains("menu-open"));   // the gear → Replace, Download, Remove
+      else if(!portraitData) $("portrait-input").click();            // empty → upload
+      else { closeMenu(); if(!openPortraitView()) setMenu(true); }   // the picture → view it. A format that this browser cannot show (HEIC) → the options
     });
+    document.addEventListener("keydown", e => { if(e.key === "Escape") closeMenu(); });
     $("portrait-replace").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); $("portrait-input").click(); });
     $("portrait-dl").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); downloadPortrait(); });
     $("portrait-rm").addEventListener("click", e=>{ e.stopPropagation(); closeMenu(); const u = undoPoint("Removed the portrait"); portraitData=null; renderPortrait(); clearStoredPortrait(); save(); offerUndo(u, {picGone:true}); });
@@ -22277,6 +22308,7 @@
         else if(f.kind==='check'){ el=document.createElement('input'); el.type='checkbox'; }
         else if(f.kind==='portrait'){ el=document.createElement('div'); el.className='cl-port';
           el.innerHTML='<img class="cl-port-img" alt="portrait" hidden><span class="cl-port-hint">Character portrait<br>(click to upload)</span>'
+            +'<button type="button" class="port-gear noprint" title="Portrait options" aria-label="Portrait options" aria-haspopup="true">'+document.querySelector('#portrait-gear svg').outerHTML+'</button>'
             +'<div class="cl-port-menu noprint"><button type="button" data-pact="replace">Replace image</button>'
             +'<button type="button" data-pact="dl">Download image</button>'
             +'<button type="button" data-pact="rm">Remove</button></div>'; }
@@ -22314,7 +22346,7 @@
         var el=slot.firstChild; if(!el) return;
         var kind=(slot.className.match(/k-(\w+)/)||[])[1];
         if(kind==='portrait'){
-          // Empty → upload. With a portrait → toggle a menu (Replace / Download / Remove) that DELEGATES to the app's
+          // Empty → upload. With a portrait → view it; its gear toggles a menu (Replace / Download / Remove) that DELEGATES to the app's
           // own #portrait-* buttons, so it reuses their exact logic (renderPortrait is wrapped, so the slot re-syncs).
           el.addEventListener('click', function(ev){
             var btn=ev.target.closest('[data-pact]');
@@ -22322,7 +22354,8 @@
               var map={replace:'portrait-replace', dl:'portrait-dl', rm:'portrait-rm'};
               var t=document.getElementById(map[btn.dataset.pact]); if(t) t.click();
               el.classList.remove('menu-open'); return; }
-            if(slot.classList.contains('has-img')) el.classList.toggle('menu-open');
+            if(ev.target.closest('.port-gear')) el.classList.toggle('menu-open');
+            else if(slot.classList.contains('has-img')){ el.classList.remove('menu-open'); openPortraitView(); }
             else { var inp=document.getElementById('portrait-input'); if(inp) inp.click(); }
           });
           return;
