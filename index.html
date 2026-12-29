@@ -1065,7 +1065,7 @@
   .wiz-pend-row.wiz-made-row, body.dark .wiz-pend-row.wiz-made-row{ background:transparent; border-color:var(--line) }
   #wiz-optfeats:not(:empty){ margin-top:14px }
   .pick-locked input{ opacity:.55 }
-  .pick-other summary{ color:var(--muted) }   /* a spell that another class of the build has */
+  .pick-via{ font-style:italic }   /* a spell that another class of the build has: a mark only, the row stays a pick */
   .pick-why{ font-weight:400; font-size:.82em; color:var(--muted); margin-left:4px }
   .wiz-pend-head{font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#9a3412; margin:0 0 6px}
   .wiz-pend-row{display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid #fed7aa; background:#fff7ed; margin:5px 0; font-size:13px}
@@ -2960,7 +2960,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.219.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.220.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4271,11 +4271,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v724 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v725 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.219.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.220.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4283,6 +4283,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v725", semver:"2.220.0", items:[
+      "Fixed: in the Universal layout, a character with two or more spellcasting classes had no tab for the second spell sheet (and each sheet after it), so those spells were out of reach on a computer. The tab bar now has a tab for each spell sheet, with the class in the name: Spells · Wizard, Spells 2 · Sorcerer.",
+      "Multiclass spell lists in the builder: the lock of 2.219.0 is gone. A spell that another class of the character has now only gets a mark (known via Wizard, prepared via Cleric), and it stays a free pick."]},
     {v:"v724", semver:"2.219.0", items:[
       "Multiclass spell lists in the builder: a spell that one class of the character already has now shows as checked and greyed in the list of each other class that has the spell, with the text known via Wizard (or prepared via Cleric). It is not a pick of the second class and does not count toward its number. This includes the spells that a subclass gives outright. Remove the spell from the first class to make it a free pick again."]},
     {v:"v723", semver:"2.218.0", items:[
@@ -11948,10 +11951,12 @@
     spellSheets++;
     setupSpellSearch(inst);
     renderSpellStyle(false, inst);
+    if(typeof window._ucsTabsSync === "function") window._ucsTabsSync();   // the Universal tab bar gets the tab of this sheet
   }
   function removeExtraSpellSheets(){             // tear down all extra sheets (DOM only; state arrays are rebuilt by applyAll)
     document.querySelectorAll('.page.spell-extra').forEach(el => el.remove());
     document.querySelectorAll('#pagetabs .spell-tab').forEach(el => el.remove());
+    if(typeof window._ucsTabsSync === "function") window._ucsTabsSync();
     spellSheets = 1;
   }
   function setSpellSheets(n){ removeExtraSpellSheets(); for(let i=1;i<Math.max(1, n||1);i++) appendSpellSheet(); }
@@ -14489,35 +14494,31 @@
       const head = `${esc(c.key)} <span class="wiz-hint" style="font-weight:400; display:inline">(${plan.ability.toUpperCase()}${idx===0?" · primary — shown first":""})</span>`;
       html += `<details class="sp-caster"${idx===0?" open":""}><summary class="sp-caster-head">${head}</summary><div class="sp-caster-body">${body}</div></details>`;   // collapsible per class so other classes don't clutter the view
     });
-    box.innerHTML = html; crossPickPass(true);
+    box.innerHTML = html; crossPickPass();
   }
-  // A spell that one class of the build already has (a pick, or a spell its subclass gives outright) shows as checked and
-  // locked in the list of each other class that has the spell (2.219.0, Alex's request). The row is no pick of that class
-  // and does not count: the character knows the spell one time, through the first class. A spell that two classes both
-  // hold as a pick (an older character) stays a pick in both, so an Edit removes nothing. lock = false: only release the
-  // rows whose first class dropped the spell, before the count pass sets the limit state of the open rows.
+  // A spell that another class of the build already has (a pick, or a spell its subclass gives outright) gets a mark in
+  // the list of each other class that has the spell: "known via Wizard" or "prepared via Cleric" (2.220.0). The row stays
+  // a free pick: the 2014 rules permit the same spell through two classes, each with its own casting ability. 2.219.0
+  // locked the row, and Alex asked for the mark alone. The pass works on the page in place, because a pick does not
+  // draw the list again.
   function crossPickOwners(){   // caster key -> Map(lowercase spell -> {key, mode}) of the spells that ANOTHER class has
     const cs = wizCasters(), lc = s => String(s).toLowerCase(), has = {}, out = {};
     cs.forEach(c => { const p = wizSpells[c.key] || {cantrips:[], spells:[]}, a = subAlwaysFor(c.key, wizClasses), m = new Set();
       p.cantrips.concat(p.spells).forEach(n => m.add(lc(n))); a.cantrips.forEach(n => m.add(n)); a.spells.forEach(n => m.add(n)); has[c.key] = m; });
     cs.forEach(c => { const m = new Map(); cs.forEach(o => { if(o.key === c.key) return; const plan = spellPlan(o.key, o.level);
       has[o.key].forEach(n => { if(!m.has(n)) m.set(n, {key:o.key, mode:(plan && plan.mode) || ""}); }); }); out[c.key] = m; });
-    return {own:has, other:out};
+    return out;
   }
-  function crossPickPass(lock){
-    const box = $("wiz-spells"); if(!box) return; const {own, other} = crossPickOwners();
-    box.querySelectorAll(".sp-pick-cb").forEach(el => { const key = el.dataset.caster, n = String(el.value).toLowerCase(), row = el.closest(".pick-item"); if(!row) return;
-      const o = (!own[key] || !own[key].has(n)) && other[key] ? other[key].get(n) : null, was = row.classList.contains("pick-other");
-      if(!o){ if(was){ row.classList.remove("pick-locked", "pick-other"); el.checked = false; el.disabled = false; el.title = ""; const w = row.querySelector(".pick-via"); if(w) w.remove(); } return; }
-      if(!lock) return;
-      const why = (o.mode === "prepare" ? "prepared via " : "known via ") + o.key;
-      row.classList.add("pick-locked", "pick-other"); row.classList.remove("maxed"); el.checked = true; el.disabled = true; el.title = why;
-      let w = row.querySelector(".pick-via"); if(!w){ w = document.createElement("span"); w.className = "pick-why pick-via"; const s = row.querySelector("summary"); if(s){ s.appendChild(document.createTextNode(" ")); s.appendChild(w); } }
-      w.textContent = why; });
+  function crossPickPass(){
+    const box = $("wiz-spells"); if(!box) return; const other = crossPickOwners();
+    box.querySelectorAll(".sp-pick-cb").forEach(el => { const row = el.closest(".pick-item"); if(!row) return;
+      const o = other[el.dataset.caster] ? other[el.dataset.caster].get(String(el.value).toLowerCase()) : null; let w = row.querySelector(".pick-via");
+      if(!o){ if(w) w.remove(); return; }
+      if(!w){ w = document.createElement("span"); w.className = "pick-why pick-via"; const sm = row.querySelector("summary"); if(!sm) return; sm.appendChild(w); }
+      w.textContent = (o.mode === "prepare" ? "prepared via " : "known via ") + o.key; });
   }
   function updateSpellPickCounts(){   // in-place per-caster count + maxed-state update (no full re-render)
     const box = $("wiz-spells"); if(!box) return;
-    crossPickPass(false);
     wizCasters().forEach(c => { const plan = spellPlan(c.key, c.level); if(!plan) return; const picks = wizSpells[c.key] || {cantrips:[], spells:[]};
       [["cantrip", picks.cantrips, plan.nCantrips], ["spell", picks.spells, spellCapFor(c.key, plan, wizClasses)]].forEach(([kind, arr, cap]) => {
         const sel = `[data-caster="${c.key}"][data-kind="${kind}"]`, open = cap === Infinity;
@@ -14526,7 +14527,7 @@
         box.querySelectorAll(`.sp-pick-cb${sel}`).forEach(el => { const on = el.checked; el.disabled = maxed && !on; const lab = el.closest(".pick-item"); if(lab) lab.classList.toggle("maxed", maxed && !on); });
       });
     });
-    crossPickPass(true);
+    crossPickPass();
   }
   function wizSpellCtx(){ return {classes:wizClasses, bg:(($("wiz-bg")||{}).value)||"", race:(($("wiz-race")||{}).value)||"", feats:wizFeatSlots()}; }   // the build as it stands in the builder
   function rcFeatPicks(){   // the feat picks of the Race step, by slot: the feat, its half-feat ability and its spells
@@ -22712,6 +22713,19 @@
         b.style.display = (pt.style.display==='none') ? 'none' : '';
         b.classList.toggle('muted', pt.classList.contains('muted'));
       });
+      // A tab for each extra spell sheet (2.220.0). The list above is fixed, so before this the Universal layout had no
+      // way to the second spell sheet of a multiclass caster: its tab was only in the hidden #pagetabs bar.
+      Array.prototype.forEach.call(bar.querySelectorAll('.ucs-tab-sheet'), function(n){ n.parentNode.removeChild(n); });
+      var first=bar.querySelector('.ucs-tab[data-tab="spells"]'), after=first, extra=document.querySelectorAll('#pagetabs .ptab.spell-tab');
+      var cls=function(i){ var c=(typeof sEl==='function') ? sEl(i,'spellclass') : null; return c && c.value ? ' \u00b7 '+c.value : ''; };
+      if(first) first.textContent = 'Spells' + (extra.length ? cls(0) : '');
+      Array.prototype.forEach.call(extra, function(pt){ if(!after) return;
+        var pg=pt.getAttribute('data-page'), i=+(pg.split('__')[1]||0), b=document.createElement('button');
+        b.type='button'; b.className='ucs-tab ucs-tab-sheet'; b.setAttribute('data-tab', pg); b.textContent='Spells '+(i+1)+cls(i);
+        b.style.display = (pt.style.display==='none') ? 'none' : ''; b.classList.toggle('muted', pt.classList.contains('muted'));
+        b.addEventListener('click', function(){ if(typeof window.showPage==='function') window.showPage(pg); });
+        after.parentNode.insertBefore(b, after.nextSibling); after=b; });
+      if(active()) syncFromActive();
     }
     // reflect the current .page.active in the tab bar + Actions-host visibility
     function syncFromActive(){
@@ -22722,7 +22736,7 @@
       var bar=el('ucs-tabbar');
       if(bar){
         var match=TABS.filter(function(t){ return t[2]===pg; })[0];
-        var want = match ? match[0] : (isCore?'actions':null);
+        var want = match ? match[0] : (isCore?'actions':pg);   // pg: the tab of an extra spell sheet
         Array.prototype.forEach.call(bar.children, function(b){ b.classList.toggle('active', b.getAttribute('data-tab')===want); });
       }
     }
@@ -22825,6 +22839,7 @@
     function wantUcs(){ return isUcs() && !document.documentElement.classList.contains('mobile'); }
     window._ucsSync = function(){ try{ if(window.__ucsPaper) return; if(wantUcs()) activate(); else deactivate(); }catch(e){} };
     window._ucsTabsSync = syncTabs;
+    document.addEventListener('change', function(e){ if(e.target && /^spellclass/.test(e.target.id || '')) syncTabs(); });   // the class in the name of a spell sheet tab
     function boot(){ try{ if(wantUcs()) activate(); }catch(e){} }
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot,0);
   })();
