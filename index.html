@@ -2952,7 +2952,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.213.0", date:"2026-12-28", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.214.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4248,11 +4248,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v718 (2026-12-28)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v719 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.213.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.214.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4260,6 +4260,9 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v719", semver:"2.214.0", items:[
+      "The items of a pack (an explorer's pack and each other pack) now go into the inventory with capital letters and with the name that the item list has: Backpack, Bedroll, Rope, Hempen (50 feet). Before, they went in as lowercase text. Rows that an earlier version added stay as they are.",
+      "A Backpack is now a container with no setup: drag an item onto it to put the item in it. Its contents keep their weight."]},
     {v:"v718", semver:"2.213.0", items:[
       "Fixed: in the Homebrew Studio, the Save creature button did nothing, and a click in the Saving throws field saved the creature. The button now saves, and the field is a normal field.",
       "Fixed: Escape in a value that you pin by hand (double-click on a calculated value) now drops what you typed. Before, it kept the typed value as the pinned value.",
@@ -16862,7 +16865,8 @@
   let hands = {main:"", off:""};    // the inventory names of the weapons in the main hand and the off hand (per character, see effHands)
   let userContainers = new Set();   // item names (lowercased) the user turned into containers via right-click — they nest items but, unlike a Bag of Holding, their contents STILL count toward weight
   function weightlessContainerSet(){ const s = new Set(); ((DATA && DATA.containers)||[]).forEach(n => s.add(String(n).toLowerCase())); const hi = hbActiveItems(); for(const lc in hi){ if(hi[lc].container) s.add(lc); else if(hi[lc].base) s.delete(lc); } return s; }   // Bag of Holding / Handy Haversack — contents weigh nothing
-  function containerSet(){ const s = weightlessContainerSet(); userContainers.forEach(n => s.add(n)); return s; }   // everything that can hold items (nesting)
+  const MUNDANE_CONTAINERS = new Set(["backpack"]);   // a container with no setup (2.214.0, Alex's request). Its contents keep their weight: it is not in weightlessContainerSet
+  function containerSet(){ const s = weightlessContainerSet(); MUNDANE_CONTAINERS.forEach(n => s.add(n)); userContainers.forEach(n => s.add(n)); return s; }   // everything that can hold items (nesting)
   function rowCont(i){ const el = $("invname-"+i); return (el && el.dataset.cont) || ""; }                    // which container this row is stored in
   function setRowCont(i, v){ const el = $("invname-"+i); if(el){ if(v) el.dataset.cont = v; else delete el.dataset.cont; } }
   function isContainerRow(i){ const nm = ($("invname-"+i).value||"").trim(); return !!nm && containerSet().has(nm.toLowerCase()); }
@@ -16944,7 +16948,7 @@
   let xeqCollapsed = new Set();        // xeq container names whose contents are collapsed
   function xeqRowCont(i){ const el = $("xeqname-"+i); return (el && el.dataset.cont) || ""; }
   function setXeqRowCont(i, v){ const el = $("xeqname-"+i); if(el){ if(v) el.dataset.cont = v; else delete el.dataset.cont; } }
-  function isXeqContainerRow(i){ const nm = ($("xeqname-"+i).value||"").trim(); return !!nm && xeqUserContainers.has(nm.toLowerCase()); }
+  function isXeqContainerRow(i){ const nm = ($("xeqname-"+i).value||"").trim(); return !!nm && (xeqUserContainers.has(nm.toLowerCase()) || MUNDANE_CONTAINERS.has(nm.toLowerCase())); }
   function toggleXeqContainer(i){ const nm = ($("xeqname-"+i).value||"").trim(); if(!nm) return; const lc = nm.toLowerCase(); if(xeqUserContainers.has(lc)) xeqUserContainers.delete(lc); else xeqUserContainers.add(lc); renderXeqContainers(); save(); }
   function presentXeqContainers(){ const seen = new Set(), out = []; for(let i=0;i<NXEQ;i++){ const nm = ($("xeqname-"+i).value||"").trim(); if(nm && xeqUserContainers.has(nm.toLowerCase()) && !seen.has(nm)){ seen.add(nm); out.push(nm); } } return out; }
   function renderXeqContainers(){
@@ -17758,6 +17762,16 @@
     for(const name in packs){ if(name.toLowerCase() === t) return packs[name]; }
     return null;
   }
+  // The contents of a pack come from the source data in lowercase, and some in another word order ("hempen rope (50 feet)").
+  // Give each the name that the item list has ("Rope, Hempen (50 feet)"), so its row gets the weight and the hover card.
+  // A content with no item in the list gets capital letters ("Little Bag of Sand").
+  function packItemName(name){
+    const raw = String(name||"").trim(), lc = raw.toLowerCase(), names = (DATA && DATA.itemNames) || [];
+    let hit = names.find(n => n.toLowerCase() === lc);
+    if(!hit) hit = names.find(n => { const m = /^([^,(]+), ([^(]+?)( \(.*\))?$/.exec(n); return !!m && (m[2] + " " + m[1] + (m[3] || "")).toLowerCase() === lc; });   // "Rope, Hempen (50 feet)" for "hempen rope (50 feet)"
+    if(hit) return hit;
+    return raw.replace(/\([^)]*\)|[A-Za-z][A-Za-z'’-]*/g, (w, at) => (w[0] === "(" || (at > 0 && /^(?:a|an|and|of|or|the)$/.test(w))) ? w : w[0].toUpperCase() + w.slice(1));
+  }
   function resolveEquipOption(optText, lineEl){  // chosen option text → list of concrete inventory entries
     let slot = 0;
     const rest = String(optText).replace(WEAPON_CAT_RE, (m, num) => {     // pull out weapon-category slots
@@ -17768,7 +17782,7 @@
     const entries = [];
     rest.split(/\s+and\s+|,/).map(s => s.replace(/^\s*(an?)\s+/i,"").trim()).filter(s => s && !/^or$/i.test(s)).forEach(s => {
       const pack = matchPack(s);                                        // packs → expand contents into rows
-      if(pack) pack.forEach(c => entries.push({name:c.name, qty:c.qty}));
+      if(pack) pack.forEach(c => entries.push({name:packItemName(c.name), qty:c.qty}));
       else normGearEntry(s).forEach(e => entries.push(e));
     });
     return entries;
@@ -20188,7 +20202,7 @@
       const invEl = e.target.closest('input[id^="invname-"]');
       if(!invEl || !(invEl.value||"").trim()) return;
       const i = +invEl.id.split("-").pop(), lc = (invEl.value||"").trim().toLowerCase();
-      if(weightlessContainerSet().has(lc)) return;   // magical containers are already containers
+      if(weightlessContainerSet().has(lc) || MUNDANE_CONTAINERS.has(lc)) return;   // magical containers and a backpack are already containers
       e.preventDefault();
       openCtxMenu(e.clientX, e.clientY, [{ label: userContainers.has(lc) ? "No longer a container" : "Make a container", fn: () => toggleUserContainer(i) }]);
     });

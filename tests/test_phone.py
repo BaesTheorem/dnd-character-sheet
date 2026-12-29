@@ -902,7 +902,10 @@ async def t_desk(pw):
         await b.close()
     new, old = snaps["new"], snaps["old"]
     keys = sorted(k for k in set(new["data"]) | set(old["data"]) if new["data"].get(k) != old["data"].get(k))
-    check("desk: the character that the builder makes is the same as in 2.200.0, field for field", len(new["data"]) > 100 and not keys, keys[:12])
+    # 2.214.0 gives the items of a pack the names of the item list ("backpack" is "Backpack" now). That is the one permitted difference.
+    packed = [k for k in keys if k.startswith("invname-") and str(new["data"].get(k, "")).lower() == str(old["data"].get(k, "")).lower() and str(new["data"][k])[:1].isupper()]
+    keys = [k for k in keys if k not in packed]
+    check("desk: the character that the builder makes is the same as in 2.200.0, field for field (pack items differ only in capital letters)", len(new["data"]) > 100 and not keys and len(packed) >= 8, [keys[:12], [(old["data"].get(k), new["data"].get(k)) for k in keys[:4]], len(packed)])
     moved = sorted(k for k in set(new["rects"]) | set(old["rects"]) if new["rects"].get(k) != old["rects"].get(k))
     check(f"desk: each of the {len(new['rects'])} elements with an id on the Core tab is where 2.200.0 has it, and the page is as high ({new['h']} px)", len(new["rects"]) > 100 and not moved and new["h"] == old["h"],
           [(k, old["rects"].get(k), new["rects"].get(k)) for k in moved[:6]] + [old["h"], new["h"]])
