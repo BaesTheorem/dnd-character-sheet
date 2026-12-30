@@ -3,9 +3,12 @@ start disabled for a new character, and the cut of a disabled book out of the me
 Usage: python3 tests/test_sources.py"""
 import asyncio
 import json
+import os
 import sys
+from pathlib import Path
 
 import test_choices as tc
+import test_named as tn
 from playwright.async_api import async_playwright
 
 STRIX = "Strixhaven: A Curriculum of Chaos"
@@ -13,6 +16,9 @@ COUNTS = """() => ({off: disabledBooks().size, rec: charSrcOff.length, races: DA
   owlin: DATA.races.filter(r => /Owlin/.test(r.name)).length, init: DATA.feats.filter(f => f.name === "Strixhaven Initiate").length, barbs: DATA.spells.filter(s => s.name === "Silvery Barbs").length, wiz: (DATA.classSpells.Wizard || []).filter(s => s.n === "Silvery Barbs").length,
   yeti: DATA.monsters.filter(m => m.name === "Yeti Tyke").length, classes: DATA.classes.length, subs: DATA.classes.reduce((a, c) => a + (c.subclasses || []).length, 0)})"""
 BOX = "(sel) => { const b = document.querySelector(sel); return b ? b.checked : null; }"
+
+def tn_data():
+    return Path(os.environ.get("FIVETOOLS_DATA") or Path.home() / "My Drive/5etools/data")
 
 async def main():
     check = tc.check
@@ -46,6 +52,8 @@ async def main():
         check("step 0: it lists each loaded book, with a check mark on each enabled one, and the Ancestral Weapons module", st["books"] == st["loaded"] and st["on"] == st["loaded"] - 35 and st["aw"], st)
         check("step 0: it has each optional rule: Encumbrance, the three item filters (all off, as in Settings) and each rule of Tasha's", st["opts"] == ["set-variant-enc=false", "set-renaissance=false", "set-modern=false", "set-futuristic=false"] and st["tce"] == st["rules"] > 10, st)
         check("step 0: Strixhaven has no check mark, in the step and in Settings", await ev(BOX, '#wiz-sources .csrc-book[data-book^="Strix"]') is False and await ev(BOX, '#char-sources .csrc-book[data-book^="Strix"]') is False)
+        call = "() => { const c = document.querySelector('.wiz-callout'), r = c.getBoundingClientRect(), l = $('wiz-sources').getBoundingClientRect(); return [c.innerText, r.height > 0 && r.bottom <= l.top && r.top >= 0]; }"
+        t = await ev(call); check("step 0: a notice above the list says that the defaults are enabled and where to customize them later", "usual defaults are already enabled" in t[0] and "Settings → Character Settings" in t[0] and t[1], t)
         await flip('#wiz-sources .csrc-book[data-book^="Strix"]', True); c1 = await ev(COUNTS)
         check("step 0: a check mark on Strixhaven puts its race, feat and spell in the lists, and the builder stays on the step", [c1["owlin"], c1["init"], c1["barbs"], c1["wiz"]] == [1, 1, 1, 1] and c1["off"] == 34 and await ev("() => wizOpen() && wizStep === -1"), c1)
         check("step 0: Settings shows the same check mark, and the saved character has the book enabled", await ev(BOX, '#char-sources .csrc-book[data-book^="Strix"]') is True and STRIX not in (await ev("() => collect()"))["disabledSources"])
@@ -80,11 +88,51 @@ async def main():
         check("who: a character that the builder made before this version keeps Strixhaven", c["owlin"] == 1 and c["off"] == 34 and STRIX not in await ev("() => charSrcOff"), c)
         await ev("() => openWizard()"); r = await ev("() => [wizStep, $('wiz-back').style.visibility]"); await page.locator("#wiz-back").click()
         check("who: an Edit opens at Race as before, and Back goes to the books and rules", r == [0, "visible"] and await ev("() => wizStep") == -1, r)
+        t = await ev(call); check("who: in an Edit the notice names the current sources, not the defaults", "current sources" in t[0] and "defaults" not in t[0] and "Settings → Character Settings" in t[0], t)
         blank = dict(d, created=False, disabledSources=sorted(shipped), srcDefRev=1)
         await ev("(d) => { $('wizard').classList.remove('open'); applyAll(d); openWizard(); }", blank); c = await ev(COUNTS)
         check("who: a new character whose player put the check mark back on Strixhaven keeps it after a load and a second visit to the builder", c["owlin"] == 1 and c["off"] == 34, c)
         old = dict(blank); old.pop("srcDefRev"); await ev("(d) => { $('wizard').classList.remove('open'); applyAll(d); }", old); ca = await ev(COUNTS); await ev("() => openWizard()"); c = await ev(COUNTS)
         check("who: a character with no class yet from before this version keeps the book at the load and gets the default when the builder opens, one time", ca["owlin"] == 1 and c["owlin"] == 0 and c["off"] == 35 and (await ev("() => collect()"))["srcDefRev"] == 1, [ca, c])
+        # ---- Tasha's off on a built character: its rule cards leave, the replaced features return, and the other way round
+        T = "Tasha's Cauldron of Everything"
+        await ev("() => { $('wizard').classList.remove('open'); }")
+        TOG = "async ([n, on]) => { await toggleBook(n, on); return $('status').textContent; }"
+        SEE = """() => ({names: featureBlocks().map(b => b.name), tce: featBlocksRaw().filter(b => /\\(TCE, /.test(b)).length, feat: $('features').value.split(/\\n\\n+/).sort().join('|'), gen: genFeatures.slice().sort().join('|'),
+          lim: [...Array(NLIMITED).keys()].map(i => $('lfname-' + i).value).filter(Boolean).sort()})"""
+        if not await ev("() => tashaEnabled()"): await ev(TOG, [T, True])
+        await ev("() => { tceOff = {}; }")
+        for cls, lvl, base, rule, row in (("Ranger", 10, ["Natural Explorer", "Favored Enemy", "Primeval Awareness", "Hide in Plain Sight"], ["Deft Explorer", "Favored Foe", "Primal Awareness", "Nature's Veil"], ["Favored Foe", "Nature's Veil"]),
+                                          ("Cleric", 8, [], ["Harness Divine Power", "Blessed Strikes"], ["Harness Divine Power"]), ("Barbarian", 7, [], ["Primal Knowledge", "Instinctive Pounce"], [])):
+            made = await ev(tn.BUILD, {"race": "Human", "cls": cls, "lvl": lvl, "tceOff": {}}); a = await ev(SEE)
+            msg = await ev(TOG, [T, False]); o = await ev(SEE); saved = await ev("() => [collect().genTce.length, collect().disabledSources.some(isTasha)]"); msg2 = await ev(TOG, [T, True]); z = await ev(SEE)
+            check(f"tasha, built {cls}: with the book on the sheet has the rule cards and not the features they replace", made["made"] and a["tce"] >= 2 and set(rule) <= set(a["names"]) and not set(base) & set(a["names"]) and set(row) <= set(a["lim"]), a)
+            check(f"tasha, built {cls}: with the book off no rule card or uses row stays, and each replaced feature is back", o["tce"] == 0 and not set(rule) & set(o["names"]) and set(base) <= set(o["names"]) and not set(row) & set(o["lim"]) and saved == [0, True] and "optional rules" in msg, [o["names"], o["lim"], saved, msg])
+            check(f"tasha, built {cls}: with the book on again Features, the build's record and the uses rows are as before", z["feat"] == a["feat"] and z["gen"] == a["gen"] and z["lim"] == a["lim"] and "optional rules" in msg2, [set(z["names"]) ^ set(a["names"]), a["lim"], z["lim"], msg2])
+        await ev(tn.BUILD, {"race": "Human", "cls": "Ranger", "lvl": 10, "tceOff": {"ranger-favored-foe": True}}); a = await ev(SEE); await ev(TOG, [T, False]); await ev(TOG, [T, True]); z = await ev(SEE)
+        check("tasha: a rule that the player set to off stays off through off and on", "Favored Foe" not in z["names"] and "Favored Enemy" in z["names"] and z["feat"] == a["feat"], z["names"])
+        # an Edit after the book went off: no card of a rule, no card two times, and the picks of the rules are gone
+        await ev(tn.BUILD, {"race": "Human", "cls": "Ranger", "lvl": 10, "tceOff": {}})
+        await ev("() => { openWizard(); wizClasses[0].classChoices = Object.assign({}, wizClasses[0].classChoices, {deftCanny: 'Survival'}); createCharacter(); }")
+        p0 = await ev("() => [$('ske-survival').checked, /Canny/.test($('features').value)]")
+        await ev(TOG, [T, False]); await ev("() => { openWizard(); createCharacter(); }"); r = await ev(SEE); p1 = await ev("() => [$('ske-survival').checked, /Canny|Primal Awareness spells/.test($('features').value)]")
+        check("tasha: an Edit with the book off writes no rule card and no card two times", r["tce"] == 0 and len(r["feat"].split("|")) == len(set(r["feat"].split("|"))) and "Favored Enemy" in r["names"], r["names"])
+        check("tasha: the skill and the cards that a pick of a rule gave are gone after that Edit", p0 == [True, True] and p1 == [False, False], [p0, p1])
+        await ev(TOG, [T, True]); await ev(tn.BUILD, {"race": "Human", "cls": "Barbarian", "lvl": 3, "tceOff": {}})
+        await ev("() => { openWizard(); wizClasses[0].classChoices = Object.assign({}, wizClasses[0].classChoices, {primalKnowledge3: 'Nature'}); createCharacter(); }"); p0 = await ev("() => $('skp-nature').checked")
+        await ev("() => { openWizard(); createCharacter(); }"); again = await ev("() => $('skp-nature').checked"); await ev(TOG, [T, False]); await ev("() => { openWizard(); createCharacter(); }"); p1 = await ev("() => $('skp-nature').checked")
+        check("tasha: a Primal Knowledge skill stays through an Edit with the rule on and goes with the rule off", [p0, again, p1] == [True, True, False], [p0, again, p1])
+        # a character that an older build saved with the book off and the cards still there
+        await ev(TOG, [T, True]); await ev(tn.BUILD, {"race": "Human", "cls": "Ranger", "lvl": 10, "tceOff": {}}); d = await ev("() => collect()"); d["disabledSources"].append(T)
+        await ev("(d) => applyAll(d)", d); r = await ev(SEE); check("tasha: a character saved with the book off and its rule cards still there is corrected at the load", r["tce"] == 0 and "Favored Enemy" in r["names"], r["names"])
+        # the options that the book adds to the lists of a class
+        OPT = """() => ({fs: ['Fighter', 'Paladin', 'Ranger'].map(c => fsOptionsFor(c)), of: ['Invocation', 'Metamagic', 'Maneuver', 'Rune', 'Arcane Shot'].map(t => optfeatList(t).map(o => o.name))})"""
+        off = await ev(OPT); await ev("() => { optFeats = [{type: 'Maneuver', name: 'Ambush'}]; }"); kept = await ev("() => [optfeatList('Maneuver').some(o => o.name === 'Ambush'), fsOptionsFor('Fighter', 'Interception').includes('Interception')]")
+        await ev("() => { optFeats = []; }"); await ev(TOG, [T, True]); on = await ev(OPT)   # the oracle: the book of each option in the 5etools file
+        full = json.loads((tn_data() / "optionalfeatures.json").read_text())["optionalfeature"]; tce = {f["name"] for f in full if f["source"] == "TCE"}; other = {f["name"] for f in full if f["source"] in ("PHB", "XGE")}
+        gone = {n for k in ("fs", "of") for x, y in zip(on[k], off[k], strict=True) for n in x if n not in y}; left = {n for k in ("fs", "of") for i, y in enumerate(off[k]) for n in y if not (k == "of" and i == 3)}
+        check("tasha: with the book off the fighting styles, invocations, metamagic and maneuvers of the book are not offered, and each other option is (oracle: optionalfeatures.json)", len(gone) > 15 and gone <= tce and not left & (tce - other) and off["of"][3] == on["of"][3], [sorted(gone - tce), sorted(left & (tce - other))])
+        check("tasha: an option that the character took already stays in the list, so the player can remove it", kept == [True, True], kept)
         check("no script error", page.errs == [], page.errs)
         await b.close()
     print("\n" + ("ALL PASS" if not tc.fails else f"{len(tc.fails)} FAILED"))

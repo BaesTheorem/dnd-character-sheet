@@ -800,6 +800,9 @@
   .set-body{padding:0 4px 14px 21px}
   .set-sub{font-size:12px; font-weight:700; color:var(--ink); margin:16px 0 4px; padding-top:10px; border-top:1px solid var(--line)}
   .set-sub.first{margin-top:4px; padding-top:0; border-top:none}
+  .wiz-callout{border:1px solid var(--line); border-left:4px solid var(--accent); background:var(--field); color:var(--ink); padding:12px 16px; font-size:14px; line-height:1.5}
+  .wiz-callout > *{display:block}
+  .wiz-callout > strong{font-size:17px; line-height:1.35; margin-bottom:4px}
   .set-warn{border:1px solid #fed7aa; background:#fff7ed; color:var(--ink); padding:6px 8px; font-size:12px; margin:0 0 10px}
   body.dark .set-warn{border-color:rgba(251,191,36,.4); background:rgba(251,146,60,.12)}
   /* Version history rows. The two either side of a level-up are the point of the feature, so they carry
@@ -2967,7 +2970,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.221.1", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.222.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -3893,7 +3896,8 @@
       </div>
       <div class="modal-body">
         <div class="wiz-step" data-step="-1" hidden="">
-          <p class="wiz-hint" style="margin-top:0">Select the books and the optional rules of <strong>this character</strong> before you build it. The races, classes, feats, spells and items of the steps that follow come from the books that have a check mark. You can change each of these later in Settings, Character Settings.</p>
+          <div class="wiz-callout"><strong id="wiz-src-lead">All the usual defaults are already enabled.</strong><span>You can always customize the enabled sources later in <b>Settings → Character Settings</b>.</span></div>
+          <p class="wiz-hint">The races, classes, feats, spells and items of the steps that follow come from the books that have a check mark. These lists are for <strong>this character</strong> only.</p>
           <label class="lbl" style="display:block; margin:10px 0 6px">Sourcebooks</label>
           <div id="wiz-sources" class="char-sources" style="max-height:38vh; overflow:auto; border:1px solid var(--line); padding:0 10px 6px"></div>
           <label class="lbl" style="display:block; margin:18px 0 6px; border-top:1px solid var(--line); padding-top:14px">Optional rules</label>
@@ -4278,11 +4282,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v727 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v728 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.221.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.222.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4290,6 +4294,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v728", semver:"2.222.0", items:[
+      "Step 0 of the builder now says at the top that the usual defaults are already enabled, so you can select Next, and that you can customize the enabled sources later in Settings, Character Settings.",
+      "With Tasha's Cauldron of Everything disabled, all of its optional rules are now off in each place. On a built character, the cards of those rules leave Features as soon as you clear the check mark, and the features that they replaced (for example, Favored Enemy for Favored Foe) come back. The builder and the Features tab no longer offer the fighting styles, invocations, metamagic options and maneuvers of the book. An option that you took already stays until you remove it. Enable the book again and the rules come back as you had them.",
+      "Race, skill and spell picks that a rule of Tasha's gave change when you open Edit Character. Fixed there: the skill of Deft Explorer or Primal Knowledge stayed ticked after an Edit with the rule off. (A character built before this version keeps the tick: clear it by hand.)"]},
     {v:"v727", semver:"2.221.1", items:[
       "The Infusions card on the Features tab now shows from artificer level 2, the level that gives Infuse Item. Before, a 1st-level artificer had the card with nothing to choose. If a character below that level already knows an infusion, the card stays, so that you can remove it.",
       "Fixed: with a multiclass typed by hand in the Class & Level box (Wizard 5 / Artificer 1), the infusion limits used the total level. They now use the artificer level."]},
@@ -7383,10 +7391,12 @@
     if(!DATA || !DATA._meta) return;
     srcOffRecord(name, enabled);   // the choice belongs to the ACTIVE character (Settings → Character Settings → Enabled sources)
     const prev = (DATA._meta.disabled || []).slice();
+    const tashaNote = isTasha(name) ? (enabled ? " with its optional rules" : " with all of its optional rules") + (characterCreated && !wizardOpen() ? ". Open Edit Character to update race, skill and spell picks" : "") : "";
     const set = new Set(prev); if(enabled) set.delete(name); else set.add(name);
     DATA._meta.disabled = Array.from(set);
+    if(isTasha(name) && syncTashaRules(enabled)) save();
     if(hasAllRaw()){ rebuildFromSources(); bakeSourceData(); refreshAfterData(); persistSources();
-      flashStatus(enabled ? name+" shown" : name+" hidden"); return;
+      flashStatus((enabled ? name+" shown" : name+" hidden") + tashaNote, tashaNote ? 6000 : undefined); return;
     }
     // Partial per-book data (the shipped file bakes raw for most but not all books, so this is the COMMON case):
     // apply the choice instantly WITHOUT a full rebuild — rebuilding would drop the no-raw books' content (the
@@ -7397,7 +7407,7 @@
     if(enabled && DATA._meta.raw && DATA._meta.raw[name]){ mergeBook(DATA, DATA._meta.raw[name], name); resolveSubraces(DATA); _spellIndex = null; }
     if(!enabled) pruneDisabledBooks([name]);
     bakeSourceData(); refreshAfterData(); persistSources();
-    flashStatus(enabled ? name+" shown" : name+" hidden");
+    flashStatus((enabled ? name+" shown" : name+" hidden") + tashaNote, tashaNote ? 6000 : undefined);
   }
 
   // ===== Per-character source enablement =====
@@ -13231,6 +13241,7 @@
     const told = [];   // what the repairs below tell the player, as one notice
     { const t = migrateOldGrantText();   // text that an older build left: "Other" and "choose 1 (…)" on the Languages line, a subclass card with no text, a feat's "choose" lines
       if(t !== false){ compute(); save(); told.push(...t); } }
+    if([...disabledBooks()].some(isTasha) && genTce.length && syncTashaRules(false)){ compute(); save(); }   // a character saved with the book off and its rule cards still in Features (before 2.222.0)
     if(migrateBgExtras()){ compute(); save(); }   // the other blocks of the background (Fey Mark, Harrowing Event), for a character an older build made
     { const t = migrateRaceLanguages();   // Common and the language pick of a race of the newer format (a tabaxi, a fairy), for a character an older build made
       if(t !== false){ compute(); save(); told.push(...t); } }
@@ -14929,7 +14940,7 @@
         if(v) out.push({cls:"wiz-pend-opt", i, label:`${w.sub}: ${g.label}`, value:v, options:g.options, attrs:` data-group="${esc(g.label)}"`}); });
       const sg = sub && subSpellGroup(w), pick = sg && subSpellPick(w);
       if(pick) out.push({cls:"wiz-pend-opt", i, label:`${w.sub}: ${sg.label}`, value:pick, options:Object.keys(sg.groups), attrs:` data-group="${esc(sg.label)}"`});
-      (w.fightingStyles||[]).forEach((v,k) => { if(v) out.push({cls:"wiz-pend-fs", i, label:`${w.name}: Fighting Style`, value:v, options:fsOptionsFor(w.name), attrs:` data-slot="${k}"`}); });
+      (w.fightingStyles||[]).forEach((v,k) => { if(v) out.push({cls:"wiz-pend-fs", i, label:`${w.name}: Fighting Style`, value:v, options:fsOptionsFor(w.name, v), attrs:` data-slot="${k}"`}); });
       rangerChoicesFor(w).concat(pactChoicesFor(w)).forEach(ch => { const v = (w.classChoices||{})[ch.id];   // not the skill picks: a change there does not take the first skill back
         if(v && (ch.kind === "feature" || ch.kind === "note")) out.push({cls:"wiz-pend-cc", i, label:`${w.name}: ${ch.prompt.replace(/^choose /i, "")}`, value:v, options:ch.options, attrs:` data-id="${esc(ch.id)}"`}); });
       fcRows(w).forEach(r => { if(!r.kind) return;                                           // picks of the class-feature table (createCharacter takes back what the last pick ticked)
@@ -15795,7 +15806,9 @@
   const _ofUpOpen = new Set();   // lc names whose description is expanded; module-level so a take/drop re-render keeps them open
   function optfeatText(n){ const d = DATA && DATA.optionalFeatures; return (d && d[n]) || ""; }   // de-baked rules text from the DATA layer (baked into #source-data, loadable from a 5etools server) — strip-ready
   function _withOFText(o){ if(!o) return o; const t = optfeatText(o.name); return t ? {...o, text:t} : o; }   // prefer DATA text; fall back to any baked const text
-  function optfeatList(type){ return OPTIONAL_FEATURES.filter(o => o.type === type).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(_withOFText); }
+  // Tasha's options go out of the list with the book. A taken one stays, so that the player can remove it. Runes stay: they belong to the Rune Knight, and a subclass stays with its class.
+  function optfeatOffered(o){ return o.src !== "TCE" || o.type === "Rune" || tashaEnabled() || optFeats.some(x => x.type === o.type && x.name === o.name); }
+  function optfeatList(type){ return OPTIONAL_FEATURES.filter(o => o.type === type && optfeatOffered(o)).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(_withOFText); }
   function optfeatClassLevel(name){ const s=($("classlevel")||{}).value||""; const m=s.match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\D*(\\d+)","i")); return m?parseInt(m[1],10):0; }
   function optfeatHasSub(name){
     try{ const live = (wizardOpen() && wizClasses.length) ? wizClasses : charClasses;   // the builder's own list while it is open
@@ -16539,6 +16552,7 @@
   }
   function renderWizSources(){   // step "0 Sources": the same lists and switches as Settings, Character Settings. One set of handlers serves both places.
     renderCharSourceToggles(); renderTceToggles();
+    $("wiz-src-lead").textContent = characterCreated ? "These are the current sources and rules of this character." : "All the usual defaults are already enabled. Select Next to use them.";   // an Edit can hold the player's own selection, so it must not say "defaults"
     document.querySelectorAll("#wizard .wiz-opt").forEach(cb => { const o = $(cb.dataset.for); if(o) cb.checked = o.checked; });
   }
   function markCharacterCreated(){ const b = $("btn-create"); if(b) b.textContent = characterCreated ? "Edit Character" : "Create Character"; }
@@ -18830,7 +18844,8 @@
     Paladin:["Defense","Dueling","Great Weapon Fighting","Protection","Blind Fighting","Interception","Blessed Warrior"],
     Ranger:["Archery","Defense","Dueling","Two-Weapon Fighting","Blind Fighting","Druidic Warrior","Thrown Weapon Fighting"]
   };
-  function fsOptionsFor(cls){ return FS_BY_CLASS[cls] || []; }
+  const FS_TASHA = new Set(["Blind Fighting","Interception","Superior Technique","Thrown Weapon Fighting","Unarmed Fighting","Blessed Warrior","Druidic Warrior"]);   // the styles that Tasha's Cauldron adds: offered only with the book enabled
+  function fsOptionsFor(cls, keep){ const t = tashaEnabled(); return (FS_BY_CLASS[cls] || []).filter(n => t || !FS_TASHA.has(n) || n === keep); }   // keep = a style that is taken already stays in its own list
   // How many Fighting Style picks a class build is owed: base "Fighting Style" features at/below level,
   // plus a subclass "Additional Fighting Style" (Champion). Only classes in FS_BY_CLASS surface a picker.
   function fsPicksDue(w){
@@ -19208,11 +19223,28 @@
     });
     autoGrow(t);
   }
+  const isTasha = n => String(n).toLowerCase() === "tasha's cauldron of everything";
+  // The book follows its check mark on a built character too: off takes back the rule cards that the build wrote and
+  // returns the base features that they replaced, on writes the cards of the enabled rules again. A pick that a rule
+  // gave (ability scores, languages, a skill, a spell) changes only in Edit Character. With the builder open there is
+  // nothing to do: its build writes the cards. Returns true when the Features text changed.
+  function syncTashaRules(on){
+    if(!characterCreated || wizardOpen()) return false;
+    const t = $("features"), was = t.value;
+    const had = new Set(genTce), back = genTceRemoved.filter(b => !_splitBlocks(t.value).includes(b));
+    TCE_RULES.forEach(r => { if(r.lim && genTce.some(b => b.startsWith(r.label + " (TCE"))){ const i = lfIndexByName(r.lim.label); if(i >= 0) clearLfRow(i); } });
+    _removeBlocks("features", genTce);
+    if(back.length) t.value = (t.value.trim() ? t.value + "\n\n" : "") + back.join("\n\n");
+    genFeatures = genFeatures.filter(b => !had.has(b)).concat(back); genTce = []; genTceRemoved = [];
+    if(on){ applyTceClassFeatures(); const gone = new Set(genTceRemoved); genFeatures = genFeatures.filter(b => !gone.has(b)).concat(genTce); }
+    autoGrow(t);
+    return t.value !== was;
+  }
   function renderTceToggles(){   // Settings → Tasha's: one checkbox per optional rule, grouped (hidden when Tasha's is off)
     const enabled = tashaEnabled();
     document.querySelectorAll("#tce-allbtns, .tce-allbtns").forEach(b => { b.style.display = enabled ? "" : "none"; });
     const put = h => [$("tce-toggles"), $("wiz-tce")].forEach(b => { if(b) b.innerHTML = h; });   // Settings and step "0 Sources" of the builder
-    if(!enabled){ put(`<p class="wiz-hint" style="margin:6px 0">Tasha\u2019s Cauldron of Everything is turned off (or not loaded). Enable it under <strong>Settings \u2192 Source books</strong> to use its optional rules.</p>`); return; }
+    if(!enabled){ put(`<p class="wiz-hint" style="margin:6px 0">Tasha\u2019s Cauldron of Everything is not enabled for this character, so all of its optional rules are off. Enable the book in the list of sources to use them.</p>`); return; }
     let html = "", group = "";
     TCE_RULES.forEach(r => {
       if(r.group !== group){ group = r.group; html += `<div class="lbl" style="margin:14px 0 4px; border-top:1px solid var(--line); padding-top:10px">${esc(group)}</div>`; }
@@ -19669,7 +19701,7 @@
           if(ch.id === "favoredEnemy")        featLines.push(`Favored Enemy: ${pick} (${w.name} 1). You also learn one language your favored enemy speaks.`);
           else if(ch.id === "favoredTerrain") featLines.push(`Natural Explorer: ${pick} (${w.name} 1) — your favored terrain.`);
           else if(ch.id === "deftCanny"){ const key = SKILL_KEY[pick.toLowerCase()];   // Canny: Expertise in the chosen skill (proficiency + expertise)
-            if(key){ const pb = $("skp-"+key), ex = $("ske-"+key); if(pb) pb.checked = true; if(ex) ex.checked = true; }
+            if(key){ fcTick("skp-"+key); fcTick("ske-"+key); }   /* recorded, so an Edit with the rule off takes the ticks back */
             featLines.push(`Deft Explorer — Canny: Expertise in ${pick}, and you learn two languages of your choice (${w.name} 1).`); }
         });
         pactChoicesFor(w).forEach(ch => {                                           // Warlock Pact Boon → a Features line with the chosen boon's rules
@@ -19679,7 +19711,7 @@
         barbarianChoicesFor(w).forEach(ch => {                                      // Primal Knowledge (TCE): tick the chosen skill's proficiency
           const pick = (w.classChoices||{})[ch.id]; if(!pick) return;
           const key = SKILL_KEY[pick.toLowerCase()];
-          if(key){ const pb = $("skp-"+key); if(pb) pb.checked = true; }
+          if(key) fcTick("skp-"+key);   // recorded, so an Edit with the rule off takes the tick back
           featLines.push(`Primal Knowledge skill: ${pick} (${w.name} ${ch.level}).`);
         });
         const fcWeapons = {}, fcJoined = {};
