@@ -2970,7 +2970,7 @@
        page works while the rest of the file is still downloading. The main script joins in later through
        landingReady() and landingLeft(). */
     try{ (function(){
-      var LP = { semver:"2.222.0", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+      var LP = { semver:"2.222.1", date:"2026-12-29", mb:20 };   /* @LP_STAMP@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
       var de = document.documentElement, box = document.getElementById("landing");
       if(!box || !de.classList.contains("landing")) return;
       function all(sel, fn){ Array.prototype.forEach.call(box.querySelectorAll(sel), fn); }
@@ -4282,11 +4282,11 @@
   const BASE_KEY = _EMBEDDED ? ("dnd-sheet-file-" + _hashStr(_EMBEDDED))
                  : _TPL_ID  ? ("dnd-sheet-file-" + _hashStr("tpl:" + _TPL_ID))
                  :            "dnd-sheet-2014-v1";
-  const APP_VERSION = "v728 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_VERSION = "v729 (2026-12-29)";  /* @APP_VERSION@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   // Human-facing Semantic Version (MAJOR.MINOR.PATCH), curated in the VERSION file and stamped here at commit
   // time. APP_VERSION above stays the monotonic build id used for all update *comparison* (so old builds keep
   // detecting new ones); APP_SEMVER is what we *show* people. Like iOS's short-version + build-number pair.
-  const APP_SEMVER = "2.222.0";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
+  const APP_SEMVER = "2.222.1";  /* @APP_SEMVER@ stamped at commit time by .githooks/pre-commit; do not hand-edit */
   function appLabel(){ return (APP_SEMVER && APP_SEMVER !== "0.0.0") ? APP_SEMVER : APP_VERSION.split(" ")[0]; }   // what to SHOW users (SemVer, else build id)
   // Changelog shown in the welcome guide (which reappears after each update). When you make a user-facing
   // change, add its bullet(s) to the TOP entry, giving its v an Unreleased tag if there isn't one yet.
@@ -4294,6 +4294,10 @@
   // time — the same N it stamps into APP_VERSION — so every release's notes get the right version with no
   // hand-editing. Keep a top Unreleased entry between releases so there's always somewhere to jot.
   const CHANGELOG = [
+    {v:"v729", semver:"2.222.1", items:[
+      "The ability score part of Tasha's Customizing Your Origin now follows its check mark, and the check mark of the book, on a built character. With the rule off, the increases go where the race puts them. With the rule on again, your own placement comes back. Before, a customized placement stayed on the sheet.",
+      "Fixed: a skill that you selected with Tasha's custom proficiencies stayed ticked after an Edit with the rule off.",
+      "Fixed: a change to a book in step 0 of the builder cleared the race and the background that you had selected. They now stay, unless you disable their own book."]},
     {v:"v728", semver:"2.222.0", items:[
       "Step 0 of the builder now says at the top that the usual defaults are already enabled, so you can select Next, and that you can customize the enabled sources later in Settings, Character Settings.",
       "With Tasha's Cauldron of Everything disabled, all of its optional rules are now off in each place. On a built character, the cards of those rules leave Features as soon as you clear the check mark, and the features that they replaced (for example, Favored Enemy for Favored Foe) come back. The builder and the Features tab no longer offer the fighting styles, invocations, metamagic options and maneuvers of the book. An option that you took already stays until you remove it. Enable the book again and the rules come back as you had them.",
@@ -7391,10 +7395,10 @@
     if(!DATA || !DATA._meta) return;
     srcOffRecord(name, enabled);   // the choice belongs to the ACTIVE character (Settings → Character Settings → Enabled sources)
     const prev = (DATA._meta.disabled || []).slice();
-    const tashaNote = isTasha(name) ? (enabled ? " with its optional rules" : " with all of its optional rules") + (characterCreated && !wizardOpen() ? ". Open Edit Character to update race, skill and spell picks" : "") : "";
+    const tashaNote = isTasha(name) ? (enabled ? " with its optional rules" : " with all of its optional rules") + (characterCreated && !wizardOpen() ? ". Open Edit Character to update languages, skills and spells" : "") : "";
     const set = new Set(prev); if(enabled) set.delete(name); else set.add(name);
     DATA._meta.disabled = Array.from(set);
-    if(isTasha(name) && syncTashaRules(enabled)) save();
+    if(isTasha(name)){ const a = syncTashaRules(enabled), b = syncTashaOrigin(); if(a || b) save(); }
     if(hasAllRaw()){ rebuildFromSources(); bakeSourceData(); refreshAfterData(); persistSources();
       flashStatus((enabled ? name+" shown" : name+" hidden") + tashaNote, tashaNote ? 6000 : undefined); return;
     }
@@ -12994,6 +12998,7 @@
     data.skillPicks = charSkillPicks;
     data.charRaceChoices = charRaceChoices;
     data.langDue = charLangDue;
+    if(tashaOrigin) data.tashaOrigin = tashaOrigin;
     data.tceOff = tceOff; data.genTce = genTce; data.genTceRemoved = genTceRemoved;   // Tasha's optional-rule prefs + the feature blocks they added/replaced
     data.genFeatures = genFeatures; data.genProf = genProf; data.genDefenses = genDefenses; data.genSpells = genSpells; data.genFeatSpells = genFeatSpells;
     data.genTicks = genTicks; data.genLangs = genLangs; data.genFcSpells = genFcSpells; data.genOrigLangs = genOrigLangs; data.genRaceFeatures = genRaceFeatures;
@@ -13117,6 +13122,7 @@
     { const sp = data && data.skillPicks; charSkillPicks = (sp && typeof sp === "object" && typeof sp.sig === "string" && Array.isArray(sp.picks)) ? sp : null; }
     charRaceChoices = (data && data.charRaceChoices && typeof data.charRaceChoices === "object") ? data.charRaceChoices : null;
     tceOff = (data && data.tceOff && typeof data.tceOff === "object") ? data.tceOff : {};
+    { const o = data && data.tashaOrigin; tashaOrigin = (o && typeof o === "object" && o.racial && o.std) ? o : null; }
     genTce = (data && Array.isArray(data.genTce)) ? data.genTce : [];
     genTceRemoved = (data && Array.isArray(data.genTceRemoved)) ? data.genTceRemoved : [];
     genFeatures = (data && Array.isArray(data.genFeatures)) ? data.genFeatures : [];
@@ -14382,9 +14388,11 @@
     const btn = $("btn-create");
     if(!DATA){ if(btn){ btn.disabled=true; btn.title="Import sourcebook data to enable character creation"; } return; }
     if(btn){ btn.disabled=false; btn.title=""; }
+    const wasRace = $("wiz-race").value, wasBg = $("wiz-bg").value;   // a book toggled in step "0 Sources" fills both lists again: the selection stays while its book is enabled
     $("wiz-race").innerHTML  = `<option value="">—</option>` + byName(DATA.races).map(r=>optTag(r.name,optLabel(r))).join("");
     const bgList = byName(DATA.backgrounds), bgSorted = bgList.filter(b => b.name === "Custom Background").concat(bgList.filter(b => b.name !== "Custom Background"));   // Custom Background pinned to the top, the rest alphabetical
     $("wiz-bg").innerHTML    = `<option value="">—</option>` + bgSorted.map(b=>optTag(b.name,optLabel(b))).join("");
+    [["wiz-race", wasRace], ["wiz-bg", wasBg]].forEach(([id, v]) => { const el = $(id); if(v && [...el.options].some(o => o.value === v)) el.value = v; });
     renderClassList();
   }
   function populateArmor(){
@@ -19240,6 +19248,34 @@
     autoGrow(t);
     return t.value !== was;
   }
+  // "Customizing Your Origin", ability scores: a character that exists already gets the increases of its race where the
+  // race puts them when the rule goes off, and its own placement again when the rule comes back. tashaOrigin holds that
+  // placement (saved). A "choose" increase of the race (Half-Elf) keeps a pick that the race permits. A race with no
+  // fixed scores (the lineage format) places them freely by its own rule, so nothing changes. Returns true on a change.
+  let tashaOrigin = null;   // {race, racial: the placement by the rule, std: what the race gives}
+  function raceStandardScores(r, old){
+    const std = zeroAb(), used = new Set(); let open = 0;
+    (r.ability || []).forEach(b => Object.entries(b || {}).forEach(([k, v]) => { if(ABKEYS.includes(k) && typeof v === "number"){ std[k] += v; used.add(k); } }));
+    (r.ability || []).forEach(b => { const c = b && b.choose; if(!c) return; const from = (c.from && c.from.length) ? c.from : ABKEYS, amt = c.amount || 1;
+      for(let i = 0; i < (c.count || 1); i++){ const k = from.find(k => !used.has(k) && (old[k] || 0) === amt); if(k){ std[k] += amt; used.add(k); } else open++; } });
+    return {std, open};
+  }
+  function syncTashaOrigin(){
+    if(!characterCreated) return false;
+    const name = wizardOpen() ? $("wiz-race").value : $("race").value, src = (wizardOpen() ? $("wiz-race").dataset.src : $("race-src").value) || "", r = name && DATA && resolveEnt(DATA.races, name, src);
+    if(!r || !(r.ability || []).length) return false;
+    const same = (a, b) => ABKEYS.every(k => (a[k] || 0) === (b[k] || 0)), now = bonusVals.racial;
+    if(tceOn("origin-asi")){
+      const o = tashaOrigin; tashaOrigin = null;
+      if(!o || o.race !== name || !same(now, o.std)) return false;   // another race, or scores that the player changed since then
+      bonusVals.racial = Object.assign(zeroAb(), o.racial);
+    } else {
+      const {std} = raceStandardScores(r, now); if(same(now, std)) return false;
+      tashaOrigin = {race:name, racial:Object.assign({}, now), std}; bonusVals.racial = Object.assign({}, std);
+    }
+    if(wizDraft && wizDraft.race) wizDraft.race.abil = [];   // the Race step reads its picks from the scores again
+    renderHoodControls(); return true;
+  }
   function renderTceToggles(){   // Settings → Tasha's: one checkbox per optional rule, grouped (hidden when Tasha's is off)
     const enabled = tashaEnabled();
     document.querySelectorAll("#tce-allbtns, .tce-allbtns").forEach(b => { b.style.display = enabled ? "" : "none"; });
@@ -19642,6 +19678,8 @@
         const useDv = (document.querySelector('input[name="rc-skilldv"]:checked')||{}).value === "darkvision";
         if(useDv) opts.darkvision = rObj.darkvision || 60; else opts.skill = ($("rc-skill")||{}).value || "";
       }
+      if(editing && charRaceChoices){ const key = s => SKILL_KEY[String(s).toLowerCase()] || s, now = new Set(profSkills.map(key)), other = new Set(((charSkillPicks||{}).picks||[]).concat(asiChoices.flatMap(s => s.featSkills||[])).map(key));   // a skill that the last build placed with Tasha's rule and this one does not: its tick goes, unless the class or a feat gives it too (the background ticks its own again below)
+        (charRaceChoices.profSkills||[]).filter(Boolean).map(key).forEach(k => { const b = $("skp-"+k); if(b && !now.has(k) && !other.has(k)) b.checked = false; }); }
       charRaceChoices = { languages: [...document.querySelectorAll(".rc-lang")].map(s => s.value), profSkills: profSkills.slice(), chosenSkills: chosenSkills.slice(),   // remember the race's "your choice" sub-picks so Edit can show them again. The languages keep their places: an empty one is a picker left empty
         skillDv: (rObj && rObj.variableSkillDarkvision) ? ((document.querySelector('input[name="rc-skilldv"]:checked')||{}).value || "skill") : null,
         skill: opts.skill || "", ancestry, tools: opts.tools.slice() };
@@ -20763,14 +20801,14 @@
     $("set-modern").addEventListener("change", e => { showModern = e.target.checked; save(); });
     $("set-renaissance").addEventListener("change", e => { showRenaissance = e.target.checked; save(); });
     const tceChange = e => { const cb = e.target.closest(".tce-cb"); if(!cb) return;
-      if(cb.checked) delete tceOff[cb.dataset.id]; else tceOff[cb.dataset.id] = true; save();
+      if(cb.checked) delete tceOff[cb.dataset.id]; else tceOff[cb.dataset.id] = true; if(syncTashaOrigin()) compute(); save();
       document.querySelectorAll('.tce-cb[data-id="' + cb.dataset.id + '"]').forEach(o => { o.checked = cb.checked; });   // the copy of the other place
       flashStatus((characterCreated && !wizOpen()) ? "Saved — re-open Edit Character to apply" : "Saved"); };
     $("tce-toggles").addEventListener("change", tceChange); $("wiz-tce").addEventListener("change", tceChange);
-    $("wizard").addEventListener("click", e => { if(e.target.closest(".tce-all-on")){ tceOff = {}; save(); renderTceToggles(); flashStatus("All Tasha's rules on"); } else if(e.target.closest(".tce-all-off")){ TCE_RULES.forEach(r => tceOff[r.id] = true); save(); renderTceToggles(); flashStatus("All Tasha's rules off"); } });
+    $("wizard").addEventListener("click", e => { if(e.target.closest(".tce-all-on")){ tceOff = {}; if(syncTashaOrigin()) compute(); save(); renderTceToggles(); flashStatus("All Tasha's rules on"); } else if(e.target.closest(".tce-all-off")){ TCE_RULES.forEach(r => tceOff[r.id] = true); if(syncTashaOrigin()) compute(); save(); renderTceToggles(); flashStatus("All Tasha's rules off"); } });
     $("wizard").addEventListener("change", e => { const cb = e.target.closest(".wiz-opt"); if(!cb) return; const o = $(cb.dataset.for); if(o){ o.checked = cb.checked; o.dispatchEvent(new Event("change", {bubbles:true})); } });   // the option of Settings holds the value: step "0 Sources" sets it there
-    $("tce-all-on").addEventListener("click", ()=>{ tceOff = {}; save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules on — re-open Edit Character to apply" : "All Tasha's rules on"); });
-    $("tce-all-off").addEventListener("click", ()=>{ TCE_RULES.forEach(r => tceOff[r.id] = true); save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules off — re-open Edit Character to apply" : "All Tasha's rules off"); });
+    $("tce-all-on").addEventListener("click", ()=>{ tceOff = {}; if(syncTashaOrigin()) compute(); save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules on — re-open Edit Character to apply" : "All Tasha's rules on"); });
+    $("tce-all-off").addEventListener("click", ()=>{ TCE_RULES.forEach(r => tceOff[r.id] = true); if(syncTashaOrigin()) compute(); save(); renderTceToggles(); flashStatus(characterCreated ? "All Tasha's rules off — re-open Edit Character to apply" : "All Tasha's rules off"); });
     $("btn-loadbook").addEventListener("click", loadBookFromServer);
     $("btn-loadall").addEventListener("click", loadAllBooks);
     $("btn-reload-all").addEventListener("click", ()=> reloadAllBooks(false));

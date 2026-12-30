@@ -125,6 +125,32 @@ async def main():
         # a character that an older build saved with the book off and the cards still there
         await ev(TOG, [T, True]); await ev(tn.BUILD, {"race": "Human", "cls": "Ranger", "lvl": 10, "tceOff": {}}); d = await ev("() => collect()"); d["disabledSources"].append(T)
         await ev("(d) => applyAll(d)", d); r = await ev(SEE); check("tasha: a character saved with the book off and its rule cards still there is corrected at the load", r["tce"] == 0 and "Favored Enemy" in r["names"], r["names"])
+        # Customizing Your Origin: a new build, a built character, the switch of the one rule, and an Edit
+        await ev(TOG, [T, True])
+        ORIG = """([race, abil, prof, lang]) => { characterCreated = false; charClasses = []; charRaceChoices = null; tashaOrigin = null; asiChoices = []; tceOff = {}; genFeatures = []; genProf = []; genTicks = []; charSkillPicks = null;
+          ['features', 'proficiencies', 'classlevel', 'race', 'background'].forEach(id => { $(id).value = ''; });
+          openWizard(); const rs = $('wiz-race'); rs.value = race; rs.dataset.src = ''; renderRaceList(); raceHint(); wizStep = 0; renderWizStep();
+          const put = (sel, vals) => document.querySelectorAll(sel).forEach((s, i) => { if(vals[i]){ s.value = vals[i]; s.dispatchEvent(new Event('change', {bubbles: true})); } });
+          put('.rc-abil', abil); put('.rc-prof', prof); put('.rc-lang', lang);
+          genMode = 'manual'; manualScores = {str: '10', dex: '10', con: '10', int: '10', wis: '10', cha: '10'}; wizStep = 1; renderWizStep();
+          wizStep = 2; renderWizStep(); wizClasses.length = 0; addClassToBuild('Fighter'); syncBuildToSheet(); renderBuilder(); wizStep = 0; renderWizStep(); }"""
+        FIN = "() => { createCharacter(); document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); toolPickMatches = []; }"
+        SC = "() => ABKEYS.filter(k => finalScore(k) !== 10).map(k => k + (finalScore(k) - 10)).join(' ')"
+        HAVE = "() => [$('skp-perception').checked, $('skp-arcana').checked, langTokens(($('proficiencies').value.match(/Languages:(.*)/) || ['', ''])[1]).map(s => s.trim()).sort().join(',')]"
+        races = await ev("() => ['Elf (High)', 'Half-Elf', 'Dwarf (Mountain)'].filter(n => DATA.races.some(r => r.name === n))"); check("origin: the races of the checks are in the data", len(races) == 3, races)
+        elf = ["Elf (High)", ["str", "con"], ["arcana"], ["Giant", "Orc"]]
+        await ev(ORIG, elf); await ev(TOG, [T, False]); r = await ev("() => { wizStep = 0; renderWizStep(); return [$('wiz-race').value, document.querySelectorAll('.rc-abil').length, document.querySelectorAll('.rc-prof').length, document.querySelectorAll('.rc-lang').length]; }")
+        check("origin, new character: a book toggled in the builder keeps the selected race, and with Tasha's off the Race step has no placement of scores or skills, and one language", r == ["Elf (High)", 0, 0, 1], r)
+        await ev("() => { wizStep = 1; renderWizStep(); }"); await ev(FIN); r = [await ev(SC), await ev(HAVE)]; check("origin, new character: with Tasha's off the elf has Dexterity +2, Intelligence +1, Perception and Elvish", r[0] == "dex2 int1" and r[1][0] and not r[1][1] and "Elvish" in r[1][2], r)
+        for race, abil, custom, std in ((elf[0], elf[1], "str2 con1", "dex2 int1"), ("Half-Elf", ["str", "con", "dex"], "str2 dex1 con1", "dex1 con1 cha2"), ("Dwarf (Mountain)", ["int", "wis"], "int2 wis2", "str2 con2")):
+            await ev(TOG, [T, True]); await ev(ORIG, [race, abil, [], []]); await ev(FIN); a = await ev(SC); await ev(TOG, [T, False]); o = await ev(SC); d = await ev("() => collect()"); await ev("(d) => applyAll(d)", d); l = await ev(SC)
+            await ev(TOG, [T, True]); z = await ev(SC); check(f"origin, built {race}: the scores follow the book (off: where the race puts them; a load keeps them; on again: the player's placement)", [a, o, l, z] == [custom, std, std, custom], [a, o, l, z])
+        async def rule(on): await ev("(on) => { const b = document.querySelector('#tce-toggles .tce-cb[data-id=\"origin-asi\"]'); b.checked = on; b.dispatchEvent(new Event('change', {bubbles: true})); }", on)
+        await rule(False); o = await ev(SC); await rule(True); z = await ev(SC); check("origin: the switch of the one rule does the same", [o, z] == ["str2 con2", "int2 wis2"], [o, z])
+        await ev(ORIG, elf); await ev(FIN); a = [await ev(SC), await ev(HAVE)]; await ev(TOG, [T, False]); await ev("() => openWizard()"); await ev(FIN); o = [await ev(SC), await ev(HAVE)]
+        check("origin: an Edit with the book off gives the skill and the language of the race again and takes the customized skill away", a[0] == "str2 con1" and a[1][:2] == [False, True] and o[0] == "dex2 int1" and o[1][:2] == [True, False] and "Elvish" in o[1][2], [a, o])
+        await ev(TOG, [T, True]); await ev(ORIG, elf); await ev(FIN); await ev("() => openWizard()"); await ev(TOG, [T, False]); await ev(FIN); o = await ev(SC); check("origin: the book toggled off inside an Edit, then the builder closed: the scores follow", o == "dex2 int1", o)
+        await ev("() => { tceOff = {}; }")
         # the options that the book adds to the lists of a class
         OPT = """() => ({fs: ['Fighter', 'Paladin', 'Ranger'].map(c => fsOptionsFor(c)), of: ['Invocation', 'Metamagic', 'Maneuver', 'Rune', 'Arcane Shot'].map(t => optfeatList(t).map(o => o.name))})"""
         off = await ev(OPT); await ev("() => { optFeats = [{type: 'Maneuver', name: 'Ambush'}]; }"); kept = await ev("() => [optfeatList('Maneuver').some(o => o.name === 'Ambush'), fsOptionsFor('Fighter', 'Interception').includes('Interception')]")
